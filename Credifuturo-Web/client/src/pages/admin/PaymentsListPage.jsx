@@ -69,7 +69,7 @@ const displayFecha = (dateStr, mesPago) => {
 };
 import api from '../../config/api';
 import * as XLSX from 'xlsx';
-import { Download, RefreshCw, Search, X, AlertTriangle, Inbox, DollarSign, PieChart, CheckCircle, BarChart3, Activity, Clock, ChevronLeft, ChevronRight, Users, Calendar, Plus, Trash2, Edit, FileDown } from 'lucide-react';
+import { Download, RefreshCw, Search, X, AlertTriangle, Inbox, DollarSign, PieChart, CheckCircle, BarChart3, Activity, Clock, ChevronLeft, ChevronRight, ChevronDown, Users, Calendar, Plus, Trash2, Edit, FileDown } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input, Label } from '../../components/ui/Input';
@@ -402,6 +402,11 @@ const PaymentsListPage = () => {
     // se negó a tocar y necesitan una decisión de una persona.
     const [abonos, setAbonos] = useState(null);
     const [aplicandoAbonos, setAplicandoAbonos] = useState(false);
+    // Los préstamos que el sistema se negó a recalcular son deuda técnica conocida,
+    // no una tarea del día: llevan semanas igual y esperan una decisión de la Junta.
+    // Por eso arrancan ocultos tras una pestaña — el panel no debe gritar cada vez
+    // que se abre Pagos por algo que no se resuelve aquí.
+    const [verBloqueados, setVerBloqueados] = useState(false);
     // Reajustes ya aplicados. Cada uno guarda cómo estaba el cronograma antes,
     // así que desde aquí se puede deshacer.
     const [historialAbonos, setHistorialAbonos] = useState([]);
@@ -1406,7 +1411,25 @@ const PaymentsListPage = () => {
                 que lo que normalmente aparece aquí son los que el sistema se negó
                 a tocar: cronogramas heredados, préstamos en mora o abonos de un
                 ejercicio ya cerrado. Esos necesitan una decisión de una persona. */}
-            {abonos && (abonos.pendientes?.length > 0 || abonos.bloqueados?.length > 0) && (
+            {/* Solo hay bloqueados y están ocultos: una pestaña de una línea. */}
+            {abonos && !(abonos.pendientes?.length > 0) && abonos.bloqueados?.length > 0 && !verBloqueados && (
+                <button
+                    type="button"
+                    onClick={() => setVerBloqueados(true)}
+                    aria-expanded="false"
+                    className="flex w-full items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-2 text-left text-sm text-amber-900 hover:bg-amber-50"
+                >
+                    <span className="flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                        {abonos.bloqueados.length} préstamo(s) con sobrepago requieren revisión manual
+                    </span>
+                    <span className="flex items-center gap-1 text-xs font-medium text-amber-700">
+                        Mostrar <ChevronDown className="h-4 w-4" />
+                    </span>
+                </button>
+            )}
+
+            {abonos && (abonos.pendientes?.length > 0 || (abonos.bloqueados?.length > 0 && verBloqueados)) && (
                 <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
                     <div className="flex items-start justify-between gap-4 flex-wrap">
                         <div className="flex items-start gap-3">
@@ -1520,9 +1543,21 @@ const PaymentsListPage = () => {
 
                     {abonos.bloqueados.length > 0 && (
                         <div className="mt-3 border-t border-amber-200 pt-3">
-                            <p className="text-sm font-medium text-amber-900">
-                                Sin recalcular ({abonos.bloqueados.length}) — el cronograma no permite rehacerlo sin inventar cifras:
-                            </p>
+                            <button
+                                type="button"
+                                onClick={() => setVerBloqueados((v) => !v)}
+                                aria-expanded={verBloqueados}
+                                className="flex w-full items-center justify-between gap-3 text-left text-sm font-medium text-amber-900"
+                            >
+                                <span>
+                                    Sin recalcular ({abonos.bloqueados.length}) — el cronograma no permite rehacerlo sin inventar cifras
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1 text-xs text-amber-700">
+                                    {verBloqueados ? 'Ocultar' : 'Mostrar'}
+                                    <ChevronDown className={`h-4 w-4 transition-transform ${verBloqueados ? 'rotate-180' : ''}`} />
+                                </span>
+                            </button>
+                            {verBloqueados && (
                             <ul className="mt-1 space-y-1 text-sm text-amber-800">
                                 {abonos.bloqueados.slice(0, 5).map((b) => (
                                     <li key={b.idVm}>
@@ -1550,6 +1585,7 @@ const PaymentsListPage = () => {
                                     <li className="text-amber-700">… y {abonos.bloqueados.length - 5} más.</li>
                                 )}
                             </ul>
+                            )}
                         </div>
                     )}
                 </div>
