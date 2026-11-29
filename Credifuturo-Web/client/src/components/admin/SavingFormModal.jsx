@@ -4,6 +4,8 @@ import api from '../../config/api';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../ui/Button';
 import { Input, Label, FormField } from '../ui/Input';
+// La cabecera de sección salió de aquí a ui/FormSection para que la compartan los dos formularios.
+import { FormSectionHeader as SectionHeader } from '../ui/FormSection';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { MONTH_NAMES, calcularAhorro, autoIncrementId } from '../../utils/savingsCalculations';
 import { hoyISO } from '../../utils/fechas';
@@ -31,20 +33,6 @@ const emptyForm = () => ({
     itemQuantity: '1',
     observaciones: ''
 });
-
-// Encabezado de sección reutilizado dentro del formulario — reemplaza la
-// numeración cruda heredada del mapeo de columnas Excel por agrupación visual.
-const SectionHeader = ({ icon: Icon, title, subtitle }) => (
-    <div className="flex items-center gap-2 mb-3">
-        <div className="bg-brand-primary/10 rounded-lg p-1.5">
-            <Icon className="h-4 w-4 text-brand-primary" />
-        </div>
-        <div>
-            <h3 className="text-sm font-bold text-gray-800">{title}</h3>
-            {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
-        </div>
-    </div>
-);
 
 const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, savings, onSaved }) => {
     const { toast } = useUi();
