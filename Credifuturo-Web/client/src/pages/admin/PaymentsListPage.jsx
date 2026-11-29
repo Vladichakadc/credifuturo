@@ -802,9 +802,15 @@ const PaymentsListPage = () => {
 
     const handleOpenModal = (payment = null) => {
         if (payment) {
-            // Fecha de Pago Max: siempre muestra la fecha actual como punto de partida
-            // para que el admin registre el pago en la fecha real de hoy.
-            const today = hoyISO();
+            // Fecha de pago máxima = el VENCIMIENTO de la cuota, y es el que se carga.
+            // Antes se cargaba la fecha de hoy "para registrar el pago en su fecha real", pero
+            // este campo no es la fecha de pago —la tabla no guarda ninguna—, es el
+            // vencimiento, y guardar cualquier edición lo pisaba con el día de hoy: una cuota
+            // pagada con retraso perdía la prueba del retraso y una pagada por adelantado se
+            // movía de mes. `/payments/list` ya entrega la fecha corregida (YYYY-MM-DD) aunque
+            // en la base esté con día y mes cruzados.
+            const vencimiento = String(payment.fechaPagoMax || '').slice(0, 10);
+            const vencimientoValido = /^\d{4}-\d{2}-\d{2}$/.test(vencimiento) ? vencimiento : '';
             const loanRef = disbursedLoans.find(l => (l.idVm || l.orderId) === payment.idVm);
             // Nombre/apellido vía clientsById (ver comentario arriba) — payment.Client no
             // existe en las filas de /payments/list.
@@ -812,7 +818,9 @@ const PaymentsListPage = () => {
 
             setPaymentForm({
                 ...payment,
-                fechaPagoMax: today,
+                fechaPagoMax: vencimientoValido || hoyISO(),
+                // Para saber al guardar si la persona la tocó: si no, no se envía.
+                fechaPagoMaxOriginal: vencimientoValido,
                 // El total de cuotas del PLAN, no el número de esta cuota. Estaban
                 // invertidos: al editar se cargaba itemQuantity aquí y al guardar se
                 // persistía, así que cada edición reescribía el plan del préstamo
@@ -985,7 +993,6 @@ const PaymentsListPage = () => {
                 cuotasPrestamo: paymentForm.cuotasPrestamo,
                 interesMensual: paymentForm.interesMensual,
                 valorInteresesAmortizados: paymentForm.valorInteresesAmortizados,
-                fechaPagoMax: paymentForm.fechaPagoMax,
                 mesPago: paymentForm.mesPago,
                 valorCuotaVariable: paymentForm.valorCuotaVariable,
                 estado: paymentForm.estado,
@@ -998,6 +1005,10 @@ const PaymentsListPage = () => {
                 observaciones: paymentForm.observaciones,
                 idVm: paymentForm.idVm,
                 estadoPrestamo: paymentForm.estadoPrestamo,
+                // El vencimiento solo viaja si la persona lo cambió (o si es una cuota nueva):
+                // guardar un pago no debe reescribir una fecha que nadie tocó.
+                ...(!isEditing || paymentForm.fechaPagoMax !== paymentForm.fechaPagoMaxOriginal
+                    ? { fechaPagoMax: paymentForm.fechaPagoMax } : {}),
                 // Solo viaja cuando hay excedente; el backend la ignora si no lo hay.
                 ...(excedenteAbono > 0 ? { politicaAbono } : {})
             };
@@ -2461,7 +2472,7 @@ const PaymentsListPage = () => {
                             </FormSection>
 
                             <FormSection icon={CalendarDays} title="Cuota" subtitle="Vencimiento y lo que vale">
-                                <Campo id="pg-fechamax" label="Fecha de pago máxima">
+                                <Campo id="pg-fechamax" label="Fecha de pago máxima" hint="Es el vencimiento de la cuota, no el día en que se pagó. Solo se guarda si la cambias.">
                                     <Input
                                         id="pg-fechamax"
                                         type="date"
