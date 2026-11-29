@@ -18,6 +18,7 @@ import { notifyUpdate } from '../../utils/sync';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { calcVerdict } from '../../utils/loanCapacity';
 import { hoyISO } from '../../utils/fechas';
+import KpiCard from '../../components/ui/KpiCard';
 
 const monthNames = [
     'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -115,24 +116,42 @@ const CellValue = ({ column, value }) => {
     return <span className="text-gray-700">{value}</span>;
 };
 
-const StatCard = ({ title, value, description, icon: Icon, color, customBg, isDark = false, textColor }) => (
-    <Card
-        className="transition-all duration-200 overflow-hidden relative"
-        style={customBg ? { background: customBg, border: 'none' } : {}}
-    >
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 relative z-10">
-            <CardTitle className={`text-sm font-medium ${isDark ? 'text-white/90' : 'text-gray-500'}`}>{title}</CardTitle>
-            <Icon className={`h-4 w-4 ${color}`} />
-        </CardHeader>
-        <CardContent className="relative z-10">
-            <div className={`text-2xl font-bold ${textColor || (isDark ? 'text-white' : 'text-gray-900')}`}>{value}</div>
-            <p className={`text-xs mt-1 ${isDark ? 'text-white/80' : 'text-gray-500'}`}>{description}</p>
-        </CardContent>
-    </Card>
-);
+// Los tooltips se definen FUERA del panel: dentro, cada render crea un componente
+// nuevo y Recharts lo desmonta y vuelve a montar mientras se pasa el cursor.
+const fmtCOP = (n) => `$${Number(n).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+
+const DonutTooltip = ({ active, payload, total }) => {
+    if (!active || !payload || !payload.length) return null;
+    const d = payload[0].payload;
+    const pct = total > 0 ? ((d.value / total) * 100).toFixed(1) : 0;
+    return (
+        <div className="bg-white border border-gray-100 shadow-xl rounded-lg p-3">
+            <p className="text-xs font-bold text-gray-700 mb-1">{d.name}</p>
+            <p className="text-xs font-mono font-bold" style={{ color: d.color }}>{fmtCOP(d.value)}</p>
+            <p className="text-[10px] text-gray-400 mt-0.5">{pct}% del total · toca para filtrar</p>
+        </div>
+    );
+};
+
+const BarTooltip = ({ active, payload, label }) => {
+    if (!active || !payload || !payload.length) return null;
+    return (
+        <div className="bg-white border border-gray-100 shadow-xl rounded-lg p-3">
+            <p className="text-xs font-bold text-gray-700 mb-1">Año {label}</p>
+            <p className="text-xs font-mono font-bold text-emerald-600">{fmtCOP(payload[0].value)}</p>
+            <p className="text-[10px] text-gray-400 mt-0.5">toca para sumar o quitar este año</p>
+        </div>
+    );
+};
 
 // ─── BI: Análisis Financiero de Préstamos ───────────────────────────────────
-const LoansBIPanel = ({ loans, selectedYears, searchTerm, capacityData }) => {
+const LoansBIPanel = ({
+    loans, selectedYears, searchTerm, capacityData,
+    // Cada gráfico ignora el filtro que él mismo maneja: si al elegir «Vigente» el anillo
+    // se redujera a la porción vigente, ya no serviría para elegir otra. El anillo parte
+    // de los préstamos sin el filtro de estado; las barras, sin el de año.
+    loansParaDona, loansParaBarras, statusFilter = [], onAlternarEstado, onAlternarAnio,
+}) => {
     // Si hay búsqueda activa pero no hay resultados, mostrar mensaje
     if (searchTerm && (!loans || loans.length === 0)) {
         return (
@@ -193,49 +212,28 @@ const LoansBIPanel = ({ loans, selectedYears, searchTerm, capacityData }) => {
     const pctVigenteYear = selectedYearVal > 0 ? ((selectedYearVigente / selectedYearVal) * 100) : 0;
 
     // ── Donut: Distribución por estado ──
+    const donaBase = loansParaDona ?? loans;
+    const sumaEstado = (lista, estado) => lista
+        .filter(l => (l.estado || '').toLowerCase().trim() === estado)
+        .reduce((acc, l) => acc + parseFloat(l.valorPrestado || 0), 0);
+    const vigenteDona = sumaEstado(donaBase, 'vigente');
+    const canceladoDona = sumaEstado(donaBase, 'cancelado');
+    const totalDona = vigenteDona + canceladoDona;
+    const pctVigenteDona = totalDona > 0 ? ((vigenteDona / totalDona) * 100).toFixed(1) : '0.0';
     const donutData = [
-        { name: 'Vigente', value: totalVigente, color: '#10b981' },
-        { name: 'Cancelado', value: totalCancelado, color: '#ef4444' },
+        { name: 'Vigente', value: vigenteDona, color: '#10b981' },
+        { name: 'Cancelado', value: canceladoDona, color: '#ef4444' },
     ].filter(d => d.value > 0);
 
     // ── Barras: Evolución por año ──
     const yearMap = {};
-    loans.forEach(l => {
+    (loansParaBarras ?? loans).forEach(l => {
         const yr = parseInt(l.anioDesembolso);
         if (!isNaN(yr)) yearMap[yr] = (yearMap[yr] || 0) + parseFloat(l.valorPrestado || 0);
     });
     const barData = Object.entries(yearMap)
         .sort(([a], [b]) => a - b)
         .map(([yr, val]) => ({ anio: yr, valor: val }));
-
-    const fmtCOP = (n) => `$${Number(n).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
-
-    const DonutTooltip = ({ active, payload }) => {
-        if (active && payload && payload.length) {
-            const d = payload[0].payload;
-            const pct = totalPrestado > 0 ? ((d.value / totalPrestado) * 100).toFixed(1) : 0;
-            return (
-                <div className="bg-white border border-gray-100 shadow-xl rounded-lg p-3">
-                    <p className="text-xs font-bold text-gray-700 mb-1">{d.name}</p>
-                    <p className="text-xs font-mono font-bold" style={{ color: d.color }}>{fmtCOP(d.value)}</p>
-                    <p className="text-[10px] text-gray-400 mt-0.5">{pct}% del total</p>
-                </div>
-            );
-        }
-        return null;
-    };
-
-    const BarTooltip = ({ active, payload, label }) => {
-        if (active && payload && payload.length) {
-            return (
-                <div className="bg-white border border-gray-100 shadow-xl rounded-lg p-3">
-                    <p className="text-xs font-bold text-gray-700 mb-1">Año {label}</p>
-                    <p className="text-xs font-mono font-bold text-emerald-600">{fmtCOP(payload[0].value)}</p>
-                </div>
-            );
-        }
-        return null;
-    };
 
     return (
         <Card className="overflow-hidden border border-gray-100 shadow-sm">
@@ -423,7 +421,8 @@ const LoansBIPanel = ({ loans, selectedYears, searchTerm, capacityData }) => {
             <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-gray-100 border-t border-gray-100">
                 {/* Donut: Distribución de Capital */}
                 <div className="p-6 flex flex-col items-center">
-                    <h3 className="text-sm font-bold text-emerald-600 mb-4 text-center">Distribución de Capital</h3>
+                    <h3 className="text-sm font-bold text-emerald-600 text-center">Distribución de Capital</h3>
+                    <p className="mb-4 text-center text-[11px] text-gray-400">Toca una porción para filtrar por estado</p>
                     <div className="w-full relative" style={{ height: 220 }}>
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
@@ -434,12 +433,18 @@ const LoansBIPanel = ({ loans, selectedYears, searchTerm, capacityData }) => {
                                     paddingAngle={3}
                                     dataKey="value"
                                     stroke="none"
+                                    cursor="pointer"
+                                    onClick={(d) => onAlternarEstado?.(d?.name ?? d?.payload?.name)}
                                 >
                                     {donutData.map((entry, i) => (
-                                        <Cell key={i} fill={entry.color} />
+                                        <Cell
+                                            key={i}
+                                            fill={entry.color}
+                                            fillOpacity={statusFilter.length > 0 && !statusFilter.includes(entry.name) ? 0.25 : 1}
+                                        />
                                     ))}
                                 </Pie>
-                                <Tooltip content={<DonutTooltip />} />
+                                <Tooltip content={<DonutTooltip total={totalDona} />} />
                                 <Legend
                                     verticalAlign="bottom"
                                     height={28}
@@ -451,14 +456,15 @@ const LoansBIPanel = ({ loans, selectedYears, searchTerm, capacityData }) => {
                         {/* Centro del donut */}
                         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" style={{ marginTop: '-24px' }}>
                             <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">ACTIVOS</span>
-                            <span className="text-lg font-bold text-gray-800">{pctVigente}%</span>
+                            <span className="text-lg font-bold text-gray-800">{pctVigenteDona}%</span>
                         </div>
                     </div>
                 </div>
 
                 {/* Bar: Evolución por año */}
                 <div className="p-6">
-                    <h3 className="text-sm font-bold text-emerald-600 mb-4 text-center">Evolución de Préstamos por Año</h3>
+                    <h3 className="text-sm font-bold text-emerald-600 text-center">Evolución de Préstamos por Año</h3>
+                    <p className="mb-4 text-center text-[11px] text-gray-400">Color pleno = años en la tabla · toca una barra para sumarla o quitarla</p>
                     <div style={{ height: 220 }}>
                         <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={barData} margin={{ top: 20, right: 20, left: 10, bottom: 5 }}>
@@ -474,7 +480,16 @@ const LoansBIPanel = ({ loans, selectedYears, searchTerm, capacityData }) => {
                                     tickFormatter={v => `$${(v / 1000).toFixed(0)}k`}
                                 />
                                 <Tooltip content={<BarTooltip />} cursor={{ fill: '#f0fdf4' }} />
-                                <Bar dataKey="valor" fill="#10b981" radius={[4, 4, 0, 0]} barSize={52}>
+                                <Bar
+                                    dataKey="valor" fill="#10b981" radius={[4, 4, 0, 0]} barSize={52} cursor="pointer"
+                                    onClick={(d) => onAlternarAnio?.(parseInt(d?.anio ?? d?.payload?.anio, 10))}
+                                >
+                                    {barData.map((d) => (
+                                        <Cell
+                                            key={d.anio}
+                                            fillOpacity={selectedYears && selectedYears.length > 0 && !selectedYears.includes(parseInt(d.anio, 10)) ? 0.3 : 1}
+                                        />
+                                    ))}
                                     <LabelList
                                         dataKey="valor"
                                         position="top"
@@ -981,6 +996,16 @@ const LoansListPage = () => {
         return results;
     }, [loans, searchTerm, statusFilter, selectedYears]);
 
+    // Los conjuntos que alimentan los dos gráficos (ver LoansBIPanel).
+    const loansParaDona = useMemo(() => loans.filter(l =>
+        (!searchTerm || l.clientName === searchTerm) &&
+        (selectedYears.length === 0 || selectedYears.includes(parseInt(l.anioDesembolso, 10)))
+    ), [loans, searchTerm, selectedYears]);
+    const loansParaBarras = useMemo(() => loans.filter(l =>
+        (!searchTerm || l.clientName === searchTerm) &&
+        (statusFilter.length === 0 || statusFilter.includes((l.estado || '').trim()))
+    ), [loans, searchTerm, statusFilter]);
+
     // Reset page to 1 when filters change
     useEffect(() => {
         setCurrentPage(1);
@@ -1095,10 +1120,20 @@ const LoansListPage = () => {
             </div>
 
             {/* BI Panel */}
-            <LoansBIPanel loans={filteredLoans} selectedYears={selectedYears} searchTerm={searchTerm} capacityData={capacityData} />
+            <LoansBIPanel
+                loans={filteredLoans}
+                loansParaDona={loansParaDona}
+                loansParaBarras={loansParaBarras}
+                statusFilter={statusFilter}
+                selectedYears={selectedYears}
+                searchTerm={searchTerm}
+                capacityData={capacityData}
+                onAlternarEstado={(e) => setStatusFilter(prev => (prev.includes(e) ? prev.filter(x => x !== e) : [...prev, e]))}
+                onAlternarAnio={(y) => setSelectedYears(prev => (prev.includes(y) ? prev.filter(x => x !== y) : [...prev, y].sort()))}
+            />
             {/* Smart Summary Cards */}
             <div className="grid gap-4 md:grid-cols-3">
-                <StatCard
+                <KpiCard
                     title="Total Valor Prestado"
                     value={`$${stats.totalPrestado.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                     description="Suma bruta de préstamos filtrados"
@@ -1130,7 +1165,7 @@ const LoansListPage = () => {
                         <p className="text-xs text-gray-400 mt-2">Cuotas proyectadas del período filtrado</p>
                     </CardContent>
                 </Card>
-                <StatCard
+                <KpiCard
                     title="Cantidad Préstamos (Items)"
                     value={stats.totalItemQty}
                     description="Suma basada en Item Qty"

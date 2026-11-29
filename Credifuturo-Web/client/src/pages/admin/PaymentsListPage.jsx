@@ -69,19 +69,40 @@ const displayFecha = (dateStr, mesPago) => {
 };
 import api from '../../config/api';
 import * as XLSX from 'xlsx';
-import { Download, RefreshCw, Search, X, AlertTriangle, Inbox, DollarSign, PieChart, CheckCircle, BarChart3, Activity, Clock, ChevronLeft, ChevronRight, ChevronDown, Users, Calendar, Plus, Trash2, Edit, FileDown } from 'lucide-react';
+import { Download, RefreshCw, Search, X, AlertTriangle, Inbox, DollarSign, PieChart, CheckCircle, BarChart3, Activity, Clock, ChevronLeft, ChevronRight, ChevronDown, Users, Calendar, Plus, Trash2, Edit, FileDown, UserCircle2, Landmark, CalendarDays, Wallet, FileText, Columns3, Check } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input, Label } from '../../components/ui/Input';
 import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
-import { CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import StatusMultiSelect from '../../components/admin/StatusMultiSelect';
 import PillSingleSelect from '../../components/admin/PillSingleSelect';
 import { notifyUpdate } from '../../utils/sync';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { hoyISO } from '../../utils/fechas';
+import { cn } from '../../utils/cn';
+import KpiCard from '../../components/ui/KpiCard';
+import Modal from '../../components/ui/Modal';
+import FormSection from '../../components/ui/FormSection';
+import { Select } from '../../components/ui/Select';
+import PagosPanel from '../../components/admin/PagosPanel';
+import { clavesConPago, situacionDeCuota, diasDeMora, diasParaVencer } from '../../utils/pagosAnalitica';
+
+// Preferencias de pantalla (panel plegado, columnas). Se recuerdan por comodidad;
+// el almacenamiento puede no existir (ventana privada, datos bloqueados), así que
+// nunca puede ser requisito: sin él, la pantalla arranca con sus valores por defecto.
+const ETIQUETAS_SITUACION = { pagada: 'Pagadas', alDia: 'Pendientes al día', mora: 'En mora', otra: 'Otras' };
+
+const leerPref = (clave, defecto) => {
+    try {
+        const v = window.localStorage.getItem(clave);
+        return v === null ? defecto : JSON.parse(v);
+    } catch { return defecto; }
+};
+const guardarPref = (clave, valor) => {
+    try { window.localStorage.setItem(clave, JSON.stringify(valor)); } catch { /* sin almacenamiento: no pasa nada */ }
+};
 
 // ── Input numérico con formato (migrado de PaymentsPage.jsx) — muestra el valor
 // formateado (miles/porcentaje) cuando no tiene foco, y el número crudo mientras se edita.
@@ -95,7 +116,7 @@ const FormattedNumberInput = ({ value, onChange, isPercent = false, className, r
             if (isPercent) {
                 displayValue = (num * 100).toLocaleString('es-CO', { maximumFractionDigits: 2 }) + '%';
             } else {
-                displayValue = num.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+                displayValue = num.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
             }
         }
     }
@@ -120,13 +141,74 @@ const FormattedNumberInput = ({ value, onChange, isPercent = false, className, r
     );
 };
 
+// ── Campos del formulario ────────────────────────────────────────────────────
+// Etiqueta enlazada al control (htmlFor), con una línea de ayuda opcional. FormField
+// no sirve aquí: solo asocia la etiqueta cuando su único hijo ES el control, y los
+// campos de dinero envuelven el input en un contenedor con el símbolo «$».
+const Campo = ({ id, label, hint, className, children }) => (
+    <div className={cn('space-y-1.5', className)}>
+        <Label htmlFor={id} className="mb-0">{label}</Label>
+        {children}
+        {hint && <p className="text-[11px] leading-snug text-gray-400">{hint}</p>}
+    </div>
+);
+
+const CampoDinero = ({ id, label, destacado = false, required, value, onChange, ...rest }) => (
+    <Campo id={id} label={label}>
+        <div className="relative">
+            <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-semibold text-gray-400">$</span>
+            <FormattedNumberInput
+                id={id}
+                step="0.01"
+                value={value}
+                onChange={onChange}
+                required={required}
+                className={cn('pl-7 tabular-nums', destacado && 'border-brand-primary/50 font-bold text-base')}
+                {...rest}
+            />
+        </div>
+    </Campo>
+);
+
+// Resumen vivo en el pie del formulario: lo que vale la cuota, lo que se paga y la
+// diferencia, dicha con palabras. El excedente es lo que se convierte en abono a
+// capital; un faltante con la cuota marcada «Pago» es lo que el servidor se niega a
+// reamortizar. Verlo mientras se escribe evita enterarse al guardar.
+const ResumenDelPago = ({ cuota, pagado, estado }) => {
+    const c = parseFloat(cuota) || 0;
+    const v = parseFloat(pagado) || 0;
+    if (c <= 0 && v <= 0) return <span className="text-xs text-gray-400">Completa el valor de la cuota y lo pagado para ver la diferencia.</span>;
+
+    const dif = v - c;
+    let chip;
+    if (v <= 0) chip = null;
+    else if (dif > 1) chip = <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Excedente a capital {formatCurrency(dif)}</span>;
+    else if (dif < -1) chip = (
+        <span className={cn('rounded-full px-2.5 py-1 text-xs font-bold', estado === 'Pago' ? 'bg-rose-100 text-rose-700' : 'bg-gray-100 text-gray-600')}>
+            Faltan {formatCurrency(-dif)}{estado === 'Pago' ? ' con la cuota en «Pago»' : ''}
+        </span>
+    );
+    else chip = <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-700"><Check className="h-3 w-3" /> Cuota completa</span>;
+
+    return (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+            <span>Cuota <strong className="tabular-nums text-gray-800">{formatCurrency(c)}</strong></span>
+            <span>Pagado <strong className="tabular-nums text-gray-800">{formatCurrency(v)}</strong></span>
+            {chip}
+        </div>
+    );
+};
+
 // ── Toggle Switch — alterna Estado Pago Pago/Pendiente sin abrir el modal ──
 const ToggleSwitch = ({ active, onToggle, disabled }) => (
     <button
         type="button"
+        role="switch"
+        aria-checked={active}
+        aria-label="Cuota pagada"
         disabled={disabled}
         onClick={onToggle}
-        title={active ? 'Desactivar' : 'Activar'}
+        title={active ? 'Marcar como pendiente' : 'Marcar como pagada'}
         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none
             ${active ? 'bg-green-500' : 'bg-gray-300'}
             ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
@@ -136,23 +218,6 @@ const ToggleSwitch = ({ active, onToggle, disabled }) => (
                 ${active ? 'translate-x-6' : 'translate-x-1'}`}
         />
     </button>
-);
-
-const StatCard = ({ title, value, description, icon: Icon, color, customBg, isDark = false, textColor, onClick }) => (
-    <Card
-        className={`transition-all duration-200 overflow-hidden relative ${onClick ? 'cursor-pointer hover:ring-2 hover:ring-brand-primary/20 hover:shadow-md' : ''}`}
-        style={customBg ? { background: customBg, border: 'none' } : {}}
-        onClick={onClick}
-    >
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 relative z-10">
-            <CardTitle className={`text-sm font-medium ${isDark ? 'text-white/90' : 'text-gray-500'}`}>{title}</CardTitle>
-            <Icon className={`h-4 w-4 ${color}`} />
-        </CardHeader>
-        <CardContent className="relative z-10">
-            <div className={`text-2xl font-bold ${textColor || (isDark ? 'text-white' : 'text-gray-900')}`}>{value}</div>
-            <p className={`text-xs mt-1 ${isDark ? 'text-white/80' : 'text-gray-500'}`}>{description}</p>
-        </CardContent>
-    </Card>
 );
 
 const MoraDetailModal = ({ isOpen, onClose, items }) => {
@@ -257,6 +322,16 @@ const TABLE_COLUMNS = [
     { key: 'soporte', label: 'Soporte', align: 'center', minWidth: '80px', isSoporteButton: true },
 ];
 
+// La tabla tiene 21 columnas de datos más dos de acción: casi 3.000 px de ancho, que
+// obligan a un desplazamiento horizontal constante para algo tan básico como ver de
+// quién es una cuota y si está pagada. Por defecto se muestran las que responden a
+// "¿quién, cuál cuota, cuándo, cuánto y cómo va?"; el resto (banco, transacción,
+// intereses, saldo inicial…) está a un toque en la vista completa, que se recuerda.
+const COLUMNAS_ESENCIALES = new Set([
+    'externalId', 'idVm', 'clientName', 'itemQuantity', 'fechaPagoMax',
+    'valorCuotaVariable', 'valorCuotaPago', 'estado', 'saldoFinal', 'soporte',
+]);
+
 // Badge de estado de pago
 const EstadoBadge = ({ value }) => {
     const v = (value || '').toLowerCase();
@@ -292,7 +367,7 @@ const formatPercent = (val) => {
     return `${(n * 100).toFixed(2)}%`;
 };
 
-const CellRenderer = ({ column, value, row, onDownload }) => {
+const CellRenderer = ({ column, value, row, onDownload, aviso }) => {
     if (column.isSoporteButton) {
         if (row.soporte) {
             return (
@@ -322,7 +397,22 @@ const CellRenderer = ({ column, value, row, onDownload }) => {
         );
     }
     if (column.isTechId) return <span className="font-mono text-xs text-gray-400 tabular-nums">{value}</span>;
-    if (column.isDate) return <span className="tabular-nums text-gray-700">{displayFecha(value, row.mesPago)}</span>;
+    if (column.isDate) {
+        return (
+            <span className="inline-flex flex-col items-center leading-tight">
+                <span className="tabular-nums text-gray-700">{displayFecha(value, row.mesPago)}</span>
+                {/* Con texto y no solo con color: la fila ya va tintada, pero el color
+                    no puede ser la única señal. */}
+                {aviso && (
+                    <span className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${aviso.tipo === 'mora'
+                        ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
+                        {aviso.tipo === 'mora' && <AlertTriangle className="h-2.5 w-2.5" />}
+                        {aviso.texto}
+                    </span>
+                )}
+            </span>
+        );
+    }
     if (column.isCurrency) return <span className="font-medium text-gray-900 tabular-nums">{formatCurrency(value)}</span>;
     // Lo pagado se compara con la cuota: si excede, es un abono a capital y se
     // señala con el excedente al lado. Un número suelto no dice nada; lo que
@@ -458,6 +548,18 @@ const PaymentsListPage = () => {
     });
     const [selectedYears, setSelectedYears] = useState([new Date().getFullYear(), new Date().getFullYear() + 1]);
     const [filterMes, setFilterMes] = useState([]);        // filtro Mes de Pago (mesPago)
+    // Situación de la cuota (pagada / al día / en mora / otra), derivada con la misma
+    // regla que las tarjetas. La manejan las tarjetas y el panel gráfico.
+    const [filterSituacion, setFilterSituacion] = useState([]);
+    // En un teléfono la tabla es lo principal y el panel mide más de mil píxeles: arranca
+    // plegado allí y abierto en pantallas anchas. Lo que la persona decida se recuerda.
+    const [panelAbierto, setPanelAbierto] = useState(() => leerPref(
+        'pagos.panelAbierto',
+        typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia('(min-width: 640px)').matches
+    ));
+    const [vistaColumnas, setVistaColumnas] = useState(() => leerPref('pagos.vistaColumnas', 'esencial'));
+    useEffect(() => { guardarPref('pagos.panelAbierto', panelAbierto); }, [panelAbierto]);
+    useEffect(() => { guardarPref('pagos.vistaColumnas', vistaColumnas); }, [vistaColumnas]);
     const [showMoraDetail, setShowMoraDetail] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
 
@@ -1066,80 +1168,6 @@ const PaymentsListPage = () => {
     }, [payments]);
 
 
-    // ── Filtrado / búsqueda client-side ─────────────────────────────────────
-    const filteredPayments = useMemo(() => {
-        let result = payments;
-
-        // Búsqueda unificada de socio (Dropdown exact match using pre-calculated key)
-        if (filterSearch.trim()) {
-            const term = filterSearch.trim();
-            result = result.filter(p => p.socioKey === term);
-        }
-
-        // Filtro Estado Pago — soporte de selección múltiple
-        if (filterEstado && filterEstado.length > 0) {
-            result = result.filter(p => filterEstado.includes((p.estado || '').trim()));
-        }
-
-        // Filtro Estado Préstamo — soporte de selección múltiple
-        if (filterEstadoPrestamo && filterEstadoPrestamo.length > 0) {
-            result = result.filter(p => filterEstadoPrestamo.includes((p.estadoPrestamo || '').trim()));
-        }
-
-        // Filtro Id_VM — coincidencia exacta con el SOL seleccionado
-        if (filterIdVm.trim()) {
-            result = result.filter(p => (p.idVm || '').trim() === filterIdVm.trim());
-        }
-
-        // Filtro Mes de Pago — soporte de selección múltiple
-        if (filterMes && filterMes.length > 0) {
-            result = result.filter(p => filterMes.includes(capitalizeMonth(p.mesPago)));
-        }
-
-        // Filtro Año — extrae el año directamente del string fechaPagoMax (YYYY-XX-XX)
-        if (selectedYears && selectedYears.length > 0) {
-            result = result.filter(p => {
-                if (!p.fechaPagoMax) return false;
-                const s = String(p.fechaPagoMax).trim();
-                // Formato YYYY-MM-DD: los primeros 4 caracteres son el año
-                const yr = s.length >= 4 ? parseInt(s.substring(0, 4), 10) : 0;
-                return selectedYears.includes(yr);
-            });
-        }
-
-        return result;
-    }, [payments, filterSearch, filterIdVm, filterEstado, filterEstadoPrestamo, filterMes, selectedYears]);
-
-    // Reset page to 1 when filters change
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [filterSearch, filterIdVm, filterEstado, filterEstadoPrestamo, filterMes, selectedYears]);
-
-    const { sortedData: sortedPayments, sortConfig: paymentsSort, handleSort: handlePaymentsSort } = useSortTable(filteredPayments, 'idVm', 'desc');
-
-    // Paginated data
-    const paginatedPayments = useMemo(() => {
-        const start = (currentPage - 1) * ITEMS_PER_PAGE;
-        return sortedPayments.slice(start, start + ITEMS_PER_PAGE);
-    }, [sortedPayments, currentPage]);
-
-    // ── Número de cuota dinámico: agrupa por idVm, ordena por id ASC ──────────
-    const cuotaNumMap = useMemo(() => {
-        const sorted = [...payments].sort((a, b) => {
-            if (a.idVm < b.idVm) return -1;
-            if (a.idVm > b.idVm) return 1;
-            return (a.id || 0) - (b.id || 0);
-        });
-        const map = {};
-        const counters = {};
-        for (const p of sorted) {
-            const key = p.idVm || '__none__';
-            counters[key] = (counters[key] || 0) + 1;
-            map[p.id] = counters[key];
-        }
-        return map;
-    }, [payments]);
-
     // HELPERS & CONSTANTS
     const monthsLower = useMemo(() => ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"], []);
     // todayThreshold en hora local (no UTC) — usado en tabla y en cálculo de stats
@@ -1180,6 +1208,103 @@ const PaymentsListPage = () => {
         return new Date(dateStr + 'T00:00:00');
     }, [monthsLower]);
 
+    // ── Filtrado / búsqueda client-side ─────────────────────────────────────
+    // El filtrado es una tubería en tres tramos, y los tramos intermedios importan:
+    // cada gráfico del panel debe ignorar el filtro que él mismo maneja (si al elegir
+    // marzo las barras se redujeran a marzo, ya no servirían para elegir otro mes).
+    //
+    //   pagosBase     = todo MENOS mes y situación   → alimenta las barras
+    //   pagosConMes   = pagosBase + mes              → alimenta el anillo
+    //   filteredPayments = pagosConMes + situación   → la tabla y las tarjetas
+    const pagosBase = useMemo(() => {
+        let result = payments;
+
+        // Búsqueda unificada de socio (Dropdown exact match using pre-calculated key)
+        if (filterSearch.trim()) {
+            const term = filterSearch.trim();
+            result = result.filter(p => p.socioKey === term);
+        }
+
+        // Filtro Estado Pago — soporte de selección múltiple
+        if (filterEstado && filterEstado.length > 0) {
+            result = result.filter(p => filterEstado.includes((p.estado || '').trim()));
+        }
+
+        // Filtro Estado Préstamo — soporte de selección múltiple
+        if (filterEstadoPrestamo && filterEstadoPrestamo.length > 0) {
+            result = result.filter(p => filterEstadoPrestamo.includes((p.estadoPrestamo || '').trim()));
+        }
+
+        // Filtro Id_VM — coincidencia exacta con el SOL seleccionado
+        if (filterIdVm.trim()) {
+            result = result.filter(p => (p.idVm || '').trim() === filterIdVm.trim());
+        }
+
+        // Filtro Año — extrae el año directamente del string fechaPagoMax (YYYY-XX-XX)
+        if (selectedYears && selectedYears.length > 0) {
+            result = result.filter(p => {
+                if (!p.fechaPagoMax) return false;
+                const s = String(p.fechaPagoMax).trim();
+                // Formato YYYY-MM-DD: los primeros 4 caracteres son el año
+                const yr = s.length >= 4 ? parseInt(s.substring(0, 4), 10) : 0;
+                return selectedYears.includes(yr);
+            });
+        }
+
+        return result;
+    }, [payments, filterSearch, filterIdVm, filterEstado, filterEstadoPrestamo, selectedYears]);
+
+    // Contexto de la regla de situación: el MISMO para tarjetas, gráficos y filtro.
+    const ctxAnalitica = useMemo(
+        () => ({ hoy: todayThreshold, conPago: clavesConPago(payments), parseFecha: safeParseDate }),
+        [payments, todayThreshold, safeParseDate]
+    );
+
+    // Filtro Mes de Pago — soporte de selección múltiple
+    const pagosConMes = useMemo(() => (
+        filterMes && filterMes.length > 0
+            ? pagosBase.filter(p => filterMes.includes(capitalizeMonth(p.mesPago)))
+            : pagosBase
+    ), [pagosBase, filterMes]);
+
+    const filteredPayments = useMemo(() => (
+        filterSituacion.length > 0
+            ? pagosConMes.filter(p => filterSituacion.includes(situacionDeCuota(p, ctxAnalitica)))
+            : pagosConMes
+    ), [pagosConMes, filterSituacion, ctxAnalitica]);
+
+    // Reset page to 1 when filters change
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [filterSearch, filterIdVm, filterEstado, filterEstadoPrestamo, filterMes, filterSituacion, selectedYears]);
+
+
+    const { sortedData: sortedPayments, sortConfig: paymentsSort, handleSort: handlePaymentsSort } = useSortTable(filteredPayments, 'idVm', 'desc');
+
+    // Paginated data
+    const paginatedPayments = useMemo(() => {
+        const start = (currentPage - 1) * ITEMS_PER_PAGE;
+        return sortedPayments.slice(start, start + ITEMS_PER_PAGE);
+    }, [sortedPayments, currentPage]);
+
+    // ── Número de cuota dinámico: agrupa por idVm, ordena por id ASC ──────────
+    const cuotaNumMap = useMemo(() => {
+        const sorted = [...payments].sort((a, b) => {
+            if (a.idVm < b.idVm) return -1;
+            if (a.idVm > b.idVm) return 1;
+            return (a.id || 0) - (b.id || 0);
+        });
+        const map = {};
+        const counters = {};
+        for (const p of sorted) {
+            const key = p.idVm || '__none__';
+            counters[key] = (counters[key] || 0) + 1;
+            map[p.id] = counters[key];
+        }
+        return map;
+    }, [payments]);
+
+
     // Años únicos derivados de fechaPagoMax (colocado después de safeParseDate)
     const yearOptions = useMemo(() => {
         const years = new Set();
@@ -1193,47 +1318,36 @@ const PaymentsListPage = () => {
     }, [payments]);
 
     // Summary calculations (Smart Cards)
+    // Las cifras de las tarjetas salen de situacionDeCuota — la misma regla que usan
+    // el panel gráfico y el filtro de situación (utils/pagosAnalitica.js, con su test).
+    // Hasta hoy la mora se calculaba aquí en línea; un gráfico con su propia idea de
+    // "mora" habría acabado contradiciendo a la tarjeta de al lado.
     const stats = useMemo(() => {
-        const nowFresh = new Date();
-        const todayLocal = new Date(nowFresh.getFullYear(), nowFresh.getMonth(), nowFresh.getDate());
+        const acc = {
+            totalIntereses: 0, totalValorPrestado: 0, totalCuotas: 0, cuotasPagadas: 0,
+            totalRecaudo: 0, carteraActiva: 0, moraCartera: 0, moraItems: [],
+        };
+        const prestamos = new Set();
 
-        // Construir set de claves de registros ya pagados (clientId|idVm|mesPago)
-        // para excluirlos del cálculo de mora (igual que el backend)
-        const paidKeySet = new Set(
-            payments
-                .filter(p => ['pago', 'abono'].includes((p.estado || '').trim().toLowerCase()))
-                .map(p => `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}`)
-        );
-
-        return filteredPayments.reduce((acc, curr) => {
+        for (const curr of filteredPayments) {
             acc.totalIntereses += parseFloat(curr.valorInteresesAmortizados || 0);
             acc.totalCuotas++;
 
-            const valCuota = parseFloat(curr.valorCuotaVariable || 0);
-            const valPago = parseFloat(curr.valorCuotaPago || 0);
-
             // Sumamos el valor prestado solo una vez por Id_VM presente en los resultados filtrados
-            if (curr.idVm && !acc.loanIdsRef.has(curr.idVm)) {
-                acc.loanIdsRef.add(curr.idVm);
+            if (curr.idVm && !prestamos.has(curr.idVm)) {
+                prestamos.add(curr.idVm);
                 acc.totalValorPrestado += parseFloat(curr.valorPrestado || 0);
             }
 
-            const isPago = (curr.estado || '').trim().toLowerCase() === 'pago';
-            const isPendiente = (curr.estado || '').trim().toLowerCase() === 'pendiente';
+            const situacion = situacionDeCuota(curr, ctxAnalitica);
+            const valCuota = parseFloat(curr.valorCuotaVariable || 0);
 
-            if (isPago) {
+            if (situacion === 'pagada') {
                 acc.cuotasPagadas++;
-                acc.totalRecaudo += valPago;
-            } else if (isPendiente) {
+                acc.totalRecaudo += parseFloat(curr.valorCuotaPago || 0);
+            } else if (situacion === 'alDia' || situacion === 'mora') {
                 acc.carteraActiva += valCuota;
-
-                // Excluir si ya existe un pago/abono para este cliente+préstamo+mes
-                const paidKey = `${curr.clientId}|${(curr.idVm || '').trim().toLowerCase()}|${(curr.mesPago || '').trim().toLowerCase()}`;
-                if (paidKeySet.has(paidKey)) return acc;
-
-                // Regla: fechaPagoMax < hoy (00:00:00 local) y Estado = Pendiente
-                const fechaPagoMax = safeParseDate(curr.fechaPagoMax, curr.mesPago);
-                if (fechaPagoMax && fechaPagoMax < todayLocal) {
+                if (situacion === 'mora') {
                     acc.moraCartera += valCuota;
                     acc.moraItems.push({
                         name: curr.clientName,
@@ -1244,20 +1358,28 @@ const PaymentsListPage = () => {
                     });
                 }
             }
-            return acc;
-        }, {
-            totalIntereses: 0,
-            totalValorPrestado: 0,
-            totalCuotas: 0,
-            cuotasPagadas: 0,
-            totalRecaudo: 0,
-            carteraActiva: 0,
-            moraCartera: 0,
-            moraItems: [],
-            loanIdsRef: new Set()
-        });
-    }, [filteredPayments, payments, safeParseDate]);
+        }
+        return acc;
+    }, [filteredPayments, ctxAnalitica]);
 
+
+    // Formato de las tarjetas: pesos enteros (la tabla muestra los centavos; una tarjeta
+    // resume).
+    const fmtPesos = (n) => `$${Math.round(n).toLocaleString('es-CO')}`;
+    const fmtEntero = (n) => Math.round(n).toLocaleString('es-CO');
+    const pctMora = stats.carteraActiva > 0 ? Math.round((stats.moraCartera / stats.carteraActiva) * 100) : 0;
+    const pctPagadas = stats.totalCuotas > 0 ? Math.round((stats.cuotasPagadas / stats.totalCuotas) * 100) : 0;
+
+    // ¿Están aplicadas exactamente estas situaciones? Sirve para marcar la tarjeta
+    // activa y para alternarla: tocar la misma tarjeta dos veces quita el filtro.
+    const situacionesActivas = (lista) =>
+        filterSituacion.length === lista.length && lista.every(x => filterSituacion.includes(x));
+    const alternarSituaciones = (lista) => setFilterSituacion(situacionesActivas(lista) ? [] : lista);
+
+    const columnasVisibles = useMemo(
+        () => (vistaColumnas === 'completa' ? TABLE_COLUMNS : TABLE_COLUMNS.filter(c => COLUMNAS_ESENCIALES.has(c.key))),
+        [vistaColumnas]
+    );
 
     const clearFilters = () => {
         setFilterSearch('');
@@ -1265,9 +1387,10 @@ const PaymentsListPage = () => {
         setFilterEstado([]);
         setFilterEstadoPrestamo([]);
         setFilterMes([]);
+        setFilterSituacion([]);
         setSelectedYears([new Date().getFullYear(), new Date().getFullYear() + 1]);
     };
-    const hasActiveFilters = filterSearch || filterIdVm || filterEstado.length > 0 || filterEstadoPrestamo.length > 0 || filterMes.length > 0 || selectedYears.length !== 2 || selectedYears[0] !== new Date().getFullYear() || selectedYears[1] !== new Date().getFullYear() + 1;
+    const hasActiveFilters = filterSearch || filterIdVm || filterEstado.length > 0 || filterEstadoPrestamo.length > 0 || filterMes.length > 0 || filterSituacion.length > 0 || selectedYears.length !== 2 || selectedYears[0] !== new Date().getFullYear() || selectedYears[1] !== new Date().getFullYear() + 1;
 
     const totalPages = Math.max(1, Math.ceil(filteredPayments.length / ITEMS_PER_PAGE));
 
@@ -1378,7 +1501,6 @@ const PaymentsListPage = () => {
         return true;
     }) : [];
 
-    const selectorFieldCls = "flex h-10 w-full rounded-lg border-2 border-gray-200 bg-white px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary outline-none transition-colors";
     const clearSelectorFilters = () => { setSelectorSearch(''); setSelectorClientId(''); setSelectorIdVm(''); setSelectorMes(''); setSelectorEstado(''); setSelectorCuota(''); };
 
     // ── MAIN RENDER ──────────────────────────────────────────────────────────
@@ -1670,71 +1792,106 @@ const PaymentsListPage = () => {
                 </details>
             )}
 
-            {/* Smart Summary Cards - Row 1: Financiero */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-                <StatCard
+            {/* Tarjetas de indicadores.
+                Las de conteo son botones: tocar «Cuotas pagadas» filtra la tabla por
+                esa situación, y lo mismo hacen las porciones del panel gráfico de
+                abajo. Cuando el filtro está aplicado la tarjeta lo dice. Todas las
+                cifras salen de la misma regla (utils/pagosAnalitica.js). */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+                <KpiCard
                     title="Total Valor Prestado"
-                    value={`$${stats.totalValorPrestado.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                    numero={stats.totalValorPrestado} formato={fmtPesos}
                     description="Suma bruta de préstamos"
                     icon={DollarSign}
                     color="text-emerald-500"
                 />
-                <StatCard
+                <KpiCard
                     title="Cartera Activa + intereses"
-                    value={`$${stats.carteraActiva.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                    numero={stats.carteraActiva} formato={fmtPesos}
                     description="Suma cuotas pendientes"
                     icon={Activity}
                     color="text-emerald-700"
                 />
-                <StatCard
+                <KpiCard
                     title="Total Recaudo + intereses"
-                    value={`$${stats.totalRecaudo.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                    numero={stats.totalRecaudo} formato={fmtPesos}
                     description="Suma cuotas pagadas"
                     icon={CheckCircle}
                     color="text-blue-600"
                 />
-                <StatCard
+                <KpiCard
                     title="Total Intereses"
-                    value={`$${stats.totalIntereses.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                    numero={stats.totalIntereses} formato={fmtPesos}
                     description="Intereses amortizados"
                     icon={BarChart3}
                     color="text-amber-500"
                 />
-                <StatCard
+                <KpiCard
                     title="Cartera en Mora EP"
-                    value={`$${stats.moraCartera.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
-                    description="Pendiente con fecha vencida"
+                    numero={stats.moraCartera} formato={fmtPesos}
+                    description={stats.carteraActiva > 0
+                        ? `${pctMora}% de la cartera activa vencida`
+                        : 'Pendiente con fecha vencida'}
                     icon={AlertTriangle}
                     color="text-red-500"
                     customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)"
+                    progress={stats.carteraActiva > 0 ? stats.moraCartera / stats.carteraActiva : null}
+                    progressColor="bg-red-500"
+                    className="col-span-2 lg:col-span-1"
                     onClick={() => setShowMoraDetail(true)}
+                    accion="Ver el detalle por socio"
                 />
             </div>
 
-            {/* Smart Summary Cards - Row 2: Conteo */}
-            <div className="grid gap-4 md:grid-cols-3 mt-4">
-                <StatCard
+            <div className="grid grid-cols-3 gap-2 sm:gap-4 mt-3 sm:mt-4">
+                <KpiCard
                     title="Cuotas Totales"
-                    value={stats.totalCuotas}
+                    numero={stats.totalCuotas}
+                    formato={fmtEntero}
                     description="Registros actuales"
                     icon={PieChart}
                     color="text-gray-500"
                 />
-                <StatCard
+                <KpiCard
                     title="Cuotas Pagadas"
-                    value={stats.cuotasPagadas}
-                    description="Estado 'Pago'"
+                    numero={stats.cuotasPagadas}
+                    formato={fmtEntero}
+                    description={stats.totalCuotas > 0 ? `${pctPagadas}% de las cuotas` : "Estado 'Pago'"}
                     icon={CheckCircle}
                     color="text-green-600"
+                    progress={stats.totalCuotas > 0 ? stats.cuotasPagadas / stats.totalCuotas : null}
+                    progressColor="bg-green-600"
+                    onClick={() => alternarSituaciones(['pagada'])}
+                    active={situacionesActivas(['pagada'])}
+                    accion="Ver solo las pagadas"
                 />
-                <StatCard
+                <KpiCard
                     title="Cuotas Pendientes"
-                    value={stats.totalCuotas - stats.cuotasPagadas}
-                    description="Estado 'Pendiente'"
+                    numero={stats.totalCuotas - stats.cuotasPagadas}
+                    formato={fmtEntero}
+                    description="Todo lo que no está pagado"
                     icon={Clock}
                     color="text-amber-600"
+                    progress={stats.totalCuotas > 0 ? (stats.totalCuotas - stats.cuotasPagadas) / stats.totalCuotas : null}
+                    progressColor="bg-amber-500"
+                    onClick={() => alternarSituaciones(['alDia', 'mora', 'otra'])}
+                    active={situacionesActivas(['alDia', 'mora', 'otra'])}
+                    accion="Ver solo las pendientes"
                 />
             </div>
+
+            {/* Panel gráfico: otra forma de manejar los mismos filtros. */}
+            <PagosPanel
+                filasBarras={pagosBase}
+                filasAnillo={pagosConMes}
+                ctx={ctxAnalitica}
+                mesesFoco={filterMes}
+                situacionFoco={filterSituacion}
+                onAlternarMes={(m) => setFilterMes(prev => (prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m]))}
+                onSituacion={setFilterSituacion}
+                abierto={panelAbierto}
+                onAbrir={setPanelAbierto}
+            />
 
 
             {/* Filters Bar */}
@@ -1800,6 +1957,21 @@ const PaymentsListPage = () => {
                         />
                     </div>
 
+                    {filterSituacion.length > 0 && (
+                        <div>
+                            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Situación</label>
+                            <button
+                                type="button"
+                                onClick={() => setFilterSituacion([])}
+                                title="Quitar el filtro de situación"
+                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-primary/30 bg-brand-primary/5 px-3 text-xs font-semibold text-brand-primary hover:bg-brand-primary/10"
+                            >
+                                {filterSituacion.map(k => ETIQUETAS_SITUACION[k]).join(' + ')}
+                                <X className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    )}
+
                     {/* Limpiar Filtros */}
                     {hasActiveFilters && (
                         <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1.5 text-gray-500 hover:text-gray-700 self-end">
@@ -1809,8 +1981,12 @@ const PaymentsListPage = () => {
                 </div>
             </div>
 
-            {/* Table */}
-            <div className="bg-white rounded-xl border border-ui-border shadow-sm overflow-hidden">
+            {/* Table
+                La altura mínima evita que la página se encoja al filtrar: elegir un mes en
+                el gráfico deja pocas filas, el documento se acorta y el navegador desplaza
+                la pantalla bajo el dedo (medido: 18 px), de modo que el segundo toque, el
+                que quita el filtro, caía fuera de la barra. */}
+            <div className="bg-white rounded-xl border border-ui-border shadow-sm overflow-hidden min-h-[26rem]">
                 {/* EMPTY STATE */}
                 {filteredPayments.length === 0 ? (
                     <div className="text-center py-20 px-4">
@@ -1833,22 +2009,53 @@ const PaymentsListPage = () => {
                     <>
                         {/* TABLE */}
                         <Card className="overflow-hidden border-none shadow-none bg-transparent">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ui-border bg-gray-50/60 px-4 py-2">
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-medium text-gray-500">
+                                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" /> Pagada</span>
+                                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-rose-400" /> En mora</span>
+                                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Vence en 7 días o menos</span>
+                                </div>
+                                <div role="group" aria-label="Columnas de la tabla" className="inline-flex items-center gap-2">
+                                    <Columns3 className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                                    <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs font-semibold">
+                                        {[['esencial', 'Esenciales'], ['completa', `Todas (${TABLE_COLUMNS.length})`]].map(([k, t]) => (
+                                            <button
+                                                key={k}
+                                                type="button"
+                                                aria-pressed={vistaColumnas === k}
+                                                onClick={() => setVistaColumnas(k)}
+                                                className={`rounded-md px-3 py-1 transition-colors ${vistaColumnas === k ? 'bg-brand-primary text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                                            >
+                                                {t}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
                             <div className="table-container max-h-[70vh] overflow-y-auto">
                                 <table className="premium-table" id="payments-list-table">
                                     <thead>
                                         <tr className="bg-brand-primary text-white">
-                                            {TABLE_COLUMNS.map(col => (
+                                            {columnasVisibles.map(col => (
                                                 <th
-                                                    className="sticky top-0 z-10 bg-brand-primary cursor-pointer select-none hover:bg-brand-dark transition-colors"
+                                                    className="sticky top-0 z-10 bg-brand-primary select-none hover:bg-brand-dark transition-colors"
                                                     key={col.key}
                                                     style={{ textAlign: col.align, minWidth: col.minWidth }}
-                                                    onClick={() => !col.isSoporteButton && handlePaymentsSort(col.key)}
+                                                    aria-sort={col.isSoporteButton ? undefined
+                                                        : paymentsSort.key === col.key ? (paymentsSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
                                                 >
-                                                    <span className="inline-flex items-center gap-1">
-                                                        {col.label}
-                                                        {col.isTechId && <span className="text-[10px] font-normal text-gray-400 normal-case tracking-normal">(interno)</span>}
-                                                        {!col.isSoporteButton && <SortIcon colKey={col.key} sortConfig={paymentsSort} />}
-                                                    </span>
+                                                    {col.isSoporteButton ? col.label : (
+                                                        // Un botón de verdad: la cabecera clicable no se alcanzaba con teclado.
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handlePaymentsSort(col.key)}
+                                                            className="inline-flex items-center gap-1 uppercase rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/70"
+                                                        >
+                                                            {col.label}
+                                                            {col.isTechId && <span className="text-[10px] font-normal text-gray-400 normal-case tracking-normal">(interno)</span>}
+                                                            <SortIcon colKey={col.key} sortConfig={paymentsSort} />
+                                                        </button>
+                                                    )}
                                                 </th>
                                             ))}
                                             <th className="sticky top-0 z-10 bg-brand-primary" style={{ textAlign: 'center', minWidth: '70px' }}>Activo</th>
@@ -1865,21 +2072,40 @@ const PaymentsListPage = () => {
                                             if (isPago) rowClass = 'bg-emerald-50/70 hover:bg-emerald-100/80';
                                             else if (isMora) rowClass = 'bg-rose-50/80 hover:bg-rose-100/90';
 
+                                            // Cuánto falta o cuánto se lleva de retraso, escrito: solo se
+                                            // avisa de lo que importa (mora, o vence esta semana).
+                                            let aviso = null;
+                                            if (!isPago && fechaMax) {
+                                                if (isMora) {
+                                                    const d = diasDeMora(fechaMax, todayThreshold);
+                                                    aviso = { tipo: 'mora', texto: `${d} ${d === 1 ? 'día' : 'días'} de mora` };
+                                                } else {
+                                                    const d = diasParaVencer(fechaMax, todayThreshold);
+                                                    if (d <= 7) aviso = { tipo: 'pronto', texto: d === 0 ? 'Vence hoy' : `Vence en ${d} ${d === 1 ? 'día' : 'días'}` };
+                                                }
+                                            }
+                                            // La franja lateral repite lo que dice el tinte de la fila.
+                                            const franja = isPago ? '#34d399' : isMora ? '#fb7185' : aviso ? '#fbbf24' : 'transparent';
+
                                             return (
                                                 <tr
                                                     key={row.id}
                                                     className={`transition-colors duration-150 border-b border-gray-100 ${rowClass}`}
                                                 >
-                                                    {TABLE_COLUMNS.map(col => (
+                                                    {columnasVisibles.map((col, colIdx) => (
                                                         <td
                                                             key={col.key}
-                                                            style={{ textAlign: col.align, minWidth: col.minWidth }}
+                                                            style={{
+                                                                textAlign: col.align, minWidth: col.minWidth,
+                                                                ...(colIdx === 0 ? { boxShadow: `inset 4px 0 0 0 ${franja}` } : {}),
+                                                            }}
                                                         >
                                                             <CellRenderer
                                                                 column={col}
                                                                 row={row}
                                                                 onDownload={handleDownloadSoporte}
                                                                 value={row[col.key]}
+                                                                aviso={col.isDate ? aviso : null}
                                                             />
                                                         </td>
                                                     ))}
@@ -1892,10 +2118,10 @@ const PaymentsListPage = () => {
                                                     </td>
                                                     <td style={{ textAlign: 'center' }}>
                                                         <div className="flex items-center justify-center gap-2">
-                                                            <button type="button" onClick={() => handleOpenModal(row)} title="Editar" className="p-1.5 rounded-lg hover:bg-blue-50 transition-colors">
+                                                            <button type="button" onClick={() => handleOpenModal(row)} title="Editar" aria-label={`Editar la cuota ${row.externalId}`} className="p-1.5 rounded-lg hover:bg-blue-50 transition-colors">
                                                                 <Edit className="h-4 w-4 text-blue-500" />
                                                             </button>
-                                                            <button type="button" onClick={() => handleDelete(row)} disabled={deletingId === row.id} title="Eliminar" className="p-1.5 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-40">
+                                                            <button type="button" onClick={() => handleDelete(row)} disabled={deletingId === row.id} title="Eliminar" aria-label={`Eliminar la cuota ${row.externalId}`} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-40">
                                                                 <Trash2 className="h-4 w-4 text-red-500" />
                                                             </button>
                                                         </div>
@@ -1945,154 +2171,142 @@ const PaymentsListPage = () => {
                 items={stats.moraItems}
             />
 
-            {/* ═══════════════════════ MODAL REGISTRAR/EDITAR PAGO ═══════════════════════════════ */}
+            {/* ═══════════════════════ REGISTRAR / EDITAR PAGO ═══════════════════════════════
+                Misma estructura que SavingFormModal: secciones con encabezado en vez de la
+                numeración cruda heredada del Excel (1. Id_EP … 23.), los mismos campos de
+                ui/ en lugar de ocho <select> copiados a mano, y un diálogo de verdad
+                (Escape, foco, lector de pantalla). La lógica de guardado no cambia. */}
             {isModalOpen && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
-                        <div className="p-6 border-b border-gray-100 flex justify-between items-center sticky top-0 bg-white z-10">
-                            <h2 className="text-xl font-bold text-brand-primary">
-                                {isEditing
-                                    ? '✏️ Modificar Registro Estado Préstamo'
-                                    : '🔍 Seleccionar Registro a Modificar'}
-                            </h2>
-                            <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600 text-2xl leading-none">✕</button>
+                <Modal
+                    onClose={selectingRecord ? () => setIsModalOpen(false) : handleCloseModal}
+                    icon={selectingRecord ? Search : Wallet}
+                    title={selectingRecord ? 'Registrar pago' : (isEditing ? `Cuota ${paymentForm.externalId || ''}`.trim() : 'Registrar pago')}
+                    subtitle={selectingRecord
+                        ? 'Busca la cuota con uno o más filtros; los resultados se actualizan al escribir'
+                        : [`${paymentForm.nombre || ''} ${paymentForm.apellido || ''}`.trim(), paymentForm.idVm].filter(Boolean).join(' · ') || 'Completa los datos del pago'}
+                    footer={selectingRecord ? (
+                        <div className="flex justify-end">
+                            <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancelar</Button>
                         </div>
-
-                        {/* ── FORMULARIO DE BÚSQUEDA MULTI-CAMPO (modo selector) ── */}
-                        {selectingRecord ? (
-                            <div className="p-6 space-y-5">
-                                <div className="bg-indigo-50 border border-indigo-200 rounded-lg px-4 py-3 flex items-start gap-3">
-                                    <Search className="h-5 w-5 text-indigo-500 mt-0.5 shrink-0" />
-                                    <div>
-                                        <p className="text-sm font-bold text-indigo-800">Filtrar registro a modificar</p>
-                                        <p className="text-xs text-indigo-600 mt-0.5">Usa uno o más campos para encontrar el registro exacto. Los resultados se actualizan automáticamente.</p>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-gray-50 p-4 rounded-lg border border-gray-200">
-                                    <div className="space-y-1">
-                                        <label className="block text-xs font-bold text-gray-600 uppercase tracking-wide">Id_EP</label>
-                                        <input type="text" autoFocus aria-label="Buscar pago por Id_EP" placeholder="Ej: P59, P122..." value={selectorSearch} onChange={e => setSelectorSearch(e.target.value)} className={selectorFieldCls} />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="block text-xs font-bold text-gray-600 uppercase tracking-wide">Socio</label>
-                                        <select
-                                            aria-label="Socio"
-                                            value={selectorClientId}
-                                            onChange={e => {
-                                                setSelectorClientId(e.target.value);
-                                                setSelectorIdVm('');
-                                            }}
-                                            className={selectorFieldCls}
-                                        >
-                                            <option value="">— Todos los socios —</option>
-                                            {selectorUniqueClients.map(([id, c]) => <option key={id} value={id}>{c.name} {c.surname1}</option>)}
-                                        </select>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="block text-xs font-bold text-gray-600 uppercase tracking-wide">
-                                            Id VM (Préstamo)
-                                            {selectorClientId && <span className="ml-1 text-indigo-500 font-normal normal-case">— filtrado por socio</span>}
-                                        </label>
-                                        <select aria-label="Préstamo (Id_VM)" value={selectorIdVm} onChange={e => setSelectorIdVm(e.target.value)} className={selectorFieldCls}>
-                                            <option value="">— Todos —</option>
-                                            {selectorUniqueIdVms.map(v => <option key={v} value={v}>{v}</option>)}
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-gray-50 p-4 rounded-lg border border-gray-200">
-                                    <div className="space-y-1">
-                                        <label className="block text-xs font-bold text-gray-600 uppercase tracking-wide">Mes de Pago</label>
-                                        <select aria-label="Mes de pago" value={selectorMes} onChange={e => setSelectorMes(e.target.value)} className={selectorFieldCls}>
-                                            <option value="">— Todos los meses —</option>
-                                            {MONTH_LABELS_ES.map(m => <option key={m} value={m}>{m}</option>)}
-                                        </select>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="block text-xs font-bold text-gray-600 uppercase tracking-wide">Estado</label>
-                                        <select aria-label="Estado de la cuota" value={selectorEstado} onChange={e => setSelectorEstado(e.target.value)} className={selectorFieldCls}>
-                                            <option value="">— Todos —</option>
-                                            <option value="Pendiente">Pendiente</option>
-                                            <option value="Pago">Pago</option>
-                                        </select>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="block text-xs font-bold text-gray-600 uppercase tracking-wide"># Cuota</label>
-                                        <input type="number" min="1" aria-label="Filtrar por número de cuota" placeholder="Ej: 1, 2, 3..." value={selectorCuota} onChange={e => setSelectorCuota(e.target.value)} className={selectorFieldCls} />
-                                    </div>
-                                </div>
-
-                                {selectorAnyFilter && (
-                                    <div className="flex items-center justify-between">
-                                        <p className="text-xs text-gray-500">{selectorFiltered.length} resultado(s) encontrado(s)</p>
-                                        <button type="button" onClick={clearSelectorFilters} className="text-xs text-red-500 hover:text-red-700 font-medium underline">Limpiar todos los filtros</button>
-                                    </div>
-                                )}
-
-                                {!selectorAnyFilter && (
-                                    <div className="text-center py-8 text-sm text-gray-400 border-2 border-dashed border-gray-200 rounded-lg">
-                                        <Search className="h-8 w-8 mx-auto mb-2 text-gray-300" />
-                                        Selecciona al menos un filtro para ver registros
-                                    </div>
-                                )}
-
-                                {selectorAnyFilter && selectorFiltered.length === 0 && (
-                                    <div className="text-center py-8 text-sm text-gray-400 border border-dashed border-gray-200 rounded-lg">
-                                        No se encontraron registros con los filtros aplicados
-                                    </div>
-                                )}
-
-                                {selectorAnyFilter && selectorFiltered.length > 0 && (
-                                    <div className="space-y-2 max-h-[38vh] overflow-y-auto pr-1">
-                                        {selectorFiltered.map(p => (
-                                            <button
-                                                key={p.id}
-                                                type="button"
-                                                onClick={() => handleOpenModal(p)}
-                                                className="w-full text-left border-2 border-gray-200 hover:border-brand-primary rounded-lg px-4 py-3 transition-all group hover:shadow-md bg-white"
-                                            >
-                                                <div className="flex items-center justify-between">
-                                                    <div className="flex items-center gap-4">
-                                                        <span className="inline-flex items-center justify-center min-w-[60px] h-9 rounded-md bg-brand-primary/10 text-brand-primary font-bold text-sm px-2 group-hover:bg-brand-primary group-hover:text-white transition-colors">
-                                                            {p.externalId}
-                                                        </span>
-                                                        <div>
-                                                            <div className="font-semibold text-gray-900 text-sm">{clientsById[p.clientId]?.name} {clientsById[p.clientId]?.surname1}</div>
-                                                            <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap items-center gap-x-2">
-                                                                <span className="font-mono font-semibold">{p.idVm}</span>
-                                                                <span className="text-gray-300">|</span>
-                                                                <span>{p.mesPago}</span>
-                                                                <span className="text-gray-300">|</span>
-                                                                <span>Cuota #{p.itemQuantity}</span>
-                                                                <span className="text-gray-300">|</span>
-                                                                <span className="font-semibold text-gray-700">${parseFloat(p.valorCuotaVariable || 0).toLocaleString('es-CO')}</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex items-center gap-2 shrink-0">
-                                                        <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${p.estado === 'Pago' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>{p.estado}</span>
-                                                        <Edit size={15} className="text-gray-300 group-hover:text-brand-primary transition-colors" />
-                                                    </div>
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-
-                                <div className="flex justify-end pt-2 border-t">
-                                    <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Cancelar</Button>
-                                </div>
+                    ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <ResumenDelPago cuota={paymentForm.valorCuotaVariable} pagado={paymentForm.valorCuotaPago} estado={paymentForm.estado} />
+                            <div className="flex gap-3">
+                                <Button type="button" variant="outline" onClick={handleCloseModal}>Cancelar</Button>
+                                <Button type="submit" form="form-pago" disabled={isSaving}>
+                                    {isSaving ? 'Guardando…' : 'Guardar cambios'}
+                                </Button>
                             </div>
-                        ) : (
-                        <form onSubmit={handleSubmit} className="p-6 space-y-6">
-                            {/* SECCIÓN 1: IDENTIFICACIÓN */}
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-gray-50 p-4 rounded-lg border border-gray-100">
-                                <div>
-                                    <Label>1. Id_EP</Label>
-                                    <select
-                                        aria-label="Id_EP"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-bold text-brand-primary focus:ring-2 focus:ring-brand-primary/20 outline-none"
+                        </div>
+                    )}
+                >
+                    {selectingRecord ? (
+                        <div className="space-y-4">
+                            <FormSection icon={Search} title="Buscar la cuota" columns="md:grid-cols-3">
+                                <Campo id="sel-idep" label="Id_EP">
+                                    <Input id="sel-idep" type="text" autoFocus placeholder="Ej: P59, P122..." value={selectorSearch} onChange={e => setSelectorSearch(e.target.value)} />
+                                </Campo>
+                                <Campo id="sel-socio" label="Socio">
+                                    <Select
+                                        id="sel-socio"
+                                        value={selectorClientId}
+                                        onChange={e => {
+                                            setSelectorClientId(e.target.value);
+                                            setSelectorIdVm('');
+                                        }}
+                                    >
+                                        <option value="">— Todos los socios —</option>
+                                        {selectorUniqueClients.map(([id, c]) => <option key={id} value={id}>{c.name} {c.surname1}</option>)}
+                                    </Select>
+                                </Campo>
+                                <Campo id="sel-idvm" label="Préstamo (Id_VM)" hint={selectorClientId ? 'Filtrado por el socio elegido' : null}>
+                                    <Select id="sel-idvm" value={selectorIdVm} onChange={e => setSelectorIdVm(e.target.value)}>
+                                        <option value="">— Todos —</option>
+                                        {selectorUniqueIdVms.map(v => <option key={v} value={v}>{v}</option>)}
+                                    </Select>
+                                </Campo>
+                                <Campo id="sel-mes" label="Mes de pago">
+                                    <Select id="sel-mes" value={selectorMes} onChange={e => setSelectorMes(e.target.value)}>
+                                        <option value="">— Todos los meses —</option>
+                                        {MONTH_LABELS_ES.map(m => <option key={m} value={m}>{m}</option>)}
+                                    </Select>
+                                </Campo>
+                                <Campo id="sel-estado" label="Estado">
+                                    <Select id="sel-estado" value={selectorEstado} onChange={e => setSelectorEstado(e.target.value)}>
+                                        <option value="">— Todos —</option>
+                                        <option value="Pendiente">Pendiente</option>
+                                        <option value="Pago">Pago</option>
+                                    </Select>
+                                </Campo>
+                                <Campo id="sel-cuota" label="N.º de cuota">
+                                    <Input id="sel-cuota" type="number" min="1" placeholder="Ej: 1, 2, 3..." value={selectorCuota} onChange={e => setSelectorCuota(e.target.value)} />
+                                </Campo>
+                            </FormSection>
+
+                            {selectorAnyFilter && (
+                                                                <div className="flex items-center justify-between">
+                                                                    <p className="text-xs text-gray-500">{selectorFiltered.length} resultado(s) encontrado(s)</p>
+                                                                    <button type="button" onClick={clearSelectorFilters} className="text-xs text-red-500 hover:text-red-700 font-medium underline">Limpiar todos los filtros</button>
+                                                                </div>
+                                                            )}
+
+                                                            {!selectorAnyFilter && (
+                                                                <div className="text-center py-8 text-sm text-gray-400 border-2 border-dashed border-gray-200 rounded-lg">
+                                                                    <Search className="h-8 w-8 mx-auto mb-2 text-gray-300" />
+                                                                    Selecciona al menos un filtro para ver registros
+                                                                </div>
+                                                            )}
+
+                                                            {selectorAnyFilter && selectorFiltered.length === 0 && (
+                                                                <div className="text-center py-8 text-sm text-gray-400 border border-dashed border-gray-200 rounded-lg">
+                                                                    No se encontraron registros con los filtros aplicados
+                                                                </div>
+                                                            )}
+
+                                                            {selectorAnyFilter && selectorFiltered.length > 0 && (
+                                                                <div className="space-y-2 max-h-[38vh] overflow-y-auto pr-1">
+                                                                    {selectorFiltered.map(p => (
+                                                                        <button
+                                                                            key={p.id}
+                                                                            type="button"
+                                                                            onClick={() => handleOpenModal(p)}
+                                                                            className="w-full text-left border-2 border-gray-200 hover:border-brand-primary rounded-lg px-4 py-3 transition-all group hover:shadow-md bg-white"
+                                                                        >
+                                                                            <div className="flex items-center justify-between">
+                                                                                <div className="flex items-center gap-4">
+                                                                                    <span className="inline-flex items-center justify-center min-w-[60px] h-9 rounded-md bg-brand-primary/10 text-brand-primary font-bold text-sm px-2 group-hover:bg-brand-primary group-hover:text-white transition-colors">
+                                                                                        {p.externalId}
+                                                                                    </span>
+                                                                                    <div>
+                                                                                        <div className="font-semibold text-gray-900 text-sm">{clientsById[p.clientId]?.name} {clientsById[p.clientId]?.surname1}</div>
+                                                                                        <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap items-center gap-x-2">
+                                                                                            <span className="font-mono font-semibold">{p.idVm}</span>
+                                                                                            <span className="text-gray-300">|</span>
+                                                                                            <span>{p.mesPago}</span>
+                                                                                            <span className="text-gray-300">|</span>
+                                                                                            <span>Cuota #{p.itemQuantity}</span>
+                                                                                            <span className="text-gray-300">|</span>
+                                                                                            <span className="font-semibold text-gray-700">${parseFloat(p.valorCuotaVariable || 0).toLocaleString('es-CO')}</span>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                </div>
+                                                                                <div className="flex items-center gap-2 shrink-0">
+                                                                                    <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${p.estado === 'Pago' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>{p.estado}</span>
+                                                                                    <Edit size={15} className="text-gray-300 group-hover:text-brand-primary transition-colors" />
+                                                                                </div>
+                                                                            </div>
+                                                                        </button>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                        </div>
+                    ) : (
+                        <form id="form-pago" onSubmit={handleSubmit} className="space-y-4">
+                            <FormSection icon={UserCircle2} title="Socio y cuota" subtitle="Quién paga y qué cuota es">
+                                <Campo id="pg-idep" label="Id_EP">
+                                    <Select
+                                        id="pg-idep"
+                                        className="font-bold text-brand-primary"
                                         value={paymentForm.externalId || ''}
                                         onChange={e => {
                                             const selectedId = e.target.value;
@@ -2103,7 +2317,7 @@ const PaymentsListPage = () => {
                                             }
                                         }}
                                     >
-                                        <option value="">-- Seleccionar Id_EP --</option>
+                                        <option value="">Seleccionar cuota…</option>
                                         {[...payments]
                                             .sort((a, b) => {
                                                 const na = parseInt((a.externalId || '').replace(/\D/g, '') || '0');
@@ -2115,13 +2329,11 @@ const PaymentsListPage = () => {
                                                     {p.externalId}
                                                 </option>
                                             ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label>2. Customer_id</Label>
-                                    <select
-                                        aria-label="Customer_id"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-brand-primary/20 outline-none"
+                                    </Select>
+                                </Campo>
+                                <Campo id="pg-socio" label="Socio">
+                                    <Select
+                                        id="pg-socio"
                                         value={paymentForm.clientId}
                                         onChange={e => {
                                             setIsEditing(false);
@@ -2129,300 +2341,24 @@ const PaymentsListPage = () => {
                                             setPaymentForm(prev => ({ ...prev, clientId: e.target.value }));
                                         }}
                                     >
-                                        <option value="">-- Seleccionar --</option>
+                                        <option value="">Seleccionar socio…</option>
                                         {(clientsWithActiveLoans || []).map(c => <option key={c.id} value={c.id}>{c.customerId || c.id} - {c.name} {c.surname1}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label>3. Nombre</Label>
-                                    <Input
-                                        value={paymentForm.nombre || ''}
-                                        onChange={e => setPaymentForm(prev => ({ ...prev, nombre: e.target.value }))}
-                                        className="bg-white"
-                                    />
-                                </div>
-                                <div>
-                                    <Label>4. Apellido</Label>
-                                    <Input
-                                        value={paymentForm.apellido || ''}
-                                        onChange={e => setPaymentForm(prev => ({ ...prev, apellido: e.target.value }))}
-                                        className="bg-white"
-                                    />
-                                </div>
-                            </div>
+                                    </Select>
+                                </Campo>
+                                <Campo id="pg-nombre" label="Nombre">
+                                    <Input id="pg-nombre" value={paymentForm.nombre || ''} onChange={e => setPaymentForm(prev => ({ ...prev, nombre: e.target.value }))} />
+                                </Campo>
+                                <Campo id="pg-apellido" label="Apellido">
+                                    <Input id="pg-apellido" value={paymentForm.apellido || ''} onChange={e => setPaymentForm(prev => ({ ...prev, apellido: e.target.value }))} />
+                                </Campo>
+                            </FormSection>
 
-                            {/* SECCIÓN 2: DETALLES PRÉSTAMO */}
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                <div>
-                                    <Label>5. Mes Desembolso</Label>
-                                    <Input
-                                        value={paymentForm.mesDesembolso || ''}
-                                        onChange={e => setPaymentForm(prev => ({ ...prev, mesDesembolso: e.target.value }))}
-                                        className="bg-white"
-                                    />
-                                </div>
-                                <div>
-                                    <Label>6. Saldo Inicial</Label>
-                                    <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-green-900 font-bold">$</span>
-                                        <FormattedNumberInput
-                                            step="0.01"
-                                            value={paymentForm.saldoInicial || ''}
-                                            onChange={e => setPaymentForm(prev => ({ ...prev, saldoInicial: e.target.value }))}
-                                            className="pl-7 bg-white text-green-900 font-bold border-green-200"
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <Label>7. # Cuota a Pagar</Label>
-                                    <select
-                                        aria-label="# Cuota a pagar"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-brand-primary/20 outline-none"
-                                        value={paymentForm.itemQuantity}
-                                        onChange={e => setPaymentForm(prev => ({ ...prev, itemQuantity: e.target.value ? parseInt(e.target.value, 10) : '' }))}
-                                    >
-                                        <option value="">-- Seleccionar --</option>
-                                        {(() => {
-                                            const realLoan = paymentForm.idVm
-                                                ? disbursedLoans.find(l => (l.idVm || l.orderId) === paymentForm.idVm)
-                                                : null;
-                                            const maxCuotas = parseInt(realLoan?.cuotas || paymentForm.cuotasPrestamo || 12);
-                                            return Array.from({ length: maxCuotas }, (_, i) => (
-                                                <option key={i + 1} value={i + 1}>Cuota {i + 1}</option>
-                                            ));
-                                        })()}
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label>8. Interes Mensual (%)</Label>
-                                    <div className="relative">
-                                        <FormattedNumberInput
-                                            isPercent={true}
-                                            step="0.0001"
-                                            min="0"
-                                            max="1"
-                                            value={paymentForm.interesMensual || ''}
-                                            onChange={e => setPaymentForm(prev => ({ ...prev, interesMensual: e.target.value }))}
-                                            className="bg-white font-medium"
-                                            placeholder="Ej: 0.02 = 2%"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* SECCIÓN 3: AMORTIZACIÓN */}
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-blue-50 p-4 rounded-lg border border-blue-100">
-                                <div>
-                                    <Label>9. Valor Int. Amortizados</Label>
-                                    <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-600 font-bold">$</span>
-                                        <FormattedNumberInput
-                                            step="0.01"
-                                            value={paymentForm.valorInteresesAmortizados || ''}
-                                            onChange={e => setPaymentForm(prev => ({ ...prev, valorInteresesAmortizados: e.target.value }))}
-                                            className="pl-7 bg-white font-mono"
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <Label htmlFor="payment-fecha-max">10. Fecha de Pago Max</Label>
-                                    <input
-                                        id="payment-fecha-max"
-                                        type="date"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-brand-primary/20 outline-none"
-                                        value={paymentForm.fechaPagoMax || ''}
-                                        onChange={e => {
-                                            const val = e.target.value;
-                                            let calculatedMes = paymentForm.mesPago;
-                                            if (val) {
-                                                const [, monthStr] = val.split('-');
-                                                const mesIdx = parseInt(monthStr, 10) - 1;
-                                                calculatedMes = MONTH_LABELS_ES[mesIdx] || calculatedMes;
-                                            }
-                                            setPaymentForm(prev => ({ ...prev, fechaPagoMax: val, mesPago: calculatedMes }));
-                                        }}
-                                    />
-                                </div>
-                                <div>
-                                    <Label>11. Mes de Pago</Label>
-                                    <select
-                                        aria-label="Mes de pago"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-brand-primary/20 outline-none"
-                                        value={paymentForm.mesPago}
-                                        onChange={e => setPaymentForm(prev => ({ ...prev, mesPago: e.target.value }))}
-                                    >
-                                        <option value="">-- Seleccionar Mes --</option>
-                                        {MONTH_LABELS_ES.map(m => (
-                                            <option key={m} value={m}>{m}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label className="text-blue-800 font-bold">12. Valor Cuota Variable</Label>
-                                    <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-700 font-bold">$</span>
-                                        <FormattedNumberInput
-                                            step="0.01"
-                                            value={paymentForm.valorCuotaVariable || ''}
-                                            onChange={e => setPaymentForm(prev => ({ ...prev, valorCuotaVariable: e.target.value }))}
-                                            className="pl-7 bg-white font-bold text-blue-700 text-lg border-blue-300"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* SECCIÓN 4: ESTADO Y SALDOS */}
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-green-50 p-4 rounded-lg border border-green-100">
-                                <div>
-                                    <Label>13. Estado</Label>
-                                    <select
-                                        aria-label="Estado de la cuota"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
-                                        value={paymentForm.estado}
-                                        onChange={e => setPaymentForm({ ...paymentForm, estado: e.target.value })}
-                                    >
-                                        <option value="">-- Seleccionar --</option>
-                                        {estadoOptions.map(est => (
-                                            <option key={est} value={est}>{est}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label className="text-green-800 font-bold">14. Valor Cuota Pago</Label>
-                                    <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-green-700 font-bold">$</span>
-                                        <FormattedNumberInput step="0.01" className="pl-7 border-green-500 font-bold text-lg" value={paymentForm.valorCuotaPago} onChange={e => setPaymentForm({ ...paymentForm, valorCuotaPago: e.target.value })} required />
-                                    </div>
-                                </div>
-
-                                {/* Aviso de abono extraordinario.
-                                    Guardar un pago mayor que la cuota reescribe el cronograma del
-                                    préstamo, y hasta ahora eso ocurría sin que la pantalla lo
-                                    dijera. Aquí se anuncia antes de guardar, con el excedente a la
-                                    vista y la política a elegir — que es una decisión del socio,
-                                    no del sistema. */}
-                                {excedenteAbono > 0 && (
-                                    <div className="md:col-span-2 lg:col-span-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
-                                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                                            <span className="text-sm font-bold text-amber-900">Abono extraordinario a capital</span>
-                                            <span className="text-sm text-amber-800">
-                                                paga {formatCurrency(paymentForm.valorCuotaPago)} sobre una cuota de {formatCurrency(paymentForm.valorCuotaVariable)}.
-                                                <strong className="ml-1">Los {formatCurrency(excedenteAbono)} de diferencia irán a capital.</strong>
-                                            </span>
-                                        </div>
-                                        {paymentForm.estado === 'Pago' ? (
-                                            <p className="mt-1 text-xs text-amber-800">
-                                                Al guardar se recalculará el saldo y los intereses de las cuotas pendientes
-                                                posteriores a esta. No se tocan las ya pagadas, las anteriores que sigan
-                                                debiéndose, ni las que estén en mora.
-                                            </p>
-                                        ) : (
-                                            // El servidor solo aplica el abono cuando la cuota queda
-                                            // en 'Pago'. Anunciar el recálculo con otro estado era
-                                            // prometer algo que no iba a ocurrir.
-                                            <p className="mt-1 text-xs font-semibold text-red-700">
-                                                Con el estado en «{paymentForm.estado || 'sin definir'}» el abono NO se aplicará:
-                                                cambia el estado a «Pago» para que se recalculen las cuotas siguientes.
-                                            </p>
-                                        )}
-                                        <p className="mt-3 text-xs font-bold text-amber-900">
-                                            ¿Qué se hace con ese abono?
-                                        </p>
-                                        <div className="mt-1.5 flex flex-wrap gap-2">
-                                            {[
-                                                ['reducir-cuota', 'Reducir la cuota', 'mismo plazo, cuotas más bajas', true],
-                                                ['reducir-plazo', 'Reducir el plazo', 'misma cuota, termina antes', false],
-                                            ].map(([val, titulo, nota, esDefecto]) => (
-                                                <button
-                                                    key={val}
-                                                    type="button"
-                                                    onClick={() => setPoliticaAbono(val)}
-                                                    className={`flex-1 min-w-[190px] rounded-lg border px-3 py-2 text-left transition-colors ${politicaAbono === val
-                                                        ? 'border-amber-600 bg-white ring-1 ring-amber-600'
-                                                        : 'border-amber-200 bg-white/60 hover:bg-white'}`}
-                                                >
-                                                    <span className="flex items-center gap-1.5">
-                                                        <span className="text-sm font-bold text-amber-900">{titulo}</span>
-                                                        {esDefecto && (
-                                                            <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
-                                                                por defecto
-                                                            </span>
-                                                        )}
-                                                    </span>
-                                                    <span className="block text-xs text-amber-700">{nota}</span>
-                                                </button>
-                                            ))}
-                                        </div>
-                                        <p className="mt-2 text-[11px] text-amber-700">
-                                            Reducir el plazo le ahorra más intereses al socio; reducir la cuota conserva más
-                                            rendimiento para el fondo. La elección es del socio.
-                                        </p>
-                                    </div>
-                                )}
-                                <div>
-                                    <Label className="text-red-800 font-bold">15. Saldo Final</Label>
-                                    <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-red-700 font-bold">$</span>
-                                        <FormattedNumberInput
-                                            step="0.01"
-                                            value={paymentForm.saldoFinal || ''}
-                                            onChange={e => setPaymentForm(prev => ({ ...prev, saldoFinal: e.target.value }))}
-                                            className="pl-7 bg-white font-bold text-red-700"
-                                        />
-                                    </div>
-                                </div>
-                                <div>
-                                    <Label>16. Total Cuotas Plan <span className="ml-1 text-xs font-normal text-gray-400">(informativo)</span></Label>
-                                    <Input
-                                        type="number"
-                                        readOnly
-                                        value={(() => {
-                                            if (!paymentForm.idVm) return paymentForm.cuotasPrestamo || '';
-                                            const loan = disbursedLoans.find(l => (l.idVm || l.orderId) === paymentForm.idVm);
-                                            return loan?.cuotas ?? paymentForm.cuotasPrestamo ?? '';
-                                        })()}
-                                        className="bg-gray-50 text-gray-500 cursor-not-allowed"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* SECCIÓN 5: DETALLES */}
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                                <div>
-                                    <Label>17. Banco Desembolsado</Label>
-                                    <select
-                                        aria-label="Banco desembolsado"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-brand-primary/20 outline-none"
-                                        value={paymentForm.banco}
-                                        onChange={e => setPaymentForm({ ...paymentForm, banco: e.target.value })}
-                                    >
-                                        <option value="">-- Seleccionar Banco --</option>
-                                        {COLOMBIAN_BANKS_WITH_OTHER.map(bank => (
-                                            <option key={bank} value={bank}>{bank}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label>18. # Transaccion</Label>
-                                    <Input value={paymentForm.numeroTransaccion} onChange={e => setPaymentForm({ ...paymentForm, numeroTransaccion: e.target.value })} />
-                                </div>
-                                <div>
-                                    <Label>19. Cuenta de Ahorros</Label>
-                                    <Input value={paymentForm.cuentaAhorros} onChange={e => setPaymentForm({ ...paymentForm, cuentaAhorros: e.target.value })} />
-                                </div>
-                                <div>
-                                    <Label>20. Observaciones</Label>
-                                    <Input value={paymentForm.observaciones} onChange={e => setPaymentForm({ ...paymentForm, observaciones: e.target.value })} />
-                                </div>
-                            </div>
-
-                            {/* SECCIÓN 6: RELACIÓN PRÉSTAMO */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-yellow-50 p-4 rounded-lg border border-yellow-100">
-                                <div>
-                                    <Label>21. Id_VM (Ref. Préstamo)</Label>
-                                    <select
-                                        aria-label="Id_VM (Ref. préstamo)"
-                                        className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+                            {/* El préstamo va antes que la cuota porque elegirlo autocompleta casi todo
+                                lo demás (mes de desembolso, saldo, interés, banco, n.º de cuota). */}
+                            <FormSection icon={Landmark} title="Préstamo" subtitle="Elegirlo completa el resto de los datos del crédito">
+                                <Campo id="pg-idvm" label="Préstamo (Id_VM)">
+                                    <Select
+                                        id="pg-idvm"
                                         value={paymentForm.idVm}
                                         onChange={e => {
                                             const loan = disbursedLoans.find(l => (l.idVm === e.target.value || l.orderId === e.target.value));
@@ -2445,7 +2381,7 @@ const PaymentsListPage = () => {
                                             }
                                         }}
                                     >
-                                        <option value="">-- Manual / Ninguno --</option>
+                                        <option value="">Manual / ninguno</option>
                                         {(disbursedLoans || [])
                                             .filter(l => l && l.clientId && (!paymentForm.clientId || l.clientId.toString() === paymentForm.clientId.toString()))
                                             .map(l => (
@@ -2454,123 +2390,321 @@ const PaymentsListPage = () => {
                                                 </option>
                                             ))
                                         }
-                                    </select>
-                                </div>
-                                <div>
-                                    <Label>22. Estado Préstamo</Label>
+                                    </Select>
+                                </Campo>
+                                <Campo id="pg-estprest" label="Estado del préstamo">
                                     {/* Solo lectura a propósito: es el estado REAL del préstamo (idVm),
                                         no un campo independiente del pago — el backend ya lo deriva del
                                         préstamo al guardar; esto solo lo muestra. */}
-                                    <div className={`flex h-10 w-full items-center rounded-md border px-3 text-sm font-semibold ${
-                                        (paymentForm.estadoPrestamo || '').toLowerCase().includes('vigente') ? 'bg-blue-50 border-blue-200 text-blue-700'
-                                        : (paymentForm.estadoPrestamo || '').toLowerCase().includes('cancel') ? 'bg-gray-100 border-gray-200 text-gray-500'
-                                        : 'bg-amber-50 border-amber-200 text-amber-700'
-                                    }`}>
+                                    <div
+                                        id="pg-estprest"
+                                        className={`flex h-10 w-full items-center rounded-md border px-3 text-sm font-semibold ${
+                                            (paymentForm.estadoPrestamo || '').toLowerCase().includes('vigente') ? 'bg-blue-50 border-blue-200 text-blue-700'
+                                            : (paymentForm.estadoPrestamo || '').toLowerCase().includes('cancel') ? 'bg-gray-100 border-gray-200 text-gray-500'
+                                            : 'bg-amber-50 border-amber-200 text-amber-700'
+                                        }`}
+                                    >
                                         {paymentForm.estadoPrestamo || 'Sin préstamo asociado'}
                                     </div>
-                                </div>
-                            </div>
+                                </Campo>
+                                <Campo id="pg-mesdes" label="Mes de desembolso">
+                                    <Input id="pg-mesdes" value={paymentForm.mesDesembolso || ''} onChange={e => setPaymentForm(prev => ({ ...prev, mesDesembolso: e.target.value }))} />
+                                </Campo>
+                                <CampoDinero
+                                    id="pg-saldoini" label="Saldo inicial"
+                                    value={paymentForm.saldoInicial || ''}
+                                    onChange={e => setPaymentForm(prev => ({ ...prev, saldoInicial: e.target.value }))}
+                                />
+                                <Campo id="pg-interes" label="Interés mensual" hint="En decimal: 0,014 equivale a 1,4 %">
+                                    <FormattedNumberInput
+                                        id="pg-interes"
+                                        isPercent={true}
+                                        step="0.0001"
+                                        min="0"
+                                        max="1"
+                                        value={paymentForm.interesMensual || ''}
+                                        onChange={e => setPaymentForm(prev => ({ ...prev, interesMensual: e.target.value }))}
+                                        placeholder="Ej: 0.02 = 2%"
+                                    />
+                                </Campo>
+                                <Campo id="pg-ncuota" label="N.º de cuota a pagar">
+                                    <Select
+                                        id="pg-ncuota"
+                                        value={paymentForm.itemQuantity}
+                                        onChange={e => setPaymentForm(prev => ({ ...prev, itemQuantity: e.target.value ? parseInt(e.target.value, 10) : '' }))}
+                                    >
+                                        <option value="">Seleccionar…</option>
+                                        {(() => {
+                                            const realLoan = paymentForm.idVm
+                                                ? disbursedLoans.find(l => (l.idVm || l.orderId) === paymentForm.idVm)
+                                                : null;
+                                            const maxCuotas = parseInt(realLoan?.cuotas || paymentForm.cuotasPrestamo || 12);
+                                            return Array.from({ length: maxCuotas }, (_, i) => (
+                                                <option key={i + 1} value={i + 1}>Cuota {i + 1}</option>
+                                            ));
+                                        })()}
+                                    </Select>
+                                </Campo>
+                                <Campo id="pg-totcuotas" label="Total de cuotas del plan" hint="Solo informativo">
+                                    <Input
+                                        id="pg-totcuotas"
+                                        type="number"
+                                        readOnly
+                                        value={(() => {
+                                            if (!paymentForm.idVm) return paymentForm.cuotasPrestamo || '';
+                                            const loan = disbursedLoans.find(l => (l.idVm || l.orderId) === paymentForm.idVm);
+                                            return loan?.cuotas ?? paymentForm.cuotasPrestamo ?? '';
+                                        })()}
+                                        className="bg-gray-50 text-gray-500 cursor-not-allowed"
+                                    />
+                                </Campo>
+                            </FormSection>
 
-                            {/* SECCIÓN 7: SOPORTE DE PAGO */}
-                            <div className="bg-gray-50 border border-gray-100 rounded-lg p-4 space-y-3">
-                                <Label className="text-gray-800 font-bold block">23. Subir Registro de Pago (Soporte)</Label>
-
-                                {isEditing && soportesInfo[editingId] && !soporteFile && (
-                                    <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-4 py-3">
-                                        <div className="flex items-center gap-3">
-                                            <FileDown className="h-5 w-5 text-blue-600 shrink-0" />
-                                            <div>
-                                                <p className="text-sm font-semibold text-blue-800">Soporte adjunto</p>
-                                                <p className="text-xs text-blue-600">{soportesInfo[editingId].name}</p>
-                                            </div>
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDownloadSoporte(editingId, soportesInfo[editingId].name)}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-md transition-colors"
-                                            >
-                                                <FileDown className="h-3.5 w-3.5" /> Descargar
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteSoporte(editingId)}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-100 hover:bg-red-200 rounded-md transition-colors"
-                                            >
-                                                <X className="h-3.5 w-3.5" /> Eliminar
-                                            </button>
-                                        </div>
-                                    </div>
-                                )}
-
-                                <div
-                                    className={`relative border-2 border-dashed rounded-lg p-6 transition-all duration-200 ease-in-out text-center ${soporteFile
-                                        ? 'border-brand-primary bg-brand-primary/5'
-                                        : 'border-gray-300 hover:border-brand-primary hover:bg-gray-50'
-                                        }`}
-                                >
-                                    <input
-                                        type="file"
-                                        aria-label="Subir soporte de pago"
-                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                                        accept=".jpg,.jpeg,.png,.pdf"
-                                        onChange={(e) => {
-                                            if (e.target.files && e.target.files[0]) {
-                                                setSoporteFile(e.target.files[0]);
+                            <FormSection icon={CalendarDays} title="Cuota" subtitle="Vencimiento y lo que vale">
+                                <Campo id="pg-fechamax" label="Fecha de pago máxima">
+                                    <Input
+                                        id="pg-fechamax"
+                                        type="date"
+                                        value={paymentForm.fechaPagoMax || ''}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            let calculatedMes = paymentForm.mesPago;
+                                            if (val) {
+                                                const [, monthStr] = val.split('-');
+                                                const mesIdx = parseInt(monthStr, 10) - 1;
+                                                calculatedMes = MONTH_LABELS_ES[mesIdx] || calculatedMes;
                                             }
+                                            setPaymentForm(prev => ({ ...prev, fechaPagoMax: val, mesPago: calculatedMes }));
                                         }}
                                     />
-                                    <div className="flex flex-col items-center justify-center space-y-2">
-                                        {soporteFile ? (
-                                            <>
-                                                <div className="bg-brand-primary/20 p-3 rounded-full">
-                                                    <FileDown className="h-6 w-6 text-brand-primary" />
-                                                </div>
-                                                <p className="text-sm font-medium text-gray-900">{soporteFile.name}</p>
-                                                <p className="text-xs text-gray-500">{(soporteFile.size / 1024 / 1024).toFixed(2)} MB</p>
-                                                <div className="z-10 relative mt-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.preventDefault();
-                                                            e.stopPropagation();
-                                                            setSoporteFile(null);
-                                                        }}
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-100 hover:bg-red-200 rounded-md transition-colors"
-                                                    >
-                                                        <X className="h-3.5 w-3.5" /> Eliminar Archivo
-                                                    </button>
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <div className="bg-gray-100 p-3 rounded-full">
-                                                    <Plus className="h-6 w-6 text-gray-400" />
-                                                </div>
-                                                <p className="text-sm font-medium text-gray-900">
-                                                    {isEditing && soportesInfo[editingId]
-                                                        ? 'Arrastra para reemplazar el soporte actual'
-                                                        : <>
-                                                            Arrastra una imagen/PDF aquí o <span className="text-brand-primary">explora</span>
-                                                          </>}
-                                                </p>
-                                                <p className="text-xs text-gray-500">JPG, PNG o PDF (Máximo 10MB)</p>
-                                            </>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
+                                </Campo>
+                                <Campo id="pg-mespago" label="Mes de pago">
+                                    <Select
+                                        id="pg-mespago"
+                                        value={paymentForm.mesPago}
+                                        onChange={e => setPaymentForm(prev => ({ ...prev, mesPago: e.target.value }))}
+                                    >
+                                        <option value="">Seleccionar mes…</option>
+                                        {MONTH_LABELS_ES.map(m => (
+                                            <option key={m} value={m}>{m}</option>
+                                        ))}
+                                    </Select>
+                                </Campo>
+                                <CampoDinero
+                                    id="pg-intereses" label="Intereses amortizados"
+                                    value={paymentForm.valorInteresesAmortizados || ''}
+                                    onChange={e => setPaymentForm(prev => ({ ...prev, valorInteresesAmortizados: e.target.value }))}
+                                />
+                                <CampoDinero
+                                    id="pg-cuotavar" label="Valor de la cuota" destacado
+                                    value={paymentForm.valorCuotaVariable || ''}
+                                    onChange={e => setPaymentForm(prev => ({ ...prev, valorCuotaVariable: e.target.value }))}
+                                />
+                            </FormSection>
 
-                            <div className="flex justify-end gap-3 pt-4 border-t">
-                                <Button type="button" variant="outline" onClick={handleCloseModal}>Cancelar</Button>
-                                <Button type="submit" size="lg" disabled={isSaving}>
-                                    {isSaving ? 'Guardando...' : '💾 Actualizar Registro'}
-                                </Button>
-                            </div>
+                            <FormSection icon={Wallet} title="Pago" subtitle="Cuánto pagó el socio y cómo queda la cuota">
+                                <Campo id="pg-estado" label="Estado">
+                                    <Select
+                                        id="pg-estado"
+                                        value={paymentForm.estado}
+                                        onChange={e => setPaymentForm({ ...paymentForm, estado: e.target.value })}
+                                    >
+                                        <option value="">Seleccionar…</option>
+                                        {estadoOptions.map(est => (
+                                            <option key={est} value={est}>{est}</option>
+                                        ))}
+                                    </Select>
+                                </Campo>
+                                <CampoDinero
+                                    id="pg-valorpago" label="Valor pagado" destacado required
+                                    value={paymentForm.valorCuotaPago}
+                                    onChange={e => setPaymentForm({ ...paymentForm, valorCuotaPago: e.target.value })}
+                                />
+                                <CampoDinero
+                                    id="pg-saldofinal" label="Saldo final"
+                                    value={paymentForm.saldoFinal || ''}
+                                    onChange={e => setPaymentForm(prev => ({ ...prev, saldoFinal: e.target.value }))}
+                                />
+
+                                {/* Aviso de abono extraordinario.
+                                                                    Guardar un pago mayor que la cuota reescribe el cronograma del
+                                                                    préstamo, y hasta ahora eso ocurría sin que la pantalla lo
+                                                                    dijera. Aquí se anuncia antes de guardar, con el excedente a la
+                                                                    vista y la política a elegir — que es una decisión del socio,
+                                                                    no del sistema. */}
+                                                                {excedenteAbono > 0 && (
+                                                                    <div className="col-span-full rounded-xl border border-amber-300 bg-amber-50 p-4">
+                                                                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                                                            <span className="text-sm font-bold text-amber-900">Abono extraordinario a capital</span>
+                                                                            <span className="text-sm text-amber-800">
+                                                                                paga {formatCurrency(paymentForm.valorCuotaPago)} sobre una cuota de {formatCurrency(paymentForm.valorCuotaVariable)}.
+                                                                                <strong className="ml-1">Los {formatCurrency(excedenteAbono)} de diferencia irán a capital.</strong>
+                                                                            </span>
+                                                                        </div>
+                                                                        {paymentForm.estado === 'Pago' ? (
+                                                                            <p className="mt-1 text-xs text-amber-800">
+                                                                                Al guardar se recalculará el saldo y los intereses de las cuotas pendientes
+                                                                                posteriores a esta. No se tocan las ya pagadas, las anteriores que sigan
+                                                                                debiéndose, ni las que estén en mora.
+                                                                            </p>
+                                                                        ) : (
+                                                                            // El servidor solo aplica el abono cuando la cuota queda
+                                                                            // en 'Pago'. Anunciar el recálculo con otro estado era
+                                                                            // prometer algo que no iba a ocurrir.
+                                                                            <p className="mt-1 text-xs font-semibold text-red-700">
+                                                                                Con el estado en «{paymentForm.estado || 'sin definir'}» el abono NO se aplicará:
+                                                                                cambia el estado a «Pago» para que se recalculen las cuotas siguientes.
+                                                                            </p>
+                                                                        )}
+                                                                        <p className="mt-3 text-xs font-bold text-amber-900">
+                                                                            ¿Qué se hace con ese abono?
+                                                                        </p>
+                                                                        <div className="mt-1.5 flex flex-wrap gap-2">
+                                                                            {[
+                                                                                ['reducir-cuota', 'Reducir la cuota', 'mismo plazo, cuotas más bajas', true],
+                                                                                ['reducir-plazo', 'Reducir el plazo', 'misma cuota, termina antes', false],
+                                                                            ].map(([val, titulo, nota, esDefecto]) => (
+                                                                                <button
+                                                                                    key={val}
+                                                                                    type="button"
+                                                                                    onClick={() => setPoliticaAbono(val)}
+                                                                                    className={`flex-1 min-w-[190px] rounded-lg border px-3 py-2 text-left transition-colors ${politicaAbono === val
+                                                                                        ? 'border-amber-600 bg-white ring-1 ring-amber-600'
+                                                                                        : 'border-amber-200 bg-white/60 hover:bg-white'}`}
+                                                                                >
+                                                                                    <span className="flex items-center gap-1.5">
+                                                                                        <span className="text-sm font-bold text-amber-900">{titulo}</span>
+                                                                                        {esDefecto && (
+                                                                                            <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                                                                                                por defecto
+                                                                                            </span>
+                                                                                        )}
+                                                                                    </span>
+                                                                                    <span className="block text-xs text-amber-700">{nota}</span>
+                                                                                </button>
+                                                                            ))}
+                                                                        </div>
+                                                                        <p className="mt-2 text-[11px] text-amber-700">
+                                                                            Reducir el plazo le ahorra más intereses al socio; reducir la cuota conserva más
+                                                                            rendimiento para el fondo. La elección es del socio.
+                                                                        </p>
+                                                                    </div>
+                                                                )}
+                            </FormSection>
+
+                            <FormSection icon={Landmark} title="Medio de pago" subtitle="Por dónde llegó el dinero">
+                                <Campo id="pg-banco" label="Banco">
+                                    <Select
+                                        id="pg-banco"
+                                        value={paymentForm.banco}
+                                        onChange={e => setPaymentForm({ ...paymentForm, banco: e.target.value })}
+                                    >
+                                        <option value="">Seleccionar banco…</option>
+                                        {COLOMBIAN_BANKS_WITH_OTHER.map(bank => (
+                                            <option key={bank} value={bank}>{bank}</option>
+                                        ))}
+                                    </Select>
+                                </Campo>
+                                <Campo id="pg-transaccion" label="N.º de transacción">
+                                    <Input id="pg-transaccion" value={paymentForm.numeroTransaccion} onChange={e => setPaymentForm({ ...paymentForm, numeroTransaccion: e.target.value })} />
+                                </Campo>
+                                <Campo id="pg-cuentaah" label="Cuenta de ahorros">
+                                    <Input id="pg-cuentaah" value={paymentForm.cuentaAhorros} onChange={e => setPaymentForm({ ...paymentForm, cuentaAhorros: e.target.value })} />
+                                </Campo>
+                                <Campo id="pg-obs" label="Observaciones">
+                                    <Input id="pg-obs" value={paymentForm.observaciones} onChange={e => setPaymentForm({ ...paymentForm, observaciones: e.target.value })} />
+                                </Campo>
+                            </FormSection>
+
+                            <FormSection icon={FileText} title="Soporte de pago" subtitle="Comprobante del pago (JPG, PNG o PDF)" columns="grid-cols-1">
+                                {isEditing && soportesInfo[editingId] && !soporteFile && (
+                                                                    <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-4 py-3">
+                                                                        <div className="flex items-center gap-3">
+                                                                            <FileDown className="h-5 w-5 text-blue-600 shrink-0" />
+                                                                            <div>
+                                                                                <p className="text-sm font-semibold text-blue-800">Soporte adjunto</p>
+                                                                                <p className="text-xs text-blue-600">{soportesInfo[editingId].name}</p>
+                                                                            </div>
+                                                                        </div>
+                                                                        <div className="flex gap-2">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleDownloadSoporte(editingId, soportesInfo[editingId].name)}
+                                                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-md transition-colors"
+                                                                            >
+                                                                                <FileDown className="h-3.5 w-3.5" /> Descargar
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleDeleteSoporte(editingId)}
+                                                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-100 hover:bg-red-200 rounded-md transition-colors"
+                                                                            >
+                                                                                <X className="h-3.5 w-3.5" /> Eliminar
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                )}
+
+                                                                <div
+                                                                    className={`relative border-2 border-dashed rounded-lg p-6 transition-all duration-200 ease-in-out text-center ${soporteFile
+                                                                        ? 'border-brand-primary bg-brand-primary/5'
+                                                                        : 'border-gray-300 hover:border-brand-primary hover:bg-gray-50'
+                                                                        }`}
+                                                                >
+                                                                    <input
+                                                                        type="file"
+                                                                        aria-label="Subir soporte de pago"
+                                                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                                                        accept=".jpg,.jpeg,.png,.pdf"
+                                                                        onChange={(e) => {
+                                                                            if (e.target.files && e.target.files[0]) {
+                                                                                setSoporteFile(e.target.files[0]);
+                                                                            }
+                                                                        }}
+                                                                    />
+                                                                    <div className="flex flex-col items-center justify-center space-y-2">
+                                                                        {soporteFile ? (
+                                                                            <>
+                                                                                <div className="bg-brand-primary/20 p-3 rounded-full">
+                                                                                    <FileDown className="h-6 w-6 text-brand-primary" />
+                                                                                </div>
+                                                                                <p className="text-sm font-medium text-gray-900">{soporteFile.name}</p>
+                                                                                <p className="text-xs text-gray-500">{(soporteFile.size / 1024 / 1024).toFixed(2)} MB</p>
+                                                                                <div className="z-10 relative mt-2">
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={(e) => {
+                                                                                            e.preventDefault();
+                                                                                            e.stopPropagation();
+                                                                                            setSoporteFile(null);
+                                                                                        }}
+                                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-100 hover:bg-red-200 rounded-md transition-colors"
+                                                                                    >
+                                                                                        <X className="h-3.5 w-3.5" /> Eliminar Archivo
+                                                                                    </button>
+                                                                                </div>
+                                                                            </>
+                                                                        ) : (
+                                                                            <>
+                                                                                <div className="bg-gray-100 p-3 rounded-full">
+                                                                                    <Plus className="h-6 w-6 text-gray-400" />
+                                                                                </div>
+                                                                                <p className="text-sm font-medium text-gray-900">
+                                                                                    {isEditing && soportesInfo[editingId]
+                                                                                        ? 'Arrastra para reemplazar el soporte actual'
+                                                                                        : <>
+                                                                                            Arrastra una imagen/PDF aquí o <span className="text-brand-primary">explora</span>
+                                                                                          </>}
+                                                                                </p>
+                                                                                <p className="text-xs text-gray-500">JPG, PNG o PDF (Máximo 10MB)</p>
+                                                                            </>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                            </FormSection>
                         </form>
-                        )}
-                    </div>
-                </div>
+                    )}
+                </Modal>
             )}
         </div>
     );
