@@ -498,10 +498,15 @@ sequelize.sync().then(async () => {
         // ── El informe que ya existía antes de automatizar esto ────────────
         // Va después de listen() y con su propio try/catch, como todo lo que
         // escribe en la base al arrancar.
+        //
+        // Los tres pasos van EN FILA y no cada uno por su cuenta: todos leen,
+        // cambian y vuelven a escribir el mismo registro de informes
+        // (`informes.socios`), y sueltos se pisarían la escritura unos a otros.
+        // Cada uno con su propio try/catch: que falle uno no impide los demás.
         (async () => {
+            const informes = require('./services/informeAbono');
             try {
-                const { sembrarInformeGimena } = require('./services/informeAbono');
-                const r = await sembrarInformeGimena();
+                const r = await informes.sembrarInformeGimena();
                 // Dice siempre en qué quedó, no solo cuando siembra: un arranque
                 // mudo no distingue "ya estaba publicado" de "no corrió", y esa
                 // es justo la pregunta que hay que poder contestar desde el log.
@@ -512,6 +517,30 @@ sequelize.sync().then(async () => {
                 }
             } catch (e) {
                 console.warn('[INFORMES] No se pudo publicar el informe previo:', e.message);
+            }
+
+            // ── Lo que se escribió con el acumulado del crédito ────────────
+            // Un segundo abono sobre el mismo préstamo quedó anotado —en el
+            // registro, en la nota de la cuota, en el aviso y en el informe del
+            // socio— con la suma de los dos. El cronograma estaba bien; lo que
+            // se decía, no. Ver services/correccionAbonos.js.
+            try {
+                const { corregirExcedentesAcumulados, bitacora } = require('./services/correccionAbonos');
+                for (const linea of bitacora(await corregirExcedentesAcumulados())) console.log(`[ABONOS] ${linea}`);
+            } catch (e) {
+                console.warn('[ABONOS] No se pudo revisar los reajustes anotados con el acumulado:', e.message);
+            }
+
+            // ── Cada informe, a nombre de quien debe el crédito ────────────
+            // Después de lo anterior, para que el aviso salga ya con el título
+            // corregido.
+            try {
+                for (const d of await informes.repararDuenosDeInformes()) {
+                    console.log(`[INFORMES] ${d.nombre} estaba a nombre de la cédula ${d.antes}, que no es la de quien debe el crédito; `
+                        + `ahora es de ${d.ahora}.${d.avisado ? ' Se le avisó por la campana.' : ''}`);
+                }
+            } catch (e) {
+                console.warn('[INFORMES] No se pudo revisar a nombre de quién está cada informe:', e.message);
             }
         })();
 
@@ -559,51 +588,9 @@ sequelize.sync().then(async () => {
         console.log('[CRON] 📅 Backup automático programado para las 8:00 PM (hora Colombia) todos los días.');
 
         // ── Snapshot mensual de insumos del score crediticio ────────────────
-        // Guarda (upsert) una foto por socio activo y por mes calendario con los
-        // datos que consume calcScore() en el cliente — la fórmula NO se duplica
-        // en el backend: el cliente recalcula el score histórico con la fuente única.
-        const runScoreSnapshots = async () => {
-            const { getLoanCapacityAnalysis } = require('./routes/admin');
-            const hoy = new Date();
-            const anio = hoy.getFullYear();
-            const mes = hoy.getMonth() + 1;
-            const socios = await Client.findAll({
-                where: { estatus: 'Activo', role: 'user' },
-                attributes: ['id']
-            });
-            let ok = 0, fail = 0;
-            for (const socio of socios) {
-                try {
-                    const a = await getLoanCapacityAnalysis(socio.id);
-                    const datos = {
-                        ahorroTotal: a.ahorroTotal,
-                        totalDeudaPendiente: a.totalDeudaPendiente,
-                        enMoraActual: a.enMoraActual,
-                        totalCuotasMoraEP: a.totalCuotasMoraEP,
-                        historialMoraTotal: a.historialMoraTotal,
-                        pagosTardios: a.pagosTardios,
-                        historialPagoTotal: a.historialPagoTotal,
-                        mesesComoSocio: a.mesesComoSocio,
-                        prestamosLiquidados: a.prestamosLiquidados,
-                        prestamosVigentes: (a.prestamosVigentes || []).map(l => ({ enMoraEP: !!l.enMoraEP })),
-                        mesesConAhorroMensual: a.mesesConAhorroMensual,
-                        promedioAhorroMensual: a.promedioAhorroMensual,
-                        totalAhorrosConPenalizacion: a.totalAhorrosConPenalizacion,
-                        referenteConstancia: a.referenteConstancia,
-                    };
-                    const [row, created] = await ScoreSnapshot.findOrCreate({
-                        where: { clientId: socio.id, anio, mes },
-                        defaults: { datos: JSON.stringify(datos) }
-                    });
-                    if (!created) await row.update({ datos: JSON.stringify(datos) });
-                    ok++;
-                } catch (e) {
-                    fail++;
-                    console.warn(`[SNAPSHOT] Socio ${socio.id} falló:`, e.message);
-                }
-            }
-            console.log(`[SNAPSHOT] Score snapshots ${anio}-${String(mes).padStart(2, '0')}: ${ok} ok, ${fail} con error.`);
-        };
+        // La lógica vive en services/scoreSnapshots.js: la comparten este cron, la
+        // semilla de arranque y la revisión de la base que lanza el gerente.
+        const { tomarSnapshots: runScoreSnapshots } = require('./services/scoreSnapshots');
 
         cron.schedule('0 10 20 * * *', () => runScoreSnapshots().catch(e => console.error('[SNAPSHOT] Error:', e.message)), {
             scheduled: true,

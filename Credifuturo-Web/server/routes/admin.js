@@ -75,31 +75,12 @@ const upload = multer({
 
 
 // --- Loan Status Validation Helper ---
+// La regla vive en services/revisionBase.js, que es quien la comparte con la
+// revisión de la base del panel. Aquí se conserva el contrato de siempre: cuántos
+// préstamos cerró, y nunca lanza.
 async function validateAndFixLoanStatuses() {
-    const { Op } = require('sequelize');
     try {
-        const activeLoans = await DisbursedLoan.findAll({
-            attributes: ['id', 'idVm', 'estado']
-        });
-
-        let fixed = 0;
-        for (const loan of activeLoans) {
-            if (!loan.idVm) continue;
-            if ((loan.estado || '').trim() === 'Cancelado') continue;
-            const total = await LoanPayment.count({ where: { idVm: loan.idVm } });
-            if (total === 0) continue;
-            const paid = await LoanPayment.count({ where: { idVm: loan.idVm, estado: 'Pago' } });
-            if (paid === total) {
-                await loan.update({ estado: 'Cancelado' });
-                await LoanPayment.update(
-                    { estadoPrestamo: 'Cancelado' },
-                    { where: { idVm: loan.idVm } }
-                );
-                fixed++;
-                console.log(`✅ Préstamo ${loan.idVm} marcado como Cancelado (${paid}/${total} cuotas pagadas)`);
-            }
-        }
-        return fixed;
+        return (await require('../services/revisionBase').cerrarPrestamosPagados()).length;
     } catch (err) {
         console.error('Error en validateAndFixLoanStatuses:', err);
         return 0;
@@ -3986,6 +3967,9 @@ async function aplicarAbonoExtraordinario(payment, politicaPedida, contexto = {}
     const plan = await abonoCapital.planificarPrestamo({
         idVm: payment.idVm,
         politica: politicaPedida,
+        // Una reversión anterior frena al barrido, no a quien está registrando
+        // el pago ahora mismo: ver el PUT de la cuota.
+        ...(contexto.respetarReversion === false ? { respetarReversion: false } : {}),
     });
 
     if (!plan.aplicable) {
@@ -4008,7 +3992,11 @@ async function aplicarAbonoExtraordinario(payment, politicaPedida, contexto = {}
 
     return {
         aplicado: true,
+        // Lo que se abonó con ESTE pago. Lo que el socio lleva abonado en todo
+        // el crédito viaja aparte: mezclarlos fue lo que hizo que un abono de
+        // $288.887 se anunciara como de $510.220.
         excedente: plan.resumen.excedente,
+        excedenteAcumulado: plan.resumen.excedenteAcumulado,
         politica: plan.politica,
         cuotasAntes: plan.resumen.cuotasAntes,
         cuotasDespues: plan.resumen.cuotasDespues,
@@ -4399,8 +4387,27 @@ router.post('/payments/abonos/:id/revertir', async (req, res) => {
 router.get('/payments/abonos/historial', async (req, res) => {
     try {
         const AbonoAplicado = require('../models/AbonoAplicado');
+        const { cifrasDeRegistro } = require('../services/abonoCapital');
         const filas = await AbonoAplicado.findAll({ order: [['createdAt', 'DESC']], limit: 200 });
-        res.json({ ok: true, data: filas.map((f) => ({ ...f.toJSON(), resumen: JSON.parse(f.resumen || 'null'), estadoAnterior: undefined })) });
+        // `excedente` es lo que aplicó ESE reajuste, que es lo que la lista
+        // suma. Los registros antiguos guardaban el acumulado del crédito y el
+        // total salía con el primer abono contado dos veces; el arranque los
+        // corrige, y esto hace que la lista diga lo mismo aunque no haya corrido.
+        const porPrestamo = new Map();
+        for (const f of filas) porPrestamo.set(f.idVm, [...(porPrestamo.get(f.idVm) || []), f]);
+        res.json({
+            ok: true,
+            data: filas.map((f) => {
+                const cifras = cifrasDeRegistro(f, porPrestamo.get(f.idVm));
+                return {
+                    ...f.toJSON(),
+                    excedente: cifras.propio,
+                    excedenteAcumulado: cifras.acumulado,
+                    resumen: JSON.parse(f.resumen || 'null'),
+                    estadoAnterior: undefined,
+                };
+            }),
+        });
     } catch (err) {
         console.error('Error al listar el historial de abonos:', err);
         res.status(500).json({ error: 'No se pudo leer el historial.' });
@@ -4427,6 +4434,40 @@ async function avisarAlSocio(createNotification, plan) {
     }
 }
 
+/** El reajuste por abono a capital que sigue en pie sobre esta cuota, si lo hay. */
+async function reajusteVigenteDe(loanPaymentId) {
+    const { Op } = require('sequelize');
+    const AbonoAplicado = require('../models/AbonoAplicado');
+    return AbonoAplicado.findOne({
+        where: { loanPaymentId, revertidoEn: null, politica: { [Op.ne]: 'pago-adelantado' } },
+        order: [['createdAt', 'DESC']],
+    });
+}
+
+/**
+ * Los reajustes que descansan sobre el pago de esta cuota, del más reciente al
+ * más antiguo, y —si lo hay— el de OTRA cuota del mismo préstamo aplicado
+ * después, que es el que impide deshacerlos.
+ */
+async function reajustesDeLaCuota(payment) {
+    const { Op } = require('sequelize');
+    const AbonoAplicado = require('../models/AbonoAplicado');
+    const propios = await AbonoAplicado.findAll({
+        where: { loanPaymentId: payment.id, revertidoEn: null, politica: { [Op.ne]: 'pago-adelantado' } },
+        order: [['id', 'DESC']],
+    });
+    if (propios.length === 0) return { propios, ajeno: null };
+    const ajeno = await AbonoAplicado.findOne({
+        where: {
+            idVm: propios[0].idVm,
+            revertidoEn: null,
+            id: { [Op.gt]: propios[propios.length - 1].id, [Op.notIn]: propios.map((r) => r.id) },
+        },
+        order: [['id', 'DESC']],
+    });
+    return { propios, ajeno };
+}
+
 router.put('/payments/:id', async (req, res) => {
     try {
         const payment = await LoanPayment.findByPk(req.params.id);
@@ -4437,6 +4478,51 @@ router.put('/payments/:id', async (req, res) => {
         // A08: whitelist; bloquea cambios a externalId.
         const updateData = pickFields(req.body, ALLOWED_LOAN_PAYMENT_FIELDS);
 
+        // Una cuota cuyo excedente ya se aplicó a capital no puede dejar de
+        // estar pagada ni bajar su importe así como así: el resto del
+        // cronograma ya se rehízo contando con ese dinero. Desmarcarla dejaba
+        // la cuota pendiente y las siguientes rebajadas — si luego se cobraba
+        // por su valor normal, el fondo perdía el abono entero. Primero se
+        // revierte el reajuste, que devuelve cada cuota a como estaba.
+        //
+        // Lo que NO hace falta es obligar a hacerlo en dos pantallas. Sin
+        // `revertirAbono` el servidor se niega y dice por qué; con él, deshace
+        // el reajuste y guarda el cambio en la misma operación. La bandera es
+        // la confirmación de quien guarda: reescribir la deuda de un socio no
+        // puede ser el efecto secundario callado de cambiar un desplegable.
+        const dejaDeEstarPagada = estadoAnterior === 'Pago' && updateData.estado !== undefined && updateData.estado !== 'Pago';
+        const bajaElPago = updateData.valorCuotaPago !== undefined
+            && (parseFloat(updateData.valorCuotaPago) || 0) + 1 < (parseFloat(payment.valorCuotaPago) || 0);
+        let aRevertir = [];
+        let informesRetirados = [];
+        if (dejaDeEstarPagada || bajaElPago) {
+            const { propios, ajeno } = await reajustesDeLaCuota(payment);
+            if (propios.length > 0 && ajeno) {
+                // Los reajustes se deshacen en orden inverso, y el más reciente
+                // es de otra cuota: deshacerlo aquí dejaría ESA cuota pagada
+                // con su abono sin aplicar, sin que nadie lo haya pedido.
+                const otra = ajeno.loanPaymentId
+                    ? await LoanPayment.findByPk(ajeno.loanPaymentId, { attributes: ['externalId', 'itemQuantity'] })
+                    : null;
+                return res.status(409).json({
+                    error: `El excedente de esta cuota ya se aplicó a capital (${payment.idVm}), y después se aplicó otro abono `
+                        + `sobre el mismo préstamo${otra ? ` (cuota ${otra.externalId || otra.itemQuantity})` : ''}. `
+                        + 'Los reajustes se deshacen del más reciente al más antiguo: revierte primero ese.',
+                    registroId: ajeno.id,
+                });
+            }
+            if (propios.length > 0 && req.body.revertirAbono !== true) {
+                return res.status(409).json({
+                    error: `El excedente de esta cuota ya se aplicó a capital (${payment.idVm}). `
+                        + 'Revierte ese reajuste desde el historial de abonos antes de desmarcar el pago o bajar su valor.',
+                    requiereRevertir: true,
+                    registroId: propios[0].id,
+                    excedenteCuota: Math.max(0, (parseFloat(payment.valorCuotaPago) || 0) - (parseFloat(payment.valorCuotaVariable) || 0)),
+                });
+            }
+            aRevertir = propios;
+        }
+
         // Igual que en POST /payments: estadoPrestamo se deriva del préstamo real,
         // nunca del valor que traiga el formulario.
         const idVmRef = updateData.idVm || payment.idVm;
@@ -4445,7 +4531,47 @@ router.put('/payments/:id', async (req, res) => {
             if (prestamoRef) updateData.estadoPrestamo = (prestamoRef.estado || '').trim();
         }
 
-        await payment.update(updateData);
+        if (aRevertir.length > 0) {
+            const abonoCapital = require('../services/abonoCapital');
+            const comoEstaba = payment.toJSON();
+            const t = await require('../config/database').transaction({ type: 'IMMEDIATE' });
+            try {
+                for (const reajuste of aRevertir) {
+                    const r = await abonoCapital.revertir(reajuste.id, {
+                        revertidoPor: (req.user && req.user.cedula) || 'admin', transaction: t,
+                    });
+                    if (!r.ok) throw new Error(`No se pudo revertir el abono a capital: ${r.motivo}`);
+                }
+                // El formulario se abrió ANTES de revertir, así que trae las
+                // cifras del cronograma reajustado. Lo que el administrador no
+                // tocó se queda como lo dejó la reversión; solo se escribe lo
+                // que cambió de verdad. Sin esto, guardar devolvía a la cuota
+                // el saldo rebajado y la nota del abono que se acababa de quitar.
+                for (const col of abonoCapital.COLUMNAS) {
+                    if (updateData[col] === undefined) continue;
+                    if (Math.abs((parseFloat(updateData[col]) || 0) - (parseFloat(comoEstaba[col]) || 0)) <= 1) delete updateData[col];
+                }
+                if (updateData.observaciones !== undefined) {
+                    updateData.observaciones = abonoCapital.sinNotaDeAbono(updateData.observaciones);
+                }
+                await payment.reload({ transaction: t });
+                await payment.update(updateData, { transaction: t });
+                await t.commit();
+            } catch (e) {
+                await t.rollback();
+                throw e;
+            }
+            // El informe que explicaba ese abono se retira YA, antes de mirar si
+            // el abono se vuelve a aplicar: el nuevo informe sale con el mismo
+            // nombre el mismo día, y retirarlo después se llevaría el nuevo.
+            // El aviso al socio espera a saber cómo termina este guardado.
+            for (const reajuste of aRevertir) {
+                const d = await abonoCapital.despuesDeRevertir(reajuste.id, { notificar: false });
+                informesRetirados = informesRetirados.concat(d.informesRetirados);
+            }
+        } else {
+            await payment.update(updateData);
+        }
         validateAndFixLoanStatuses().catch(() => { });
 
         // ── Abono extraordinario a capital ────────────────────────────
@@ -4456,9 +4582,47 @@ router.put('/payments/:id', async (req, res) => {
         // siguientes no cambiaban y el socio seguía pagando el mismo interés.
         let abono = null;
         if (payment.estado === 'Pago' && payment.idVm) {
+            // Una reversión anterior frena al barrido nocturno, que no puede
+            // deshacerle la decisión al administrador cada noche. No frena a
+            // quien registra AHORA un pago por encima de esta cuota: ni cuando
+            // la reversión la provocó este mismo guardado (bajar el valor de
+            // un pago abonado), ni cuando la cuota vuelve a quedar pagada
+            // después de haberla desmarcado para corregirla.
+            const conExcedente = (parseFloat(payment.valorCuotaPago) || 0) - (parseFloat(payment.valorCuotaVariable) || 0) > 1;
+            const pedidoExpreso = conExcedente && (aRevertir.length > 0 || estadoAnterior !== 'Pago');
             abono = await aplicarAbonoExtraordinario(payment, req.body.politicaAbono, {
                 origen: 'edicion', aplicadoPor: req.user && req.user.cedula,
+                ...(pedidoExpreso ? { respetarReversion: false } : {}),
             });
+        }
+
+        // Al socio se le avisó que sus cuotas bajaban; si este guardado las
+        // devuelve a como estaban, tiene que saberlo por el fondo y no al ver
+        // una cuota más alta de la anunciada. Un solo aviso, que cuenta cómo
+        // quedó: revertido sin más, o corregido y vuelto a aplicar.
+        if (aRevertir.length > 0) {
+            const abonoCapital = require('../services/abonoCapital');
+            if (abono && abono.aplicado) {
+                if (payment.clientId) {
+                    const { createNotification } = require('../services/NotificationService');
+                    const monto = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+                    await createNotification({
+                        clientId: payment.clientId,
+                        type: 'abono_capital',
+                        title: 'Se corrigió tu abono a capital',
+                        message: `Se corrigió el pago de tu cuota${payment.externalId ? ` ${payment.externalId}` : ''} del crédito ${payment.idVm}. `
+                            + `Con el valor corregido, lo que pagaste de más en esa cuota son ${monto(abono.excedente)}: `
+                            + `abonaron a capital y te ahorran ${monto(abono.ahorroInteres)} en intereses.`
+                            + (informesRetirados.length > 0 ? ' El informe anterior ya no está vigente.' : ''),
+                        link: '/dashboard/mis-creditos?tab=cuotas',
+                    });
+                }
+            } else {
+                // El más reciente de los revertidos lleva el acumulado de todos.
+                await abonoCapital.avisarReversion(aRevertir[0].id, {
+                    informeRetirado: informesRetirados.length > 0, pagoIntacto: !bajaElPago,
+                });
+            }
         }
 
         // Notifica al socio solo cuando la cuota PASA a 'Pago' (no en cualquier otra
@@ -4478,7 +4642,13 @@ router.put('/payments/:id', async (req, res) => {
 
         // El resumen del abono viaja aparte del registro para que la pantalla
         // pueda explicar qué se recalculó — o por qué no se recalculó nada.
-        res.json(abono ? { ...payment.toJSON(), abonoExtraordinario: abono } : payment);
+        res.json({
+            ...payment.toJSON(),
+            ...(abono ? { abonoExtraordinario: abono } : {}),
+            ...(aRevertir.length > 0
+                ? { abonoRevertido: { idVm: payment.idVm, reajustes: aRevertir.length, informesRetirados } }
+                : {}),
+        });
     } catch (err) {
         res.status(400).json({ error: err.message });
     }
@@ -4488,6 +4658,17 @@ router.delete('/payments/:id', async (req, res) => {
     try {
         const payment = await LoanPayment.findByPk(req.params.id);
         if (!payment) return res.status(404).json({ error: 'Registro de pago no encontrado' });
+
+        // Misma razón que al desmarcarla: el cronograma ya cuenta con su abono.
+        const reajuste = await reajusteVigenteDe(payment.id);
+        if (reajuste) {
+            return res.status(409).json({
+                error: `El excedente de esta cuota ya se aplicó a capital (${payment.idVm}). `
+                    + 'Revierte ese reajuste desde el historial de abonos antes de eliminarla.',
+                requiereRevertir: true,
+                registroId: reajuste.id,
+            });
+        }
 
         // Eliminar soporte asociado si existe para evitar error de llave foránea
         await Soporte.destroy({ where: { paymentId: payment.id } });
@@ -4877,7 +5058,11 @@ router.get('/dashboard-stats', async (req, res) => {
             const pagadoReal = parseFloat(p.valorCuotaPago || 0);
             const valor = pagadoReal > 0 ? pagadoReal : parseFloat(p.valorCuotaVariable || 0);
             totalCuotasPagadas += valor;
-            recaudoCuotasCount++;
+            // Una cuota que un abono dejó sin nada que cobrar figura como 'Pago'
+            // con valor cero: no es un pago recibido. Contarla inflaba "pagos
+            // completados" — un abono que cancelaba un crédito de 12 cuotas
+            // sumaba 12 pagos por un solo ingreso.
+            if (!(p.esPrepago && valor === 0)) recaudoCuotasCount++;
         }
         totalCuotasPagadas = Math.round(totalCuotasPagadas);
 
@@ -5604,100 +5789,25 @@ router.post('/sync-init', async (req, res) => {
     }
 });
 
-// ─── POST /validate-db — Validate & confirm DB state ──────────────────────────
-// Called by the "Guardar Cambios en la Base de Datos" button on the dashboard.
-// Counts records per table and runs basic integrity checks.
+// ─── POST /validate-db — Revisar y actualizar la base ─────────────────────────
+// Lo llama el botón "Revisar y actualizar la base" del panel principal.
+//
+// Este endpoint solo contaba registros: no escribía nada, y por eso pulsar el
+// botón no cambiaba ningún campo. Ahora ejecuta, en el momento, los recálculos
+// que el sistema ya hacía por su cuenta de noche —estado de los préstamos, abonos
+// a capital sin aplicar, foto del score— y devuelve qué cambió y qué quedó para
+// decidir a mano. El detalle y los límites están en services/revisionBase.js.
+//
+// Conserva la ruta, que cae en el gate por defecto: solo admin.
 router.post('/validate-db', async (req, res) => {
     try {
-        const Client = require('../models/Client');
-        const Saving = require('../models/Saving');
-        const DisbursedLoan = require('../models/DisbursedLoan');
-        const LoanPayment = require('../models/LoanPayment');
-        const { Op } = require('sequelize');
-
-        const [
-            totalClients,
-            totalSavings,
-            totalLoans,
-            totalPayments,
-            orphanSavings,
-            orphanLoans,
-            orphanPayments
-        ] = await Promise.all([
-            Client.count(),
-            Saving.count(),
-            DisbursedLoan.count(),
-            LoanPayment.count(),
-            // Savings sin cliente válido
-            Saving.count({ where: { clientId: { [Op.notIn]: require('sequelize').literal('(SELECT id FROM Clients)') } } }).catch(() => 0),
-            // Loans sin cliente válido
-            DisbursedLoan.count({ where: { clientId: { [Op.is]: null } } }).catch(() => 0),
-            // Payments sin cliente válido
-            LoanPayment.count({ where: { clientId: { [Op.is]: null } } }).catch(() => 0),
-        ]);
-
-        // Detectar cuotas huérfanas: idVm que no existe en ningún DisbursedLoan
-        const allDisbursedIdVms = await DisbursedLoan.findAll({ attributes: ['idVm'] })
-            .then(loans => loans.map(l => l.idVm).filter(Boolean));
-        const orphanByIdVm = allDisbursedIdVms.length > 0
-            ? await LoanPayment.count({
-                where: { idVm: { [Op.notIn]: allDisbursedIdVms } }
-              }).catch(() => 0)
-            : 0;
-
-        const tables = [
-            {
-                table: 'Socios (Clientes)',
-                count: totalClients,
-                status: totalClients > 0 ? 'OK' : 'WARN',
-                message: totalClients > 0 ? `${totalClients} registros persistidos` : 'Sin registros'
-            },
-            {
-                table: 'Ahorros',
-                count: totalSavings,
-                status: totalSavings > 0 ? (orphanSavings > 0 ? 'WARN' : 'OK') : 'WARN',
-                message: orphanSavings > 0
-                    ? `${totalSavings} registros (${orphanSavings} sin socio)`
-                    : `${totalSavings} registros persistidos`
-            },
-            {
-                table: 'Préstamos Desembolsados',
-                count: totalLoans,
-                status: totalLoans > 0 ? (orphanLoans > 0 ? 'WARN' : 'OK') : 'WARN',
-                message: orphanLoans > 0
-                    ? `${totalLoans} registros (${orphanLoans} sin socio)`
-                    : `${totalLoans} registros persistidos`
-            },
-            {
-                table: 'Estado Préstamos (Pagos)',
-                count: totalPayments,
-                status: totalPayments > 0 ? (orphanPayments > 0 || orphanByIdVm > 0 ? 'WARN' : 'OK') : 'WARN',
-                message: (() => {
-                    const issues = [];
-                    if (orphanPayments > 0) issues.push(`${orphanPayments} sin socio`);
-                    if (orphanByIdVm > 0) issues.push(`${orphanByIdVm} con idVm sin préstamo padre`);
-                    return issues.length > 0
-                        ? `${totalPayments} registros (${issues.join(', ')})`
-                        : `${totalPayments} registros persistidos`;
-                })()
-            }
-        ];
-
-        const hasErrors = tables.some(t => t.status === 'ERROR');
-        const hasWarnings = tables.some(t => t.status === 'WARN');
-
-        console.log(`[validate-db] Clientes:${totalClients} Ahorros:${totalSavings} Préstamos:${totalLoans} Pagos:${totalPayments}`);
-
-        res.json({
-            ok: !hasErrors,
-            hasWarnings,
-            timestamp: new Date().toISOString(),
-            summary: tables,
-            totals: { totalClients, totalSavings, totalLoans, totalPayments }
-        });
+        const { revisarBase } = require('../services/revisionBase');
+        const informe = await revisarBase({ quien: (req.user && req.user.cedula) || 'admin' });
+        console.log(`[validate-db] ${informe.correcciones} corrección(es), ${informe.pendientes} pendiente(s) de decisión.`);
+        res.json(informe);
     } catch (err) {
         console.error('❌ validate-db error:', err);
-        res.status(500).json({ ok: false, error: err.message, summary: [] });
+        res.status(500).json({ ok: false, error: 'No se pudo completar la revisión de la base.', summary: [], pasos: [] });
     }
 });
 
@@ -5930,6 +6040,10 @@ const {
 function puedeVerInformeSocio(user, meta) {
     if (!meta) return false;
     if (user?.role === 'admin' || isJuntaMember(user)) return true;
+    // Retirado: explicaba un abono que se revirtió. Sigue existiendo para quien
+    // gobierna —es lo que el fondo le dijo al socio—, pero a él ya no se le
+    // muestra un documento con cifras que dejaron de ser las suyas.
+    if (meta.retiradoEl) return false;
     return String(meta.cedula || '') === String(user?.cedula || '');
 }
 
@@ -5980,6 +6094,9 @@ router.get('/informes', async (req, res) => {
                 ...(meta ? {
                     personal: true, titulo: meta.titulo || null, socio: meta.socio || null,
                     cedula: meta.cedula || null, idVm: meta.idVm || null, resumen: meta.resumen || null,
+                    // Quien gobierna lo sigue recibiendo; los menús de "lo mío"
+                    // lo descartan con esta marca.
+                    ...(meta.retiradoEl ? { retirado: true, motivoRetiro: meta.motivoRetiro || null } : {}),
                 } : {}),
             });
         };
@@ -6009,6 +6126,14 @@ router.get('/informes/:name', async (req, res) => {
             ? puedeVerInformeSocio(req.user, meta)
             : (req.user?.role === 'admin' || (isJuntaMember(req.user) && JUNTA_INFORMES_VISIBLES.has(name)));
         if (!permitido) {
+            // Al dueño de un informe retirado se le dice por qué no abre: el
+            // aviso que recibió en su día sigue enlazando aquí, y un "no tienes
+            // acceso" sobre un documento que era suyo no explica nada.
+            if (meta?.retiradoEl && String(meta.cedula || '') === String(req.user?.cedula || '')) {
+                return res.status(410).json({
+                    error: 'Este informe se retiró: el abono a capital que explicaba fue revertido y sus cifras ya no corresponden a tu crédito.',
+                });
+            }
             return res.status(403).json({ error: 'No tienes acceso a este informe.' });
         }
         const filePath = findInformePath(name);
@@ -6687,11 +6812,22 @@ router.get('/executive-stats', async (req, res) => {
                       p.valor_cuota_variable valor, p.valor_cuota_pago pagado,
                       p.id_vm idVm, (SELECT COUNT(*) FROM DisbursedLoans d WHERE d.id_vm = p.id_vm) tienePrestamo
                FROM LoanPayments p WHERE p.estado='Pendiente'`),
-            // Recaudo del año: cuotas con vencimiento ya cumplido este año, por estado
-            q(`SELECT estado, COUNT(*) n, ROUND(SUM(valor_cuota_variable)) valor
+            // Recaudo del año: cuotas con vencimiento ya cumplido este año, por estado.
+            //
+            // En lo pagado se suma lo REALMENTE recibido, igual que
+            // `totalCuotasPagadas` en /dashboard-stats. Sumando el valor de la
+            // cuota, el excedente que un socio abonaba a capital entraba en el
+            // recaudo del Panel Principal y no en el de este: dos paneles con dos
+            // cifras para el mismo dinero. Y se dejan fuera las cuotas que un
+            // abono anuló (valor cero), que no son pagos y subían la eficiencia.
+            q(`SELECT estado, COUNT(*) n,
+                      ROUND(SUM(CASE WHEN estado IN ('Pago','Abono') AND valor_cuota_pago > 0
+                                     THEN valor_cuota_pago ELSE valor_cuota_variable END)) valor
                FROM LoanPayments
                WHERE strftime('%Y', fecha_pago_max) = strftime('%Y','now')
                  AND date(fecha_pago_max) <= date('now')
+                 AND NOT (COALESCE(es_prepago, 0) = 1 AND COALESCE(valor_cuota_variable, 0) = 0
+                          AND COALESCE(valor_cuota_pago, 0) = 0)
                GROUP BY estado`),
             // Concentración: saldo pendiente por deudor (orden descendente).
             // nombre replica exactamente la construcción de clientName en /payments/list

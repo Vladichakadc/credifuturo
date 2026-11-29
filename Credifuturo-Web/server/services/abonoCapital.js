@@ -43,7 +43,62 @@ const {
 const COLUMNAS = ['saldoInicial', 'valorInteresesAmortizados', 'valorCuotaVariable', 'saldoFinal'];
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+const redondear = (n) => parseFloat(num(n).toFixed(2));
 const pesos = (n) => `$${Math.round(num(n)).toLocaleString('es-CO')}`;
+
+// Por debajo de este importe el abono se aplica igual —la deuda tiene que
+// quedar exacta—, pero no se le publica un informe al socio. Quien consigna
+// $160.000 sobre una cuota de $154.286 está redondeando, no abonando a capital,
+// y un informe mensual por cada redondeo entierra los que sí importan.
+const UMBRAL_INFORME = 20000;
+
+// La nota que `aplicarPlan` antepone a las observaciones de la cuota abonada.
+// Se necesita reconocerla para retirarla cuando el reajuste se revierte.
+const NOTA_ABONO = /^Abono extraordinario de \$[\d.]+ a capital · reducción de (?:cuota|plazo)\.\s*/;
+
+/**
+ * La nota de una cuota abonada. Lleva lo que se pagó de más EN ESA CUOTA, no lo
+ * que aplicó el reajuste entero: está escrita sobre la cuota y se lee junto a
+ * su valor y a lo pagado, así que tiene que ser la resta de esos dos.
+ */
+const notaDeAbono = (importe, politica) => `Abono extraordinario de ${pesos(importe)} a capital · `
+    + `${politica === REDUCIR_CUOTA ? 'reducción de cuota' : 'reducción de plazo'}.`;
+
+/** El resumen que guardó un reajuste, o un objeto vacío si no se puede leer. */
+function resumenDe(registro) {
+    try { return JSON.parse((registro && registro.resumen) || '{}') || {}; } catch { return {}; }
+}
+
+/**
+ * Lo que aplicó un reajuste y lo que el préstamo llevaba abonado al aplicarlo.
+ *
+ * Cada reajuste guarda en `excedente` lo que ÉL aplicó y en
+ * `resumen.excedenteAcumulado` el total del crédito. Los anteriores a octubre de
+ * 2026 guardaban el acumulado en `excedente` y no llevan esa marca; su parte se
+ * obtiene restando lo que ya llevaba aplicado el reajuste que seguía vigente
+ * cuando se crearon. `corregirExcedentesAcumulados` los reescribe al arrancar;
+ * esto existe para que la lectura sea la misma aunque esa pasada no haya corrido.
+ *
+ * `delPrestamo` son todos los reajustes del mismo préstamo, en cualquier estado.
+ */
+function cifrasDeRegistro(registro, delPrestamo = []) {
+    const propioGuardado = num(registro.excedente);
+    if (registro.politica === 'pago-adelantado') return { propio: propioGuardado, acumulado: propioGuardado, legado: false };
+
+    const resumen = resumenDe(registro);
+    if (resumen.excedenteAcumulado !== undefined && resumen.excedenteAcumulado !== null) {
+        return { propio: propioGuardado, acumulado: num(resumen.excedenteAcumulado), legado: false };
+    }
+
+    const creado = new Date(registro.createdAt).getTime();
+    const previo = delPrestamo
+        .filter((r) => r.id < registro.id && r.politica !== 'pago-adelantado'
+            && (!r.revertidoEn || new Date(r.revertidoEn).getTime() > creado))
+        .sort((a, b) => b.id - a.id)[0];
+    const yaAplicado = previo ? cifrasDeRegistro(previo, delPrestamo).acumulado : 0;
+    const propio = redondear(propioGuardado - yaAplicado);
+    return { propio: propio > 0 ? propio : propioGuardado, acumulado: propioGuardado, legado: true };
+}
 
 /**
  * El año en Colombia, no el del reloj del servidor.
@@ -227,7 +282,17 @@ async function planificarPrestamo({ idVm, politica, anio = anioBogota(), cuotas 
         origenPolitica: elegida.origen,
         cuotaAbonada: primerAbono.cuota.externalId || primerAbono.cuota.itemQuantity,
         loanPaymentId: primerAbono.cuota.id,
-        abonos: sinAplicar.map((x) => ({ cuota: x.cuota.externalId || x.cuota.itemQuantity, excedente: x.excedente })),
+        // Cada cuota pagada por encima de su valor que este reajuste recoge, con
+        // lo que se pagó y lo que valía: es lo que el socio reconoce ("pagué
+        // $1.035.000 y la cuota era de $746.113") y lo que va en su informe.
+        abonos: sinAplicar.map((x) => ({
+            id: x.cuota.id,
+            cuota: x.cuota.externalId || x.cuota.itemQuantity,
+            numero: x.cuota.itemQuantity,
+            pagado: num(x.cuota.valorCuotaPago),
+            valorCuota: num(x.cuota.valorCuotaVariable),
+            excedente: x.excedente,
+        })),
         resumen: plan.resumen,
         cancelaElCredito: plan.cancelaElCredito,
         cambios,
@@ -252,9 +317,6 @@ async function aplicarPlan(plan, { origen = 'barrido', aplicadoPor = 'sistema' }
 
     const t = await sequelize.transaction({ type: 'IMMEDIATE' });
     try {
-        const nota = `Abono extraordinario de ${pesos(plan.resumen.excedente)} a capital · `
-            + `${plan.politica === REDUCIR_CUOTA ? 'reducción de cuota' : 'reducción de plazo'}.`;
-
         for (const cambio of plan.cambios) {
             const destino = await LoanPayment.findByPk(cambio.id, { transaction: t });
             if (!destino) continue;
@@ -271,15 +333,25 @@ async function aplicarPlan(plan, { origen = 'barrido', aplicadoPor = 'sistema' }
             await destino.update(datos, { transaction: t });
         }
 
-        // La nota queda en la cuota que recibió el abono, antepuesta a lo que
+        // La nota queda en cada cuota que traía un abono, antepuesta a lo que
         // hubiera escrito el administrador. Es informativa: la marca de que el
-        // abono está aplicado son las cifras, no este texto.
-        const abonada = await LoanPayment.findByPk(plan.loanPaymentId, { transaction: t });
-        if (abonada && !String(abonada.observaciones || '').includes('Abono extraordinario')) {
-            const previas = String(abonada.observaciones || '').trim();
-            await abonada.update({ observaciones: previas ? `${nota} ${previas}` : nota }, { transaction: t });
+        // abono está aplicado son las cifras, no este texto. Si la cuota ya
+        // tenía una —se le subió el valor a un pago ya abonado— se reemplaza:
+        // la anterior hablaría de un importe que ya no es el de esa cuota.
+        const abonadas = (plan.abonos && plan.abonos.length > 0)
+            ? plan.abonos
+            : [{ id: plan.loanPaymentId, excedente: plan.resumen.excedente }];
+        for (const a of abonadas) {
+            const cuota = a.id ? await LoanPayment.findByPk(a.id, { transaction: t }) : null;
+            if (!cuota) continue;
+            const nota = notaDeAbono(a.excedente, plan.politica);
+            const previas = sinNotaDeAbono(cuota.observaciones);
+            await cuota.update({ observaciones: previas ? `${nota} ${previas}` : nota }, { transaction: t });
         }
 
+        // Con el resumen viaja a qué cuotas correspondía el excedente: al
+        // revertir hay que quitarles la nota a todas, no solo a la primera.
+        const resumenGuardado = { ...plan.resumen, abonos: plan.abonos || [] };
         const registro = await AbonoAplicado.create({
             idVm: plan.idVm,
             clientId: plan.clientId,
@@ -289,7 +361,7 @@ async function aplicarPlan(plan, { origen = 'barrido', aplicadoPor = 'sistema' }
             origen,
             aplicadoPor: String(aplicadoPor || 'sistema'),
             estadoAnterior: JSON.stringify(plan.cambios.map((c) => ({ id: c.id, antes: c.antes, estado: c.estado, cancelada: c.cancelar }))),
-            resumen: JSON.stringify(plan.resumen),
+            resumen: JSON.stringify(resumenGuardado),
         }, { transaction: t });
 
         await t.commit();
@@ -305,12 +377,15 @@ async function aplicarPlan(plan, { origen = 'barrido', aplicadoPor = 'sistema' }
         // a mes. Con reducción de plazo lo que cambia es cuándo termina el
         // crédito, y eso pide otro documento, no este.
         let informe = null;
-        if (plan.politica === REDUCIR_CUOTA) {
+        if (plan.politica === REDUCIR_CUOTA && num(plan.resumen.excedente) >= UMBRAL_INFORME) {
             try {
                 const Client = require('../models/Client');
                 const { publicarInforme } = require('./informeAbono');
                 const socio = await Client.findByPk(plan.clientId);
                 informe = await publicarInforme({ plan, socio, idVm: plan.idVm });
+                // El reajuste anota qué informe publicó: si un día se
+                // revierte, hay que saber cuál retirar sin adivinarlo.
+                if (informe) await registro.update({ resumen: JSON.stringify({ ...resumenGuardado, informe }) });
             } catch (e) {
                 console.warn('[INFORME] No se pudo publicar el informe del abono:', e.message);
             }
@@ -413,14 +488,43 @@ async function aplicarReparto(plan, { origen = 'manual', aplicadoPor = 'sistema'
     }
 }
 
-/** Deshace un reajuste devolviendo cada cuota a como estaba. */
-async function revertir(registroId, { revertidoPor = 'sistema' } = {}) {
-    const registro = await AbonoAplicado.findByPk(registroId);
+/** Una observación sin la nota que el reajuste le antepone a la cuota abonada. */
+const sinNotaDeAbono = (texto) => String(texto || '').replace(NOTA_ABONO, '').trim() || null;
+
+/**
+ * Deshace un reajuste devolviendo cada cuota a como estaba.
+ *
+ * Con `transaction` corre dentro de una transacción ajena y no la confirma ni
+ * la deshace: así quien desmarca una cuota abonada puede revertir y guardar el
+ * cambio como una sola operación, en vez de quedarse con el reajuste deshecho
+ * y la cuota a medio cambiar si lo segundo falla. En ese caso también se LEE
+ * por ella — al revertir dos reajustes seguidos, el segundo tiene que ver que
+ * el primero ya no está vigente, y eso todavía no está confirmado.
+ *
+ * Al terminar retira el informe y avisa al socio (`despuesDeRevertir`). Con una
+ * transacción ajena NO lo hace: eso escribe por la conexión normal, que se
+ * quedaría esperando el bloqueo que la propia transacción tiene tomado. Le toca
+ * a quien la abrió, una vez confirmada.
+ */
+async function revertir(registroId, { revertidoPor = 'sistema', transaction: externa = null, notificar = true } = {}) {
+    const lectura = externa ? { transaction: externa } : {};
+    const registro = await AbonoAplicado.findByPk(registroId, lectura);
     if (!registro) return { ok: false, motivo: 'No existe ese registro de abono.' };
     if (registro.revertidoEn) return { ok: false, motivo: 'Ese reajuste ya se revirtió.' };
 
+    // Cada reajuste guarda el cronograma tal como lo encontró. Si después hubo
+    // otro sobre el mismo préstamo, restaurar el primero pisaría con cifras
+    // viejas lo que el segundo calculó encima. Se deshacen en orden inverso.
+    const posterior = await AbonoAplicado.findOne({
+        where: { idVm: registro.idVm, revertidoEn: null, id: { [Op.gt]: registro.id } },
+        ...lectura,
+    });
+    if (posterior) {
+        return { ok: false, motivo: 'Este préstamo tiene un reajuste más reciente. Revierte primero ese y después este.' };
+    }
+
     const filas = JSON.parse(registro.estadoAnterior || '[]');
-    const t = await sequelize.transaction({ type: 'IMMEDIATE' });
+    const t = externa || await sequelize.transaction({ type: 'IMMEDIATE' });
     try {
         for (const fila of filas) {
             const destino = await LoanPayment.findByPk(fila.id, { transaction: t });
@@ -438,13 +542,117 @@ async function revertir(registroId, { revertidoPor = 'sistema' } = {}) {
             }
             await destino.update(datos, { transaction: t });
         }
+        // La cuota abonada conserva lo que el socio pagó —eso no se revierte—,
+        // pero deja de decir que el abono redujo la cuota o el plazo. La lista
+        // de pagos lee esa nota para contar qué se hizo con el excedente, y sin
+        // retirarla seguía mostrando "reduce la cuota" sobre un reajuste deshecho.
+        if (registro.politica !== 'pago-adelantado') {
+            // Todas las cuotas que traían el excedente, no solo la primera: un
+            // mismo reajuste puede recoger el de varias.
+            const abonadas = new Set([registro.loanPaymentId, ...(resumenDe(registro).abonos || []).map((a) => a.id)].filter(Boolean));
+            for (const id of abonadas) {
+                const abonada = await LoanPayment.findByPk(id, { transaction: t });
+                const obs = String((abonada && abonada.observaciones) || '');
+                if (abonada && NOTA_ABONO.test(obs)) {
+                    await abonada.update({ observaciones: sinNotaDeAbono(obs) }, { transaction: t });
+                }
+            }
+        }
         await registro.update({ revertidoEn: new Date(), revertidoPor: String(revertidoPor) }, { transaction: t });
-        await t.commit();
-        return { ok: true, cuotas: filas.length, idVm: registro.idVm };
+        if (!externa) await t.commit();
     } catch (err) {
-        await t.rollback();
+        if (!externa) await t.rollback();
         throw err;
     }
+    const despues = externa ? {} : await despuesDeRevertir(registro.id, { notificar });
+    return { ok: true, cuotas: filas.length, idVm: registro.idVm, ...despues };
+}
+
+/**
+ * Lo que este reajuste aplicó por su cuenta, y si quedan otros en pie.
+ *
+ * Decirle al socio "se revirtió tu abono de $510.220" cuando lo que se deshizo
+ * fueron $288.887 y los otros $221.333 siguen aplicados sería avisarle de algo
+ * que no pasó. La cifra sale de `cifrasDeRegistro`, que entiende también los
+ * reajustes antiguos que guardaban el acumulado.
+ */
+async function excedentePropio(registro) {
+    const delPrestamo = await AbonoAplicado.findAll({ where: { idVm: registro.idVm } });
+    const { propio, acumulado } = cifrasDeRegistro(registro, delPrestamo);
+    const quedanAnteriores = delPrestamo.some((r) => r.id < registro.id && !r.revertidoEn && r.politica !== 'pago-adelantado');
+    return { importe: propio, acumulado, quedanAnteriores };
+}
+
+/**
+ * Le cuenta al socio que un reajuste suyo se deshizo.
+ *
+ * Cuando se aplicó se le avisó que sus cuotas bajaban; si vuelven a subir sin
+ * una palabra, lo siguiente que ve es una cuota más alta que la que el fondo le
+ * anunció. Nunca lanza: la reversión ya está confirmada.
+ */
+async function avisarReversion(registroId, { informeRetirado = false, pagoIntacto = true } = {}) {
+    try {
+        const registro = await AbonoAplicado.findByPk(registroId);
+        if (!registro || !registro.clientId) return false;
+        const { createNotification } = require('./NotificationService');
+
+        if (registro.politica === 'pago-adelantado') {
+            await createNotification({
+                clientId: registro.clientId,
+                type: 'pago_adelantado',
+                title: 'Se deshizo el reparto de tu pago adelantado',
+                message: `En tu crédito ${registro.idVm}, las cuotas que se habían dado por pagadas con tu pago adelantado `
+                    + 'vuelven a estar pendientes. Lo que pagaste sigue registrado en la cuota original.',
+                link: '/dashboard/mis-creditos?tab=cuotas',
+            });
+            return true;
+        }
+
+        const { importe, quedanAnteriores } = await excedentePropio(registro);
+        await createNotification({
+            clientId: registro.clientId,
+            type: 'abono_capital',
+            title: 'Se revirtió un abono a capital de tu crédito',
+            message: `El fondo deshizo el reajuste hecho con los ${pesos(importe)} que pagaste de más en tu crédito ${registro.idVm}: `
+                + 'tus cuotas siguientes volvieron al valor que tenían antes de ese abono.'
+                + (pagoIntacto ? ' Lo que pagaste sigue registrado.' : '')
+                + (quedanAnteriores ? ' Tus abonos anteriores siguen aplicados.' : '')
+                + (informeRetirado ? ' El informe que lo explicaba ya no está vigente y se retiró de tus informes.' : ''),
+            link: '/dashboard/mis-creditos?tab=cuotas',
+        });
+        return true;
+    } catch (err) {
+        console.warn('[ABONOS] Reajuste revertido, pero no se pudo avisar al socio:', err.message);
+        return false;
+    }
+}
+
+/**
+ * Lo que sigue a una reversión ya confirmada: retirar el informe que explicaba
+ * ese abono y avisar al socio. Va fuera de la transacción y nunca lanza — un
+ * aviso que no salió no es motivo para dejar la reversión en duda.
+ */
+async function despuesDeRevertir(registroId, { notificar = true, pagoIntacto = true } = {}) {
+    const hecho = { informesRetirados: [], avisado: false };
+    try {
+        const registro = await AbonoAplicado.findByPk(registroId);
+        if (!registro || !registro.revertidoEn) return hecho;
+        if (registro.politica !== 'pago-adelantado') {
+            const { retirarInformesDeAbono } = require('./informeAbono');
+            const { importe, acumulado } = await excedentePropio(registro);
+            hecho.informesRetirados = await retirarInformesDeAbono({
+                idVm: registro.idVm, excedente: importe, acumulado, nombre: resumenDe(registro).informe || null,
+            });
+        }
+    } catch (err) {
+        console.warn('[INFORME] Reajuste revertido, pero no se pudo retirar su informe:', err.message);
+    }
+    if (notificar) {
+        hecho.avisado = await avisarReversion(registroId, {
+            informeRetirado: hecho.informesRetirados.length > 0, pagoIntacto,
+        });
+    }
+    return hecho;
 }
 
 /**
@@ -477,7 +685,10 @@ async function barrer({ anio = anioBogota(), aplicar = false, origen = 'barrido'
             const plan = await planificarPrestamo({ idVm, anio });
             if (!plan.aplicable) {
                 if (plan.yaAlDia) resultado.alDia++;
-                else resultado.bloqueados.push({ idVm, motivo: plan.motivo, excedente: plan.excedente || 0 });
+                // `revertido` viaja aparte del motivo: esos no están bloqueados por
+                // sus cifras sino por una decisión, y la pantalla ofrece volver a
+                // aplicarlos en vez de solo listarlos.
+                else resultado.bloqueados.push({ idVm, motivo: plan.motivo, excedente: plan.excedente || 0, revertido: Boolean(plan.revertido) });
                 continue;
             }
             if (!aplicar) { resultado.pendientes.push(plan); continue; }
@@ -579,8 +790,12 @@ function mensajeParaElSocio(plan) {
  * ejercicios cerrados— no se toca: queda listado para que un administrador lo
  * mire. Cada reajuste guarda su estado anterior, así que cualquiera de ellos se
  * puede deshacer desde la pantalla de pagos.
+ *
+ * `origen` y `aplicadoPor` quedan en el registro de auditoría: la misma pasada la
+ * lanza el cron ('barrido' / 'sistema') y el gerente desde el botón del panel
+ * ('manual' / su cédula), y el historial tiene que distinguir quién fue.
  */
-async function barridoProgramado({ anio = anioBogota() } = {}) {
+async function barridoProgramado({ anio = anioBogota(), origen = 'barrido', aplicadoPor = 'sistema' } = {}) {
     const instancia = `${process.pid}@${new Date().toISOString()}`;
     if (!await tomarCerrojo(instancia)) {
         console.log('[ABONOS] Otro proceso está corriendo el barrido; esta pasada se omite.');
@@ -608,7 +823,7 @@ async function barridoProgramado({ anio = anioBogota() } = {}) {
         const copia = copiaDeSeguridad();
         console.log(`[ABONOS] ${previo.pendientes.length} préstamo(s) con abono sin aplicar. Copia previa: ${copia || 'no disponible'}`);
 
-        const informe = await barrer({ anio, aplicar: true, origen: 'barrido', aplicadoPor: 'sistema' });
+        const informe = await barrer({ anio, aplicar: true, origen, aplicadoPor });
 
         const { createNotification, notifyAdmins } = require('./NotificationService');
         const pesosDe = (n) => `$${Math.round(num(n)).toLocaleString('es-CO')}`;
@@ -652,6 +867,14 @@ module.exports = {
     planificarPrestamo,
     aplicarPlan,
     revertir,
+    despuesDeRevertir,
+    avisarReversion,
+    sinNotaDeAbono,
+    notaDeAbono,
+    resumenDe,
+    cifrasDeRegistro,
+    NOTA_ABONO,
+    COLUMNAS,
     barrer,
     barridoProgramado,
     REDUCIR_CUOTA,

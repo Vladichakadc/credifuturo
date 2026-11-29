@@ -407,6 +407,10 @@ const PaymentsListPage = () => {
     // Por eso arrancan ocultos tras una pestaña — el panel no debe gritar cada vez
     // que se abre Pagos por algo que no se resuelve aquí.
     const [verBloqueados, setVerBloqueados] = useState(false);
+    // Reajustes ya aplicados. Cada uno guarda cómo estaba el cronograma antes,
+    // así que desde aquí se puede deshacer.
+    const [historialAbonos, setHistorialAbonos] = useState([]);
+    const [revirtiendoId, setRevirtiendoId] = useState(null);
     const [selectingRecord, setSelectingRecord] = useState(false);
     const [selectorSearch, setSelectorSearch] = useState('');
     const [selectorClientId, setSelectorClientId] = useState('');
@@ -466,6 +470,12 @@ const PaymentsListPage = () => {
         } catch {
             // Que falle esta revisión no debe estropear la lista de pagos.
             setAbonos(null);
+        }
+        try {
+            const res = await api.get('/admin/payments/abonos/historial');
+            setHistorialAbonos(res.data && res.data.ok ? (res.data.data || []) : []);
+        } catch {
+            setHistorialAbonos([]);
         }
     }, []);
 
@@ -552,6 +562,32 @@ const PaymentsListPage = () => {
             toast.error('No se pudieron aplicar los abonos: ' + (err.response?.data?.error || err.message || ''));
         } finally {
             setAplicandoAbonos(false);
+        }
+    }, [fetchPayments, fetchAbonos, toast]);
+
+    // Deshace un reajuste: cada cuota vuelve a como estaba antes del abono. Lo
+    // que el socio pagó no se toca; el excedente queda otra vez sin aplicar y
+    // el barrido nocturno ya no lo reaplica solo.
+    const handleRevertirAbono = useCallback(async (registro) => {
+        if (!window.confirm(
+            `¿Revertir el abono de ${formatCurrency(registro.excedente)} de ${registro.idVm}?\n\n`
+            + 'Las cuotas vuelven a como estaban antes del reajuste. El pago del socio no se modifica.\n\n'
+            + 'Al socio se le avisa por la campana y, si ese abono tenía informe, se retira de sus informes.'
+        )) return;
+        setRevirtiendoId(registro.id);
+        try {
+            const res = await api.post(`/admin/payments/abonos/${registro.id}/revertir`);
+            toast.success(`${registro.idVm}: reajuste revertido. El excedente queda sin aplicar a capital.`
+                + (res.data?.avisado ? ' Se avisó al socio' : '')
+                + (res.data?.informesRetirados?.length ? ' y se retiró su informe.' : (res.data?.avisado ? '.' : '')));
+            // El menú de informes del gerente tiene que mostrarlo ya como retirado.
+            window.dispatchEvent(new CustomEvent('informesUpdated'));
+            await fetchPayments();
+            await fetchAbonos();
+        } catch (err) {
+            toast.error('No se pudo revertir: ' + (err.response?.data?.error || err.message || ''));
+        } finally {
+            setRevirtiendoId(null);
         }
     }, [fetchPayments, fetchAbonos, toast]);
 
@@ -767,17 +803,67 @@ const PaymentsListPage = () => {
         (parseFloat(paymentForm.valorCuotaPago) || 0) - (parseFloat(paymentForm.valorCuotaVariable) || 0)
     );
 
+    // ── Guardar una cuota cuyo abono ya está aplicado a capital ───────────────
+    // Desmarcar el pago, o bajar su valor, exige deshacer antes el reajuste que
+    // se hizo con ese dinero. El servidor se niega (409) hasta que se lo piden
+    // expresamente; aquí se pregunta y, si el administrador confirma, se
+    // reintenta con `revertirAbono`, que revierte y guarda en un solo paso.
+    // Antes el mensaje mandaba a otra sección de la pantalla y se leía como un
+    // fallo del formulario.
+    const guardarCuota = async (id, payload, { cuota, idVm } = {}) => {
+        try {
+            return await api.put(`/admin/payments/${id}`, payload);
+        } catch (err) {
+            const d = err.response?.data;
+            if (err.response?.status !== 409 || !d?.requiereRevertir) throw err;
+
+            const sigueConExcedente = payload.estado === 'Pago'
+                && (parseFloat(payload.valorCuotaPago) || 0) - (parseFloat(payload.valorCuotaVariable) || 0) > 1;
+            const confirmado = window.confirm(
+                `La cuota ${cuota || ''} de ${idVm || 'este préstamo'} tiene un abono a capital aplicado`
+                + `${d.excedenteCuota > 0 ? ` (${formatCurrency(d.excedenteCuota)})` : ''}.\n\n`
+                + 'Para guardar este cambio hay que revertir ese reajuste: las cuotas siguientes '
+                + 'vuelven al valor que tenían antes del abono.\n\n'
+                + (sigueConExcedente
+                    ? 'Como el pago sigue por encima de la cuota, el abono se vuelve a aplicar con el valor nuevo.\n\n'
+                    : '')
+                + 'Al socio se le avisa por la campana y, si ese abono tenía informe, se retira de sus informes.\n\n'
+                + '¿Revertir el abono y guardar?'
+            );
+            if (!confirmado) {
+                const cancelado = new Error('Cambio cancelado');
+                cancelado.cancelado = true;
+                throw cancelado;
+            }
+            const res = await api.put(`/admin/payments/${id}`, { ...payload, revertirAbono: true });
+            // El menú de informes del gerente tiene que mostrarlo ya como retirado.
+            window.dispatchEvent(new CustomEvent('informesUpdated'));
+            return res;
+        }
+    };
+
     // ── Toggle Activar/Desactivar (estado Pago <-> Pendiente) ─────────────────
     const handleToggle = async (payment) => {
         const newEstado = payment.estado === 'Pago' ? 'Pendiente' : 'Pago';
         setTogglingId(payment.id);
         try {
-            await api.put(`/admin/payments/${payment.id}`, { ...payment, estado: newEstado });
+            const res = await guardarCuota(payment.id, { ...payment, estado: newEstado },
+                { cuota: payment.externalId, idVm: payment.idVm });
             setPayments(prev => prev.map(p => p.id === payment.id ? { ...p, estado: newEstado } : p));
-            toast.success(`Estado cambiado a "${newEstado}"`);
+            if (res.data?.abonoRevertido) {
+                toast.success(`Estado cambiado a "${newEstado}". Se revirtió el abono a capital de ${payment.idVm} y se avisó al socio.`);
+                // Revertir cambia las cuotas siguientes, no solo esta fila.
+                fetchPayments();
+                fetchAbonos();
+            } else {
+                toast.success(`Estado cambiado a "${newEstado}"`);
+            }
             notifyUpdate('payments');
         } catch (err) {
-            toast.error('Error al cambiar estado: ' + (err.message || ''));
+            if (err.cancelado) return;
+            // El servidor explica por qué no: p. ej. un préstamo con un abono
+            // más reciente sobre otra cuota, que hay que revertir primero.
+            toast.error('Error al cambiar estado: ' + (err.response?.data?.error || err.message || ''));
         } finally {
             setTogglingId(null);
         }
@@ -815,12 +901,20 @@ const PaymentsListPage = () => {
             };
 
             if (isEditing) {
-                const res = await api.put(`/admin/payments/${editingId}`, payload);
+                const res = await guardarCuota(editingId, payload,
+                    { cuota: paymentForm.externalId, idVm: paymentForm.idVm });
                 // El backend devuelve qué hizo con el excedente — o por qué no
                 // pudo hacer nada. Decirlo importa: el administrador acaba de
                 // provocar (o no) una reescritura del cronograma del préstamo.
                 const abono = res.data?.abonoExtraordinario;
-                if (abono?.aplicado) {
+                const revertido = res.data?.abonoRevertido;
+                if (revertido && !abono) {
+                    toast.success(
+                        `Registro actualizado. Se revirtió el abono a capital de ${revertido.idVm}: ` +
+                        'las cuotas siguientes volvieron al valor que tenían antes. Se avisó al socio' +
+                        (revertido.informesRetirados?.length ? ' y se retiró su informe.' : '.')
+                    );
+                } else if (abono?.aplicado) {
                     toast.success(
                         `Abono aplicado: ${formatCurrency(abono.excedente)} a capital. ` +
                         `El socio ahorra ${formatCurrency(abono.ahorroInteres)} en intereses` +
@@ -877,6 +971,8 @@ const PaymentsListPage = () => {
             fetchAbonos();
             notifyUpdate('payments');
         } catch (error) {
+            // Dijo que no a revertir el abono: el formulario sigue abierto, sin aviso de error.
+            if (error.cancelado) return;
             console.error('Error saving payment:', error);
             const msg = error.response?.data?.error || error.response?.data?.message || error.message || 'Error desconocido';
             toast.error('Error al guardar: ' + msg);
@@ -895,7 +991,7 @@ const PaymentsListPage = () => {
             notifyUpdate('payments');
             refreshAll();
         } catch (err) {
-            toast.error(err.message || 'Error al eliminar');
+            toast.error(err.response?.data?.error || err.message || 'Error al eliminar');
         } finally {
             setDeletingId(null);
         }
@@ -1468,6 +1564,21 @@ const PaymentsListPage = () => {
                                         <span className="font-medium">{b.idVm}</span>
                                         {b.excedente > 0 && <> · ${Math.round(b.excedente).toLocaleString('es-CO')}</>}
                                         {' — '}{b.motivo}
+                                        {/* Un reajuste revertido no está bloqueado por sus
+                                            cifras sino por una decisión: se puede deshacer. */}
+                                        {b.revertido && (
+                                            <>
+                                                {' '}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleAplicarAbonos(b.idVm)}
+                                                    disabled={aplicandoAbonos}
+                                                    className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700 disabled:opacity-50"
+                                                >
+                                                    Aplicar de nuevo
+                                                </button>
+                                            </>
+                                        )}
                                     </li>
                                 ))}
                                 {abonos.bloqueados.length > 5 && (
@@ -1478,6 +1589,85 @@ const PaymentsListPage = () => {
                         </div>
                     )}
                 </div>
+            )}
+
+            {/* Historial de abonos a capital ya aplicados.
+                Cada reajuste reescribió la deuda registrada de un socio, y el
+                servidor guarda cómo estaba antes precisamente para poder
+                deshacerlo. Sin esta lista ese punto de retorno existía pero no
+                había desde dónde usarlo. */}
+            {historialAbonos.length > 0 && (
+                <details className="rounded-lg border border-gray-200 bg-white p-4">
+                    <summary className="cursor-pointer select-none text-sm font-semibold text-gray-900">
+                        Historial de abonos a capital ({historialAbonos.length})
+                        <span className="ml-2 font-normal text-gray-500">
+                            {formatCurrency(historialAbonos.filter(a => !a.revertidoEn && a.politica !== 'pago-adelantado')
+                                .reduce((s, a) => s + (parseFloat(a.excedente) || 0), 0))} abonados a capital
+                        </span>
+                    </summary>
+                    <div className="mt-3 overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="border-b border-gray-200 text-left text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                                    <th className="py-2 pr-4">Fecha</th>
+                                    <th className="py-2 pr-4">Préstamo</th>
+                                    <th className="py-2 pr-4 text-right">Excedente</th>
+                                    <th className="py-2 pr-4">Qué se hizo</th>
+                                    <th className="py-2 pr-4 text-right">Ahorro en intereses</th>
+                                    <th className="py-2 pr-4">Origen</th>
+                                    <th className="py-2 text-right">Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {historialAbonos.map((a) => {
+                                    // Solo se revierte el reajuste más reciente de cada préstamo:
+                                    // deshacer uno anterior dejaría en pie el que se calculó encima.
+                                    const hayPosterior = historialAbonos.some(o => o.idVm === a.idVm && !o.revertidoEn && o.id > a.id);
+                                    return (
+                                        <tr key={a.id} className="border-b border-gray-100 last:border-0">
+                                            <td className="py-2 pr-4 tabular-nums text-gray-700">{formatDate(a.createdAt)}</td>
+                                            <td className="py-2 pr-4 font-medium text-gray-900">{a.idVm}</td>
+                                            <td className="py-2 pr-4 text-right tabular-nums text-gray-900">{formatCurrency(a.excedente)}</td>
+                                            <td className="py-2 pr-4 text-gray-700">
+                                                {a.politica === 'reducir-plazo' ? 'Reducir el plazo'
+                                                    : a.politica === 'pago-adelantado' ? 'Pago adelantado de cuotas'
+                                                        : 'Reducir la cuota'}
+                                            </td>
+                                            <td className="py-2 pr-4 text-right tabular-nums text-gray-700">
+                                                {a.resumen?.ahorroInteres > 0 ? formatCurrency(a.resumen.ahorroInteres) : '—'}
+                                            </td>
+                                            <td className="py-2 pr-4 text-gray-600">
+                                                {a.origen === 'barrido' ? 'Automático' : a.origen === 'edicion' ? 'Al guardar el pago' : 'Manual'}
+                                            </td>
+                                            <td className="py-2 text-right">
+                                                {a.revertidoEn ? (
+                                                    <span className="text-xs text-gray-500">Revertido el {formatDate(a.revertidoEn)}</span>
+                                                ) : hayPosterior ? (
+                                                    <span className="text-xs text-gray-400" title="Revierte primero el reajuste más reciente de este préstamo">
+                                                        Hay uno posterior
+                                                    </span>
+                                                ) : (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() => handleRevertirAbono(a)}
+                                                        disabled={revirtiendoId === a.id}
+                                                    >
+                                                        {revirtiendoId === a.id ? 'Revirtiendo…' : 'Revertir'}
+                                                    </Button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                    <p className="mt-2 text-xs text-gray-500">
+                        Revertir devuelve cada cuota a como estaba antes del reajuste. Lo que el socio pagó no cambia,
+                        y el sistema no vuelve a aplicar ese abono solo: hay que pedirlo desde el aviso de arriba.
+                    </p>
+                </details>
             )}
 
             {/* Smart Summary Cards - Row 1: Financiero */}
@@ -2120,11 +2310,21 @@ const PaymentsListPage = () => {
                                                 <strong className="ml-1">Los {formatCurrency(excedenteAbono)} de diferencia irán a capital.</strong>
                                             </span>
                                         </div>
-                                        <p className="mt-1 text-xs text-amber-800">
-                                            Al guardar se recalculará el saldo y los intereses de las cuotas pendientes
-                                            posteriores a esta. No se tocan las ya pagadas, las anteriores que sigan
-                                            debiéndose, ni las que estén en mora.
-                                        </p>
+                                        {paymentForm.estado === 'Pago' ? (
+                                            <p className="mt-1 text-xs text-amber-800">
+                                                Al guardar se recalculará el saldo y los intereses de las cuotas pendientes
+                                                posteriores a esta. No se tocan las ya pagadas, las anteriores que sigan
+                                                debiéndose, ni las que estén en mora.
+                                            </p>
+                                        ) : (
+                                            // El servidor solo aplica el abono cuando la cuota queda
+                                            // en 'Pago'. Anunciar el recálculo con otro estado era
+                                            // prometer algo que no iba a ocurrir.
+                                            <p className="mt-1 text-xs font-semibold text-red-700">
+                                                Con el estado en «{paymentForm.estado || 'sin definir'}» el abono NO se aplicará:
+                                                cambia el estado a «Pago» para que se recalculen las cuotas siguientes.
+                                            </p>
+                                        )}
                                         <p className="mt-3 text-xs font-bold text-amber-900">
                                             ¿Qué se hace con ese abono?
                                         </p>
