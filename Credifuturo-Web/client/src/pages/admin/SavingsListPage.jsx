@@ -8,6 +8,7 @@ import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
 import * as XLSX from 'xlsx';
 import { formatDate } from '../../utils/excelUtils';
+import { comoPorcentaje } from '../../utils/porcentaje';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 
 const FilterSelect = ({ icon: Icon, value, onChange, children, width = 'lg:w-44', ariaLabel }) => (
@@ -317,7 +318,8 @@ const TABLE_COLUMNS = [
     { key: 'numeroTransaccion', label: '# Transaccion', align: 'left', minWidth: '140px' },
     { key: 'origen', label: 'Desde Cuenta de Ahorros', align: 'left', minWidth: '190px' },
     { key: 'type', label: 'Tipo de Ahorro', align: 'center', minWidth: '130px' },
-    { key: 'observaciones', label: 'Observaciones', align: 'left', minWidth: '280px' },
+    // Texto libre: si trae solo un número se muestra como porcentaje; cualquier otro texto, tal cual.
+    { key: 'observaciones', label: 'Observaciones', align: 'left', minWidth: '280px', isPercentIfNumeric: true },
     { key: 'soporte', label: 'Soporte', align: 'center', minWidth: '100px', isSoporte: true },
 ];
 
@@ -398,6 +400,11 @@ const CellValue = ({ column, value }) => {
     }
     if (column.isNumber) {
         return <span className="tabular-nums text-gray-700">{value}</span>;
+    }
+    if (column.isPercentIfNumeric) {
+        // Solo al mostrar: el valor guardado no se modifica (ni se exporta distinto).
+        const porcentaje = comoPorcentaje(value);
+        if (porcentaje) return <span className="font-semibold tabular-nums text-gray-900">{porcentaje}</span>;
     }
     if (column.highlight) {
         return <span className="font-semibold text-gray-900">{value}</span>;
