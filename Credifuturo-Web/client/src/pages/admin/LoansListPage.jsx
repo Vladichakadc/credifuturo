@@ -119,6 +119,13 @@ const CellValue = ({ column, value }) => {
 // Los tooltips se definen FUERA del panel: dentro, cada render crea un componente
 // nuevo y Recharts lo desmonta y vuelve a montar mientras se pasa el cursor.
 const fmtCOP = (n) => `$${Number(n).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+// Abreviado ($5,5M, $750k) para las etiquetas y el eje: el importe completo no cabe sobre una barra.
+const fmtCorto = (n) => {
+    const v = Math.abs(Number(n) || 0);
+    if (v >= 1e6) return `$${(v / 1e6).toFixed(1).replace('.', ',')}M`;
+    if (v >= 1e3) return `$${Math.round(v / 1e3)}k`;
+    return `$${Math.round(v)}`;
+};
 
 const DonutTooltip = ({ active, payload, total }) => {
     if (!active || !payload || !payload.length) return null;
@@ -130,6 +137,22 @@ const DonutTooltip = ({ active, payload, total }) => {
             <p className="text-xs font-mono font-bold" style={{ color: d.color }}>{fmtCOP(d.value)}</p>
             <p className="text-[10px] text-gray-400 mt-0.5">{pct}% del total · toca para filtrar</p>
         </div>
+    );
+};
+
+// Porcentaje dentro de la porción (las de menos del 6 % no llevan: no caben).
+const RAD = Math.PI / 180;
+const EtiquetaPorcion = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
+    if (!(percent >= 0.06)) return null;
+    const r = innerRadius + (outerRadius - innerRadius) / 2;
+    return (
+        <text
+            x={cx + r * Math.cos(-midAngle * RAD)} y={cy + r * Math.sin(-midAngle * RAD)}
+            textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={800}
+            fill="#ffffff" style={{ pointerEvents: 'none' }}
+        >
+            {Math.round(percent * 100)}%
+        </text>
     );
 };
 
@@ -434,6 +457,9 @@ const LoansBIPanel = ({
                                     dataKey="value"
                                     stroke="none"
                                     cursor="pointer"
+                                    labelLine={false}
+                                    animationDuration={450}
+                                    label={(p) => <EtiquetaPorcion {...p} />}
                                     onClick={(d) => onAlternarEstado?.(d?.name ?? d?.payload?.name)}
                                 >
                                     {donutData.map((entry, i) => (
@@ -477,7 +503,7 @@ const LoansBIPanel = ({
                                 <YAxis
                                     axisLine={false} tickLine={false}
                                     tick={{ fill: '#9ca3af', fontSize: 10 }}
-                                    tickFormatter={v => `$${(v / 1000).toFixed(0)}k`}
+                                    tickFormatter={fmtCorto}
                                 />
                                 <Tooltip content={<BarTooltip />} cursor={{ fill: '#f0fdf4' }} />
                                 <Bar
@@ -494,7 +520,7 @@ const LoansBIPanel = ({
                                         dataKey="valor"
                                         position="top"
                                         style={{ fill: '#374151', fontSize: 10, fontWeight: 700 }}
-                                        formatter={v => fmtCOP(v)}
+                                        formatter={v => fmtCorto(v)}
                                     />
                                 </Bar>
                             </BarChart>

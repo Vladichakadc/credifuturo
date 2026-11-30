@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, PieChart, Pie } from 'recharts';
+import { useEffect, useMemo, useState } from 'react';
+import { ResponsiveContainer, ComposedChart, Line, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, PieChart, Pie, LabelList } from 'recharts';
 import { BarChart3, ChevronDown, ChevronUp } from 'lucide-react';
 import { Card } from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
@@ -65,15 +65,67 @@ const TooltipBarras = ({ active, payload, metrica }) => {
     );
 };
 
-const TooltipAnillo = ({ active, payload, total }) => {
+// Etiquetas de los gráficos. Módulo-nivel por la misma razón que los tooltips.
+// Total del mes sobre cada barra: en pesos abreviados o en número de cuotas, según la
+// medida elegida. Lo lleva una línea invisible (ver más abajo).
+// En un teléfono doce barras caben en ~300 px y las etiquetas de barras contiguas
+// ("$2,0M" cinco veces seguidas) se pisaban: allí van más pequeñas y sin el «$», que
+// el eje ya dice. El importe completo está en el tooltip.
+const EtiquetaTotal = ({ x, y, value, metrica, estrecho }) => {
+    if (!(Number(value) > 0)) return null;
+    const texto = metrica === 'valor' ? (estrecho ? corto(value).replace('$', '') : corto(value)) : value;
+    return (
+        <text x={Number(x)} y={Number(y) - 6} textAnchor="middle" fontSize={estrecho ? 8 : 9} fontWeight={700} fill="#374151">
+            {texto}
+        </text>
+    );
+};
+
+// Marca del eje X: el mes y, bajo él, el año solo donde cambia (la primera barra y cada
+// enero). El año en la misma línea ("Ene 27") alargaba el texto y las marcas vecinas se
+// tocaban en un teléfono.
+const TickMes = ({ x, y, payload, datos }) => {
+    const d = datos[payload?.index];
+    if (!d) return null;
+    return (
+        <g transform={`translate(${x},${y})`}>
+            <text textAnchor="middle" dy={12} fontSize={10} fontWeight={600} fill="#6b7280">{MESES_CORTOS[d.mesIndice]}</text>
+            {(payload.index === 0 || d.mesIndice === 0) && (
+                <text textAnchor="middle" dy={23} fontSize={9} fontWeight={700} fill="#9ca3af">{d.anio}</text>
+            )}
+        </g>
+    );
+};
+
+// Porcentaje dentro de la porción del anillo. Las porciones de menos del 6 % no llevan
+// etiqueta: no caben, y ya están en las etiquetas de abajo y en el tooltip.
+const RAD = Math.PI / 180;
+const EtiquetaAnillo = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, clave }) => {
+    if (!(percent >= 0.06)) return null;
+    const r = innerRadius + (outerRadius - innerRadius) / 2;
+    const claro = clave === 'alDia' || clave === 'otra'; // azul claro y gris: texto oscuro
+    return (
+        <text
+            x={cx + r * Math.cos(-midAngle * RAD)} y={cy + r * Math.sin(-midAngle * RAD)}
+            textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight={800}
+            fill={claro ? '#111827' : '#ffffff'} style={{ pointerEvents: 'none' }}
+        >
+            {Math.round(percent * 100)}%
+        </text>
+    );
+};
+
+const TooltipAnillo = ({ active, payload, total, metrica }) => {
     if (!active || !payload?.length) return null;
     const d = payload[0].payload;
-    const pct = total > 0 ? ((d.n / total) * 100).toFixed(1).replace('.', ',') : '0';
+    // El porcentaje sigue la medida con que se dibuja el anillo: si el anillo está en pesos y
+    // el tooltip hablara de cuotas, la etiqueta de la porción y el tooltip se contradirían.
+    const pct = total > 0 ? ((d.v / total) * 100).toFixed(1).replace('.', ',') : '0';
     return (
         <div className="rounded-lg border border-gray-100 bg-white p-3 shadow-xl">
             <p className="text-xs font-bold text-gray-800">{ETIQUETA[d.clave]}</p>
             <p className="font-mono text-xs font-semibold text-gray-900">{d.n} cuotas · {pesos(d.valor)}</p>
-            <p className="mt-0.5 text-[10px] text-gray-400">{pct}% de las cuotas</p>
+            <p className="mt-0.5 text-[10px] text-gray-400">{pct}% {metrica === 'valor' ? 'del valor' : 'de las cuotas'}</p>
         </div>
     );
 };
@@ -91,6 +143,14 @@ const PagosPanel = ({
     abierto, onAbrir, // el panel se puede plegar; la página recuerda la decisión
 }) => {
     const [metrica, setMetrica] = useState('valor'); // 'valor' | 'n'
+    const [estrecho, setEstrecho] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 639px)').matches);
+    useEffect(() => {
+        const mq = window.matchMedia?.('(max-width: 639px)');
+        if (!mq) return undefined;
+        const alCambiar = (e) => setEstrecho(e.matches);
+        mq.addEventListener('change', alCambiar);
+        return () => mq.removeEventListener('change', alCambiar);
+    }, []);
 
     const { meses, sinUbicar } = useMemo(() => serieMensual(filasBarras, ctx), [filasBarras, ctx]);
     const totales = useMemo(() => totalesPorSituacion(filasAnillo, ctx), [filasAnillo, ctx]);
@@ -99,6 +159,7 @@ const PagosPanel = ({
         etiqueta: m.etiqueta, mes: m.mes, anio: m.anio, mesIndice: m.mesIndice,
         det: { pagada: m.pagada, alDia: m.alDia, mora: m.mora, otra: m.otra },
         pagada: m.pagada[metrica], alDia: m.alDia[metrica], mora: m.mora[metrica], otra: m.otra[metrica],
+        total: m.pagada[metrica] + m.alDia[metrica] + m.mora[metrica] + m.otra[metrica],
     })), [meses, metrica]);
 
     const hayOtras = datos.some((d) => d.det.otra.n > 0);
@@ -107,7 +168,12 @@ const PagosPanel = ({
 
     const hayFocoMes = mesesFoco.length > 0;
     const hayFocoSit = situacionFoco.length > 0;
-    const pctPagadas = totales.total.n > 0 ? Math.round((totales.pagada.n / totales.total.n) * 100) : 0;
+    // El centro dice lo mismo que la etiqueta de la porción verde: sigue la medida elegida.
+    // Antes decía siempre el porcentaje por cuotas (27 %) mientras la porción, dibujada en
+    // pesos, decía 30 %: dos cifras distintas para "pagadas" en el mismo gráfico.
+    const sumaAnillo = anillo.reduce((acc, a) => acc + a.v, 0);
+    const pagadaAnillo = anillo.find((a) => a.clave === 'pagada')?.v ?? 0;
+    const pctPagadas = sumaAnillo > 0 ? Math.round((pagadaAnillo / sumaAnillo) * 100) : 0;
 
     // El clic se resuelve por la barra tocada, NO por el estado de hover del gráfico.
     // Recharts calcula el "índice activo" al pasar el cursor; en un teléfono (o con un
@@ -170,19 +236,11 @@ const PagosPanel = ({
                     <div className="p-4 sm:p-5 lg:col-span-2">
                         <div role="img" aria-label={`Cuotas por mes y situación, en ${metrica === 'valor' ? 'pesos' : 'número de cuotas'}`} style={{ height: 260 }}>
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                                <ComposedChart data={datos} margin={{ top: 18, right: 8, left: 0, bottom: 0 }}>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
                                     <XAxis
-                                        dataKey="etiqueta" axisLine={false} tickLine={false} interval={0}
-                                        tick={{ fill: '#6b7280', fontSize: 10, fontWeight: 600 }}
-                                        // Mes corto y el año solo donde cambia (la primera barra y cada enero): en un
-                                        // teléfono "Jun 26" por barra no cabe y Recharts salta meses, y con dos años
-                                        // seguidos no se sabría qué barra es cuál.
-                                        tickFormatter={(_, i) => {
-                                            const d = datos[i];
-                                            if (!d) return '';
-                                            return i === 0 || d.mesIndice === 0 ? `${MESES_CORTOS[d.mesIndice]} ${String(d.anio).slice(2)}` : MESES_CORTOS[d.mesIndice];
-                                        }}
+                                        dataKey="etiqueta" axisLine={false} tickLine={false} interval={0} height={34}
+                                        tick={<TickMes datos={datos} />}
                                     />
                                     <YAxis
                                         axisLine={false} tickLine={false} width={metrica === 'valor' ? 52 : 32}
@@ -201,7 +259,17 @@ const PagosPanel = ({
                                             })}
                                         </Bar>
                                     ))}
-                                </BarChart>
+                                    {/* El total de cada mes va en una línea invisible, no colgado del último segmento
+                                        de la pila: Recharts no dibuja la etiqueta de un segmento de altura cero, y
+                                        en los meses sin mora ese segmento mide cero. Una línea pasa siempre por el
+                                        total. Sin trazo, sin puntos y fuera del tooltip. */}
+                                    <Line
+                                        dataKey="total" stroke="none" dot={false} activeDot={false}
+                                        isAnimationActive={false} legendType="none" tooltipType="none"
+                                    >
+                                        <LabelList dataKey="total" content={<EtiquetaTotal metrica={metrica} estrecho={estrecho} />} />
+                                    </Line>
+                                </ComposedChart>
                             </ResponsiveContainer>
                         </div>
                         {sinUbicar > 0 && (
@@ -218,7 +286,9 @@ const PagosPanel = ({
                                 <PieChart>
                                     <Pie
                                         data={anillo} dataKey="v" nameKey="clave"
-                                        innerRadius={56} outerRadius={80} paddingAngle={2} stroke="none"
+                                        innerRadius={52} outerRadius={82} paddingAngle={2} stroke="none"
+                                        labelLine={false}
+                                        label={(p) => <EtiquetaAnillo {...p} clave={p.clave ?? p.payload?.clave} />}
                                         onClick={(d) => alternarSituacion(d.clave)}
                                         style={{ cursor: 'pointer' }}
                                         animationDuration={450}
@@ -231,12 +301,12 @@ const PagosPanel = ({
                                             />
                                         ))}
                                     </Pie>
-                                    <Tooltip content={<TooltipAnillo total={totales.total.n} />} />
+                                    <Tooltip content={<TooltipAnillo total={anillo.reduce((acc, a) => acc + a.v, 0)} metrica={metrica} />} />
                                 </PieChart>
                             </ResponsiveContainer>
                             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                                 <span className="text-2xl font-black tabular-nums text-gray-900">{pctPagadas}%</span>
-                                <span className="text-[10px] font-semibold text-gray-400">pagadas</span>
+                                <span className="text-[10px] font-semibold text-gray-400">pagadas por {metrica === 'valor' ? 'valor' : 'cuotas'}</span>
                             </div>
                         </div>
 
