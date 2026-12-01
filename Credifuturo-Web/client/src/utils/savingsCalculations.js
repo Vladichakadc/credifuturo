@@ -176,3 +176,34 @@ export const autoIncrementId = (list, { prefix, start = 1, pad = 0 }) => {
     const next = numbers.length === 0 ? start : Math.max(...numbers) + 1;
     return `${prefix}${String(next).padStart(pad, '0')}`;
 };
+
+// ——— Descuento de «Distribución de intereses ahorros mensuales» ———
+
+const sinTildes = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+/**
+ * ¿Es el estado «Distribución de intereses…»? Registrado desde el formulario DESCUENTA del
+ * ahorro del socio. Debe coincidir con `esEstadoDistribucion` de server/services/ahorros.js:
+ * cámbialas juntas (server/tests/ahorros.test.js comprueba que dan lo mismo).
+ */
+export const esEstadoDistribucion = (status) => {
+    const t = sinTildes(status);
+    return t.includes('distribuc') && t.includes('interes');
+};
+
+/**
+ * Lo que el formulario muestra al descontar: ahorro actual − valor = ahorro final.
+ * `saldoActual` es el ahorro REAL que calcula el servidor (aporte inicial incluido); null si
+ * todavía no se ha podido leer. Se redondea a centavos para que 10.000,10 − 5.000,05 no
+ * arrastre errores de coma flotante.
+ */
+export const calcularDescuento = (saldoActual, valor) => {
+    const centavos = (n) => Math.round(n * 100) / 100;
+    const v = parseFloat(valor);
+    const descuento = Number.isFinite(v) && v > 0 ? centavos(v) : 0;
+    if (saldoActual === null || saldoActual === undefined || !Number.isFinite(Number(saldoActual))) {
+        return { saldo: null, descuento, saldoFinal: null, excede: false };
+    }
+    const saldo = centavos(Number(saldoActual));
+    return { saldo, descuento, saldoFinal: centavos(saldo - descuento), excede: descuento > saldo + 0.005 };
+};

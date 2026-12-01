@@ -10,9 +10,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Ca
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
 import { formatDate } from '../../utils/excelUtils';
+import { esEstadoDistribucion } from '../../utils/savingsCalculations';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 
 const STATUS_DEVOLUCION = 'Devolucion Total Intereses Ahorros Mensuales';
+// La consulta tolera la tilde («Distribución»/«Distribucion»); la selección fina la hace el cliente.
+const BUSQUEDA_DISTRIBUCION = 'Distribuci';
+const ETIQUETA_DISTRIBUCION = 'Distribución de intereses (descuentos)';
 
 const fmtCOP = v => `$${Number(v || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
@@ -43,10 +47,10 @@ const FilterSelect = ({ icon: Icon, value, onChange, children, ariaLabel, width 
     </div>
 );
 
-const StatusBadge = () => (
+const StatusBadge = ({ texto }) => (
     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200">
         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-        {STATUS_DEVOLUCION}
+        {texto}
     </span>
 );
 
@@ -58,6 +62,7 @@ const TABLE_COLS = [
     { key: 'date',             label: 'Fecha Pago',     align: 'center', minW: 110, isDate: true },
     { key: 'year',             label: 'Año',            align: 'center', minW: 70  },
     { key: 'month',            label: 'Mes',            align: 'center', minW: 100 },
+    { key: 'status',           label: 'Concepto',       align: 'left',   minW: 200 },
     { key: 'amount',           label: 'Valor Devuelto', align: 'right',  minW: 130, isCur: true },
     { key: 'valorAhorrado',    label: 'Valor Neto',     align: 'right',  minW: 120, isCur: true },
     { key: 'banco',            label: 'Banco',          align: 'left',   minW: 120 },
@@ -83,10 +88,27 @@ const DevolucionesAhorrosPage = () => {
         setLoading(true);
         setError(null);
         try {
-            const res = await api.get('/admin/savings/list', {
-                params: { status: STATUS_DEVOLUCION, type: 'Todos' }
-            });
-            setData(res.data?.data || []);
+            const [devoluciones, distribuciones] = await Promise.all([
+                api.get('/admin/savings/list', { params: { status: STATUS_DEVOLUCION, type: 'Todos' } }),
+                api.get('/admin/savings/list', { params: { status: BUSQUEDA_DISTRIBUCION, type: 'Todos' } }),
+            ]);
+
+            // De la «Distribución de intereses» solo cuentan los DESCUENTOS (importe negativo): lo que
+            // se le quitó al ahorro del socio. Las distribuciones históricas son positivas, es lo que
+            // el fondo le acreditó, no algo que se le devolviera, y meterlas aquí inflaría «Total Devuelto».
+            const descuentos = (distribuciones.data?.data || [])
+                .filter((r) => esEstadoDistribucion(r.status) && parseFloat(r.amount) < 0);
+
+            const unicas = new Map();
+            [...(devoluciones.data?.data || []), ...descuentos].forEach((r) => unicas.set(r.id, r));
+
+            // Todo se muestra como el valor que salió del ahorro (positivo): el almacenamiento guarda
+            // las devoluciones en negativo, y un «Total Devuelto» negativo, o un «mayor» que elige el
+            // menos negativo, no dicen lo que el título promete.
+            setData([...unicas.values()].map((r) => {
+                const importe = Math.abs(parseFloat(r.amount) || 0);
+                return { ...r, amount: importe, valorAhorrado: Math.abs(parseFloat(r.valorAhorrado) || 0) || importe };
+            }));
         } catch (err) {
             setError(err.response?.data?.error || err.message || 'Error de conexión');
         } finally {
@@ -183,7 +205,8 @@ const DevolucionesAhorrosPage = () => {
                     </h1>
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                         <span className="text-xs text-gray-500">Filtro activo:</span>
-                        <StatusBadge />
+                        <StatusBadge texto={STATUS_DEVOLUCION} />
+                        <StatusBadge texto={ETIQUETA_DISTRIBUCION} />
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -326,7 +349,7 @@ const DevolucionesAhorrosPage = () => {
                             </tbody>
                             <tfoot>
                                 <tr className="bg-emerald-50 font-bold text-emerald-900 border-t-2 border-emerald-200 sticky bottom-0">
-                                    <td className="px-3 py-2 text-[10px] uppercase tracking-widest" colSpan={7}>
+                                    <td className="px-3 py-2 text-[10px] uppercase tracking-widest" colSpan={8}>
                                         Totales · {filtered.length} registro(s)
                                     </td>
                                     <td className="px-3 py-2 text-right tabular-nums text-emerald-800">{fmtCOP(stats.totalDevuelto)}</td>

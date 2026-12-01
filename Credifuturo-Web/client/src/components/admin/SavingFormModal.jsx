@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Save, AlertTriangle, CheckCircle2, UploadCloud, UserCircle2, CalendarDays, Calculator, Landmark, FileText } from 'lucide-react';
+import { X, Save, AlertTriangle, CheckCircle2, UploadCloud, UserCircle2, CalendarDays, Calculator, Landmark, FileText, Wallet } from 'lucide-react';
 import api from '../../config/api';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../ui/Button';
@@ -7,7 +7,7 @@ import { Input, Label, FormField } from '../ui/Input';
 // La cabecera de sección salió de aquí a ui/FormSection para que la compartan los dos formularios.
 import { FormSectionHeader as SectionHeader } from '../ui/FormSection';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
-import { MONTH_NAMES, calcularAhorro, autoIncrementId } from '../../utils/savingsCalculations';
+import { MONTH_NAMES, calcularAhorro, autoIncrementId, esEstadoDistribucion, calcularDescuento } from '../../utils/savingsCalculations';
 import { hoyISO } from '../../utils/fechas';
 
 const emptyForm = () => ({
@@ -34,18 +34,51 @@ const emptyForm = () => ({
     observaciones: ''
 });
 
+const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+
+// Una cifra del resumen «ahorro actual − descuento = ahorro final».
+const CajaCifra = ({ etiqueta, valor, tono = 'gris', destacada = false }) => {
+    const colores = {
+        gris: 'border-gray-200 bg-white text-gray-900',
+        rojo: 'border-red-200 bg-red-50 text-red-700',
+        verde: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+    };
+    return (
+        <div className={`rounded-lg border px-3 py-2.5 ${colores[tono]} ${destacada ? 'ring-2 ring-offset-1 ring-brand-primary/30' : ''}`}>
+            <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">{etiqueta}</p>
+            <p className="mt-0.5 font-mono text-lg font-black tabular-nums">{valor}</p>
+        </div>
+    );
+};
+
 const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, savings, onSaved }) => {
     const { toast } = useUi();
     const [form, setForm] = useState(emptyForm());
     const [soporteFile, setSoporteFile] = useState(null);
     const [saving, setSavingState] = useState(false);
+    // Lo que el servidor dice del Id_VM que toca (continúa la serie del estado) y el ahorro real del socio.
+    const [idInfo, setIdInfo] = useState(null);
+    const [saldoSocio, setSaldoSocio] = useState(null);
+    const [cargandoSaldo, setCargandoSaldo] = useState(false);
+
+    // «Distribución de intereses…» DESCUENTA del ahorro. Al editar, solo si la fila ya es un descuento
+    // (importe negativo): una distribución histórica positiva es una acreditación y se edita como siempre.
+    const esFilaDescuento = isEditing && Number(initialSaving?.amount) < 0;
+    const modoDescuento = esEstadoDistribucion(form.status) && (!isEditing || esFilaDescuento);
 
     // Inicializa el formulario únicamente al abrir el modal — evita pisar lo que
     // el admin está escribiendo si `savings`/`clients` se refrescan en segundo plano.
     useEffect(() => {
         if (!isOpen) return;
         if (isEditing && initialSaving) {
-            setForm({ ...initialSaving, date: hoyISO() });
+            setForm({
+                ...initialSaving,
+                date: hoyISO(),
+                // Un descuento está guardado en negativo; el formulario trabaja con lo que se descuenta.
+                amount: Number(initialSaving.amount) < 0 && esEstadoDistribucion(initialSaving.status)
+                    ? Math.abs(Number(initialSaving.amount))
+                    : initialSaving.amount,
+            });
         } else {
             setForm({ ...emptyForm(), externalId: autoIncrementId(savings, { prefix: 'AM', start: 339 }) });
         }
@@ -66,7 +99,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
     // ——— Cálculo automático de penalización / valor neto ahorrado ———
     const calculo = useMemo(() => {
         if (!isOpen || !form.date) return null;
-        return calcularAhorro({
+        const base = calcularAhorro({
             date: form.date,
             month: form.month,
             anioAbonado: form.anioAbonado,
@@ -77,7 +110,43 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
             fechaIngresoCliente: selectedClient?.fechaIngreso,
             savings
         });
-    }, [isOpen, form.date, form.amount, form.month, form.anioAbonado, form.clientId, form.externalId, isEditing, selectedClient, savings]);
+        // Un descuento lo mueve el fondo, no es un abono que se «pague tarde»: sin recargo, sin avisos de
+        // mora, y el valor acreditado es exactamente lo que se resta.
+        if (modoDescuento) {
+            return {
+                ...base, penalizacion: 'NO', diasPenalizacion: 0, valorAPenalizar: 0,
+                valorAhorrado: -(parseFloat(form.amount) || 0), pagoAdicionalInfo: null, dormantInfo: null,
+            };
+        }
+        return base;
+    }, [isOpen, form.date, form.amount, form.month, form.anioAbonado, form.clientId, form.externalId, isEditing, selectedClient, savings, modoDescuento]);
+
+    // Al elegir el estado, el Id_VM pasa a ser el siguiente de la serie de ESE estado. Lo calcula el
+    // servidor —el mismo que lo asigna al guardar—, no esta lista, que no ve todos los ahorros.
+    useEffect(() => {
+        if (!isOpen || isEditing) return undefined;
+        let vigente = true;
+        api.get('/admin/savings/siguiente-id', { params: { status: form.status || 'Abono' } })
+            .then((res) => {
+                if (!vigente || !res.data?.ok) return;
+                setIdInfo({ anterior: res.data.anterior, origen: res.data.origen });
+                setForm((prev) => (prev.externalId === res.data.externalId ? prev : { ...prev, externalId: res.data.externalId }));
+            })
+            .catch(() => { if (vigente) setIdInfo(null); }); // se conserva el Id_VM local de respaldo
+        return () => { vigente = false; };
+    }, [isOpen, isEditing, form.status]);
+
+    // El ahorro REAL del socio (aporte inicial incluido) para mostrar saldo → valor → saldo final.
+    useEffect(() => {
+        if (!isOpen || !modoDescuento || !form.clientId) { setSaldoSocio(null); return undefined; }
+        let vigente = true;
+        setCargandoSaldo(true);
+        api.get(`/admin/savings/saldo/${form.clientId}`, { params: isEditing && form.id ? { excluir: form.id } : {} })
+            .then((res) => { if (vigente) setSaldoSocio(res.data?.ok ? Number(res.data.saldo) : null); })
+            .catch(() => { if (vigente) setSaldoSocio(null); })
+            .finally(() => { if (vigente) setCargandoSaldo(false); });
+        return () => { vigente = false; };
+    }, [isOpen, modoDescuento, form.clientId, isEditing, form.id]);
 
     // Aplica el resultado del cálculo al formulario sin pisar lo que el usuario edita.
     useEffect(() => {
@@ -100,6 +169,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
 
     if (!isOpen) return null;
 
+    const descuento = calcularDescuento(saldoSocio, form.amount);
     const pagoAdicionalInfo = calculo?.pagoAdicionalInfo;
     const dormantInfo = calculo?.dormantInfo;
     const clientName = selectedClient ? `${selectedClient.name} ${selectedClient.surname1}` : 'El socio seleccionado';
@@ -119,10 +189,15 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
         const valorAPenalizar = cleanNumber(form.valorAPenalizar);
 
         if (!monto || monto <= 0) {
-            toast.error('⚠️ El monto debe ser mayor a 0');
+            toast.error(modoDescuento ? '⚠️ El valor a descontar debe ser mayor a 0' : '⚠️ El monto debe ser mayor a 0');
             return;
         }
-        if (valorAhorrado < 0) {
+        if (modoDescuento && saldoSocio !== null && monto > saldoSocio + 0.005) {
+            toast.error(`⚠️ El descuento (${pesos(monto)}) supera el ahorro del socio (${pesos(saldoSocio)}).`);
+            return;
+        }
+        // (En un descuento el valor acreditado es negativo a propósito: no es un déficit de penalización.)
+        if (!modoDescuento && valorAhorrado < 0) {
             toast.error(`⚠️ MONTO INSUFICIENTE\n\nEl monto ingresado no cubre la penalización.\n\nMonto: $${monto.toLocaleString('es-CO')}\nPenalización: $${valorAPenalizar.toLocaleString('es-CO')}\nDéficit: $${Math.abs(valorAhorrado).toLocaleString('es-CO')}`);
             return;
         }
@@ -131,8 +206,10 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
             ...form,
             clientId: form.clientId ? parseInt(form.clientId, 10) : null,
             amount: monto,
-            valorAhorrado,
-            valorAPenalizar,
+            valorAhorrado: modoDescuento ? -monto : valorAhorrado,
+            valorAPenalizar: modoDescuento ? 0 : valorAPenalizar,
+            // El servidor pone el signo: el formulario manda lo que se descuenta, en positivo.
+            ...(modoDescuento ? { descuento: true } : {}),
             diasPenalizacion: form.diasPenalizacion ? parseInt(form.diasPenalizacion, 10) : 0,
             mesAbonado: form.mesAbonado ? parseInt(form.mesAbonado, 10) : new Date().getMonth() + 1,
             anioAbonado: form.anioAbonado ? parseInt(form.anioAbonado, 10) : new Date().getFullYear(),
@@ -146,17 +223,28 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
             let savingId;
             let successMessage = '';
 
+            // Lo que el servidor dice del ahorro del socio antes y después del descuento.
+            const resumenDescuento = (sal) => (sal
+                ? `\nAhorro anterior: ${pesos(sal.antes)}\nDescuento: − ${pesos(sal.descuento)}\nAhorro final: ${pesos(sal.despues)}`
+                : '');
+
             if (isEditing) {
-                await api.put(`/admin/savings/${form.id}`, sanitizedForm);
+                const respuesta = await api.put(`/admin/savings/${form.id}`, sanitizedForm);
                 savingId = form.id;
-                successMessage = '✅ Ahorro actualizado exitosamente';
+                successMessage = modoDescuento
+                    ? `✅ Descuento actualizado${resumenDescuento(respuesta.data?._saldo)}`
+                    : '✅ Ahorro actualizado exitosamente';
             } else {
                 const response = await api.post(`/admin/savings`, sanitizedForm);
                 savingId = response.data.id;
                 const calc = response.data._calculado;
-                successMessage = calc
-                    ? `✅ Ahorro registrado\n\n${calc.mensaje}\nValor Ahorrado: $${parseFloat(calc.valorAhorrado).toLocaleString('es-CO')}`
-                    : '✅ Ahorro registrado exitosamente';
+                // El Id_VM lo asigna el servidor: se dice cuál quedó.
+                const idGuardado = response.data.externalId ? `\nId_VM: ${response.data.externalId}` : '';
+                successMessage = modoDescuento
+                    ? `✅ Descuento registrado${idGuardado}${resumenDescuento(response.data._saldo)}\nQueda en Lista de Ahorros y en Devoluciones de Ahorros.`
+                    : calc
+                        ? `✅ Ahorro registrado${idGuardado}\n\n${calc.mensaje}\nValor Ahorrado: $${parseFloat(calc.valorAhorrado).toLocaleString('es-CO')}`
+                        : `✅ Ahorro registrado exitosamente${idGuardado}`;
             }
 
             if (soporteFile && savingId) {
@@ -202,9 +290,18 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                     <div>
                         <SectionHeader icon={UserCircle2} title="Socio" subtitle="A quién se le registra el ahorro" />
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <FormField label="Id_VM (auto)">
-                                <Input value={form.externalId} readOnly className="bg-gray-50 font-bold text-brand-primary" />
-                            </FormField>
+                            <div>
+                                <FormField label="Id_VM (auto)">
+                                    <Input value={form.externalId} readOnly className="bg-gray-50 font-bold text-brand-primary" />
+                                </FormField>
+                                {!isEditing && idInfo && (
+                                    <p className="mt-1 text-[11px] leading-snug text-gray-500">
+                                        {idInfo.origen === 'estado' && idInfo.anterior
+                                            ? <>Continúa la serie de «{form.status}» (último: <strong>{idInfo.anterior}</strong>)</>
+                                            : <>«{form.status}» aún no tiene Id_VM: usa la serie AM</>}
+                                    </p>
+                                )}
+                            </div>
                             <div className="md:col-span-2">
                                 <Label>Socio</Label>
                                 <select
@@ -293,7 +390,53 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
 
                     {/* ——— Cálculo de penalización (automático) ——— */}
                     <div className="bg-green-50 p-4 rounded-lg border border-green-100">
-                        <SectionHeader icon={Calculator} title="Monto y Penalización" subtitle="Se calcula automáticamente al cambiar fecha, mes o monto" />
+                        <SectionHeader
+                            icon={modoDescuento ? Wallet : Calculator}
+                            title={modoDescuento ? 'Descuento de Ahorros' : 'Monto y Penalización'}
+                            subtitle={modoDescuento
+                                ? 'El valor se resta del ahorro del socio y queda en Lista de Ahorros y en Devoluciones'
+                                : 'Se calcula automáticamente al cambiar fecha, mes o monto'}
+                        />
+                        {modoDescuento ? (
+                            <div className="space-y-4">
+                                {/* Etiqueta enlazada de forma explícita: FormField solo asocia cuando su único hijo ES el control. */}
+                                <div>
+                                    <Label htmlFor="valor-descuento">Valor a descontar</Label>
+                                    <div className="relative">
+                                        <span aria-hidden="true" className="absolute left-3 top-2.5 text-gray-500">$</span>
+                                        <Input
+                                            id="valor-descuento"
+                                            type="number"
+                                            min="0"
+                                            value={form.amount}
+                                            onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                                            className="pl-7 font-bold text-lg text-red-700"
+                                            required
+                                        />
+                                    </div>
+                                </div>
+
+                                <div role="status" aria-live="polite" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                    <CajaCifra etiqueta="Ahorro actual" valor={descuento.saldo === null ? (cargandoSaldo ? '…' : '—') : pesos(descuento.saldo)} />
+                                    <CajaCifra etiqueta="Valor a descontar" valor={`− ${pesos(descuento.descuento)}`} tono="rojo" />
+                                    <CajaCifra
+                                        etiqueta="Ahorro final"
+                                        valor={descuento.saldoFinal === null ? '—' : pesos(descuento.saldoFinal)}
+                                        tono={descuento.excede ? 'rojo' : 'verde'}
+                                        destacada
+                                    />
+                                </div>
+
+                                {!form.clientId && (
+                                    <p className="text-sm text-gray-500">Selecciona un socio para ver su ahorro actual.</p>
+                                )}
+                                {descuento.excede && (
+                                    <p role="alert" className="text-sm font-semibold text-red-700">
+                                        El descuento supera el ahorro del socio: no se puede guardar.
+                                    </p>
+                                )}
+                            </div>
+                        ) : (<>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <FormField label="Valor Mensual (monto)">
                                 <div className="relative">
@@ -334,6 +477,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                                 />
                             </FormField>
                         </div>
+                        </>)}
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-4 pt-4 border-t border-green-200">
                             <FormField label="Mes Abonado (#)">
                                 <Input value={form.mesAbonado} readOnly className="bg-white text-gray-700" />
@@ -442,9 +586,9 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                         <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
                             Cancelar
                         </Button>
-                        <Button type="submit" size="lg" disabled={saving}>
+                        <Button type="submit" size="lg" disabled={saving || (modoDescuento && descuento.excede)}>
                             <Save className="mr-2 h-4 w-4" />
-                            {saving ? 'Guardando...' : isEditing ? 'Guardar Cambios' : 'Registrar Ahorro'}
+                            {saving ? 'Guardando...' : isEditing ? 'Guardar Cambios' : modoDescuento ? 'Registrar Descuento' : 'Registrar Ahorro'}
                         </Button>
                     </div>
                 </form>
