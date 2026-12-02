@@ -16,6 +16,7 @@ import {
     Tooltip, Cell, CartesianGrid
 } from 'recharts';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
+import MultiSelect from '../../components/ui/MultiSelect';
 
 // ─── Paleta corporativa ────────────────────────────────────────────────────────
 const BRAND = {
@@ -165,7 +166,8 @@ const InitialContributionsListPage = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [search, setSearch] = useState('');
-    const [yearFilter, setYearFilter] = useState('');
+    // Selección múltiple: arreglo de años, vacío = todos (components/ui/MultiSelect).
+    const [yearFilter, setYearFilter] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
 
     useEffect(() => { setCurrentPage(1); }, [search, yearFilter]);
@@ -187,7 +189,7 @@ const InitialContributionsListPage = () => {
 
     const filtered = useMemo(() => {
         let d = data;
-        if (yearFilter) d = d.filter(i => String(i.year) === String(yearFilter));
+        if (yearFilter.length) d = d.filter(i => yearFilter.map(String).includes(String(i.year)));
         if (search.trim()) {
             const t = search.toLowerCase();
             d = d.filter(i =>
@@ -446,19 +448,12 @@ const InitialContributionsListPage = () => {
                 </div>
 
                 {/* Year filter */}
-                <div className="flex items-center gap-2">
-                    <Filter className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                    <select value={yearFilter} onChange={e => setYearFilter(e.target.value)}
-                        className="py-2.5 px-3 bg-gray-50/80 border border-gray-200 rounded-xl text-sm text-gray-700 font-medium
-                                   outline-none focus:border-brand-primary/40 focus:ring-2 focus:ring-brand-primary/10 transition-all">
-                        <option value="">Todos los años</option>
-                        {years.map(y => <option key={y} value={y}>{y}</option>)}
-                    </select>
-                </div>
+                <MultiSelect label="Año" icon={Filter} width="w-44" selected={yearFilter} onChange={setYearFilter}
+                    options={years.map(y => ({ value: String(y), label: String(y) }))} />
 
                 {/* Results badge */}
                 <AnimatePresence>
-                    {(search || yearFilter) && (
+                    {(search || yearFilter.length > 0) && (
                         <motion.span initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
                             className="text-xs font-semibold text-brand-primary bg-green-50 border border-green-200 px-3 py-1.5 rounded-xl whitespace-nowrap">
                             {filtered.length} resultado{filtered.length !== 1 ? 's' : ''}
@@ -483,8 +478,8 @@ const InitialContributionsListPage = () => {
                             <p className="font-semibold text-gray-700">Sin resultados</p>
                             <p className="text-sm text-gray-400 mt-0.5">Prueba con otro término de búsqueda o filtra por año</p>
                         </div>
-                        {(search || yearFilter) && (
-                            <button onClick={() => { setSearch(''); setYearFilter(''); }}
+                        {(search || yearFilter.length > 0) && (
+                            <button onClick={() => { setSearch(''); setYearFilter([]); }}
                                 className="text-sm font-semibold text-brand-primary hover:underline">
                                 Limpiar filtros
                             </button>

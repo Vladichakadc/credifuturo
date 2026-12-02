@@ -6,6 +6,7 @@ import {
     ChevronRight, ArrowUpRight, Loader2, RefreshCw, X, Search,
     Clock, ShieldAlert, Coins, Download, Calendar, ChevronDown, Maximize2, Save
 } from 'lucide-react';
+import MultiSelect from '../../components/ui/MultiSelect';
 import ChartExpandModal, { analyzeMonthlyTrend, analyzeSavingsComposition } from '../../components/ChartExpandModal';
 import { useUi } from '../../context/UiContext';
 import RepartoUtilidadesPage from '../shared/RepartoUtilidadesPage';
@@ -57,51 +58,6 @@ const VerticalStatCard = ({ title, value, description, icon: Icon, color, bgColo
         />
     </button>
 )};
-
-const PillSelect = ({ icon: Icon, value, onChange, options, width = 'w-44' }) => {
-    const [open, setOpen] = useState(false);
-    const ref = useRef(null);
-
-    useEffect(() => {
-        const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, []);
-
-    const isActive = value && value !== 'Todos' && value !== '';
-    const selected = options.find(o => o.value === value);
-
-    return (
-        <div className={`relative ${width}`} ref={ref}>
-            <button
-                type="button"
-                onClick={() => setOpen(o => !o)}
-                className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl border transition-colors ${isActive ? 'bg-brand-primary/10 border-brand-primary/40' : 'bg-emerald-50 border-emerald-200'}`}
-            >
-                <Icon className={`h-4 w-4 flex-shrink-0 ${isActive ? 'text-brand-primary' : 'text-emerald-600'}`} />
-                <span className={`flex-1 text-sm font-semibold truncate ${isActive ? 'text-gray-800' : 'text-gray-500'}`}>
-                    {selected?.label || options[0]?.label}
-                </span>
-                <ChevronDown className={`h-4 w-4 text-gray-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-            </button>
-            {open && (
-                <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-100 rounded-2xl shadow-2xl z-[60] overflow-hidden">
-                    {options.map(opt => (
-                        <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => { onChange(opt.value); setOpen(false); }}
-                            className={`w-full text-left px-4 py-2.5 flex items-center justify-between text-sm border-b border-gray-50 last:border-0 transition-colors ${opt.value === value ? 'bg-brand-primary/10 text-brand-primary font-bold' : 'text-gray-700 hover:bg-gray-50 font-medium'}`}
-                        >
-                            {opt.label}
-                            {opt.value === value && <CheckCircle className="h-3.5 w-3.5 text-brand-primary flex-shrink-0" />}
-                        </button>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
-};
 
 const SocioSelect = ({ clients, selectedSocio, onSelect }) => {
     const [open, setOpen] = useState(false);
@@ -740,7 +696,12 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
     const { toast } = useUi();
     const [activeCard, setActiveCard] = useState(null);
     const [loading, setLoading] = useState(false);
-    const [selectedYear, setSelectedYear] = useState('Todos');
+    // Años marcados (selección múltiple); [] = todos (components/ui/MultiSelect). `selectedYear` queda como la lectura
+    // «un año o Todos» que entienden el gráfico de tendencia y su análisis; con varios años marcados se les pasa 'Todos'
+    // y solo los años marcados (`aniosGrafico`), de modo que el gráfico dibuja una línea por cada uno.
+    const [selectedYears, setSelectedYears] = useState([]);
+    const selectedYear = selectedYears.length === 1 ? selectedYears[0] : 'Todos';
+    const textoAnios = selectedYears.length === 0 ? null : [...selectedYears].sort().join(' + ');
     const [availableYears, setAvailableYears] = useState([]);
     const location = useLocation();
     const isTotalView = new URLSearchParams(location.search).get('view') === 'total' || hideControls;
@@ -830,7 +791,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
         setSelectedSocio(socio);
         setSocioSearch(`${socio.name} ${socio.surname1} ${socio.surname2 || ''}`.trim());
         setShowSocioList(false);
-        setSelectedYear('Todos');
+        setSelectedYears([]);
         setActiveCard('savings');
         fetchData(socio.cedula);
 
@@ -890,8 +851,8 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
     // Derived Logic (Same as AccountDetail)
     const filteredSavings = React.useMemo(() => {
         let result = [...rawSavings];
-        if (selectedYear !== 'Todos') {
-            result = result.filter(s => String(s.year) === selectedYear);
+        if (selectedYears.length) {
+            result = result.filter(s => selectedYears.includes(String(s.year)));
         }
         
         return result.sort((a, b) => {
@@ -918,12 +879,12 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             
             return monthB - monthA;
         });
-    }, [rawSavings, selectedYear]);
+    }, [rawSavings, selectedYears]);
 
     const filteredAportes = React.useMemo(() => {
-        if (selectedYear === 'Todos') return rawAportes;
-        return rawAportes.filter(a => String(a.year) === selectedYear);
-    }, [rawAportes, selectedYear]);
+        if (selectedYears.length === 0) return rawAportes;
+        return rawAportes.filter(a => selectedYears.includes(String(a.year)));
+    }, [rawAportes, selectedYears]);
 
     const userStats = React.useMemo(() => {
         // (existing savings/aportes stats logic)
@@ -956,16 +917,17 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
 
         // Respect filtered context for days - now restricted to matchYear logic
         rawSavings.forEach(s => {
-            const matchYear = selectedYear === 'Todos' ? String(currentYear) : selectedYear;
-            if (String(s.year) === matchYear) {
+            // Sin año marcado se mira el año en curso; con varios, la suma de los marcados.
+            const matchYears = selectedYears.length ? selectedYears : [String(currentYear)];
+            if (matchYears.includes(String(s.year))) {
                 totalDiasPenalizacion += parseInt(s.diasPenalizacion || 0);
             }
         });
 
         // Calculate values for penalization
         rawSavings.forEach(s => {
-            const matchYear = selectedYear === 'Todos' ? String(currentYear) : selectedYear;
-            if (String(s.year) === matchYear) {
+            const matchYears = selectedYears.length ? selectedYears : [String(currentYear)];
+            if (matchYears.includes(String(s.year))) {
                 totalValorPenalizarAnual += parseFloat(s.valorAPenalizar || 0);
             }
         });
@@ -1001,17 +963,22 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             totalDiasPenalizacion,
             totalValorPenalizarAnual
         };
-    }, [filteredSavings, filteredAportes, rawSavings]);
+    }, [filteredSavings, filteredAportes, rawSavings, selectedYears]);
+
+    // Años que dibuja el gráfico cuando se mira «Todos»: todos, o solo los marcados si son varios.
+    const aniosGrafico = React.useMemo(
+        () => (selectedYears.length > 1 ? availableYears.filter(y => selectedYears.includes(String(y))) : availableYears),
+        [availableYears, selectedYears]);
 
     // Altura dinámica del gráfico de tendencia: crece con más años y con picos más altos
     const trendChartHeight = React.useMemo(() => {
         const trend = userStats?.monthlyTrend;
         if (!trend?.length) return 340;
 
-        const nYears = selectedYear === 'Todos' ? availableYears.length : 1;
+        const nYears = selectedYear === 'Todos' ? aniosGrafico.length : 1;
         const maxVal = trend.reduce((max, d) => {
             const v = selectedYear === 'Todos'
-                ? availableYears.reduce((m, yr) => Math.max(m, d[yr] || 0), 0)
+                ? aniosGrafico.reduce((m, yr) => Math.max(m, d[yr] || 0), 0)
                 : (d.monto || 0);
             return Math.max(max, v);
         }, 0);
@@ -1023,14 +990,14 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
         if (maxVal > 1500000) h += 40;
 
         return Math.min(Math.max(h, 300), 620);     // entre 300px y 620px
-    }, [userStats?.monthlyTrend, availableYears, selectedYear]);
+    }, [userStats?.monthlyTrend, aniosGrafico, selectedYear]);
 
     const cards = [
         { id: 'savings', title: 'Capital Ahorrado', value: loading ? '…' : fmt(userStats.totalSavings), icon: PiggyBank, color: 'text-green-500', bgColor: 'bg-green-50', panel: 'savings' },
         { id: 'aportes', title: 'Total Aportes Iniciales', value: loading ? '…' : fmt(userStats.totalInitialContributions), icon: Database, color: 'text-amber-500', bgColor: 'bg-amber-50', panel: 'aportes' },
         { id: 'totalAhorrado', title: 'Total Ahorrado', value: loading ? '…' : fmt(userStats.totalAhorradoGeneral), icon: PiggyBank, color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
-        { id: 'diasPenalizacion', title: `Días Penalización ${selectedYear === 'Todos' ? currentYear : selectedYear}`, value: loading ? '…' : `${userStats.totalDiasPenalizacion} días`, description: selectedYear === 'Todos' ? 'Días de mora del año actual' : `Días de mora del año ${selectedYear}`, icon: Clock, color: 'text-amber-600', bgColor: 'bg-amber-50', panel: 'diasPenalizacion' },
-        { id: 'valorPenalizacion', title: `Penalización ${selectedYear === 'Todos' ? currentYear : selectedYear}`, value: loading ? '…' : fmt(userStats.totalValorPenalizarAnual), description: selectedYear === 'Todos' ? 'Monto a penalizar año actual' : `Monto a penalizar año ${selectedYear}`, icon: ShieldAlert, color: 'text-rose-600', bgColor: 'bg-rose-50', panel: 'valorPenalizacion' },
+        { id: 'diasPenalizacion', title: `Días Penalización ${textoAnios ?? currentYear}`, value: loading ? '…' : `${userStats.totalDiasPenalizacion} días`, description: textoAnios === null ? 'Días de mora del año actual' : `Días de mora de ${selectedYears.length > 1 ? 'los años' : 'el año'} ${textoAnios}`, icon: Clock, color: 'text-amber-600', bgColor: 'bg-amber-50', panel: 'diasPenalizacion' },
+        { id: 'valorPenalizacion', title: `Penalización ${textoAnios ?? currentYear}`, value: loading ? '…' : fmt(userStats.totalValorPenalizarAnual), description: textoAnios === null ? 'Monto a penalizar año actual' : `Monto a penalizar ${selectedYears.length > 1 ? 'años' : 'año'} ${textoAnios}`, icon: ShieldAlert, color: 'text-rose-600', bgColor: 'bg-rose-50', panel: 'valorPenalizacion' },
     ];
 
     const statusCards = Object.keys(userStats.statusMap || {}).filter(n => n !== 'Activo').map(stName => {
@@ -1042,7 +1009,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             panel: `status-${stName}`,
             title: stName, 
             value: fmt(userStats.statusMap[stName]), 
-            description: selectedYear === 'Todos' ? 'Histórico total' : `Año: ${selectedYear}`,
+            description: textoAnios === null ? 'Histórico total' : `${selectedYears.length > 1 ? 'Años' : 'Año'}: ${textoAnios}`,
             ...style 
         };
     }).sort((a,b) => b.title === 'Abono' ? 1 : -1);
@@ -1223,7 +1190,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                         <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-white/10">
                             <div>
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">
-                                    {selectedYear === 'Todos' ? 'Total en el fondo' : `Total en ${selectedYear}`}
+                                    {textoAnios === null ? 'Total en el fondo' : `Total en ${textoAnios}`}
                                 </p>
                                 <p className="text-base lg:text-xl font-extrabold text-brand-gold tabular-nums">
                                     ${Math.round(userStats.totalAhorradoGeneral || 0).toLocaleString('es-CO')}
@@ -1276,16 +1243,8 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                         </button>
                     )}
 
-                    <PillSelect
-                        icon={Calendar}
-                        value={selectedYear}
-                        onChange={setSelectedYear}
-                        width="w-40"
-                        options={[
-                            { value: 'Todos', label: 'Año: Todos' },
-                            ...availableYears.map(y => ({ value: y, label: String(y) }))
-                        ]}
-                    />
+                    <MultiSelect label="Año" icon={Calendar} width="w-44" selected={selectedYears} onChange={setSelectedYears}
+                        options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
                     <button onClick={() => selectedSocio && fetchData(selectedSocio.cedula)} className="p-3.5 rounded-xl bg-brand-primary text-white hover:bg-brand-dark transition-all shadow-lg shadow-brand-primary/20 active:scale-95 min-h-[44px]"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button>
                 </div>
             </div>
@@ -1316,7 +1275,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                                         <span>Ampliar y analizar</span>
                                     </button>
                                 </h2>
-                                <div className="flex-1 min-h-[300px]"><MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={availableYears} selectedYear={selectedYear} /></div>
+                                <div className="flex-1 min-h-[300px]"><MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={aniosGrafico} selectedYear={selectedYear} /></div>
                             </div>
                         </div>
                     )}
@@ -1335,12 +1294,12 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                         analysisResult={analyzeMonthlyTrend(
                             userStats.monthlyTrend,
                             selectedYear,
-                            availableYears,
+                            aniosGrafico,
                             rawSavings,
                             { name: `${selectedSocio?.name || ''} ${selectedSocio?.surname1 || ''}`.trim(), customerId: selectedSocio?.customerId }
                         )}
                     >
-                        <MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={availableYears} selectedYear={selectedYear} />
+                        <MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={aniosGrafico} selectedYear={selectedYear} />
                     </ChartExpandModal>
 
                     <div className="flex flex-col lg:flex-row print:block items-start gap-5 min-h-[580px] print:min-h-0 w-full mt-4">

@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
     Grid3x3, RefreshCw, Download, Search, X, Users, CalendarCheck,
-    AlertTriangle, Wallet, TrendingUp, CheckCircle2, Info, ChevronDown,
+    AlertTriangle, Wallet, TrendingUp, CheckCircle2, Info,
 } from 'lucide-react';
 import api from '../../config/api';
 import { cn } from '../../utils/cn';
 import TiraMeses, { CabeceraTira } from '../../components/admin/TiraMeses';
+import MultiSelect from '../../components/ui/MultiSelect';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../../components/ui/Button';
 import { exportToExcel } from '../../utils/excelUtils';
@@ -215,45 +216,54 @@ export default function SavingsMatrixPage({ mio = false }) {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState(null);
 
-    const [anio, setAnio] = useState(null);          // null hasta la primera carga
+    // Años marcados (selección múltiple). null hasta la primera carga; [] = todos los años. Con varios, cada casilla suma
+    // los años marcados. `anio` queda como resumen: un año, 'todos' o 'varios' (los textos y el cuadre lo leen).
+    const [aniosSel, setAniosSel] = useState(null);
     const [modo, setModo] = useState('abonos');       // 'abonos' | 'neto' | 'aportes'
     // El aporte inicial se paga una vez, al entrar: no es una obligación mensual,
     // así que en esa cifra no hay meses "en falta" ni cuadre contra el ahorro.
     const modoAportes = modo === 'aportes';
     const [busqueda, setBusqueda] = useState('');
-    const [mesFoco, setMesFoco] = useState(null);     // 1..12, o null para todos
+    const [mesesFoco, setMesesFoco] = useState([]);    // meses marcados 1..12; [] = todos
+    const hayFoco = mesesFoco.length > 0;
+    const enFoco = (m) => mesesFoco.includes(m);
+    const textoMeses = mesesFoco.length <= 3 ? mesesFoco.map((m) => MESES_LARGOS[m - 1]).join(', ') : `${mesesFoco.length} meses`;
     const [soloFaltantes, setSoloFaltantes] = useState(false);
     const [soloActivos, setSoloActivos] = useState(true);
     const [orden, setOrden] = useState({ campo: 'nombre', dir: 'asc' });
     const [celda, setCelda] = useState(null);         // {socio, mes} — detalle
     const [cruz, setCruz] = useState({ fila: null, col: null });
+    const anio = aniosSel === null ? null : aniosSel.length === 0 ? 'todos' : aniosSel.length === 1 ? aniosSel[0] : 'varios';
+    // «Todos» de verdad: ninguno marcado o marcados todos los que existen. Solo ahí la fila puede cuadrar con el acumulado.
+    const todosLosAnios = aniosSel !== null && (aniosSel.length === 0 || (datos?.anios?.length > 0 && aniosSel.length >= datos.anios.length));
+    const etiquetaAnios = anio === 'varios' ? [...aniosSel].sort((a, b) => a - b).join(' + ') : anio;
     const contenedor = useRef(null);
     // El encabezado de ruta (PageHeroRuta) solo existe dentro del panel del
     // socio; en /admin no, así que allí la cabecera propia no sobra.
     const enPanelSocio = typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard');
 
-    const cargar = useCallback(async (anioPedido) => {
+    const cargar = useCallback(async (aniosPedidos) => {
         setCargando(true);
         setError(null);
         try {
-            const q = anioPedido === 'todos' ? '?anio=todos' : anioPedido ? `?anio=${anioPedido}` : '';
+            const q = aniosPedidos === null ? '' : aniosPedidos.length === 0 ? '?anio=todos' : `?anio=${aniosPedidos.join(',')}`;
             const res = await api.get(`${base}/savings/matriz${q}`);
             if (!res.data?.ok) throw new Error(res.data?.error || 'Respuesta inesperada del servidor');
             setDatos(res.data);
-            if (anio === null) setAnio(res.data.anio ?? 'todos');
+            setAniosSel((previo) => previo ?? (res.data.aniosSeleccionados ?? []));
         } catch (err) {
             setError(err.response?.data?.error || err.message || 'No se pudo cargar la matriz');
             setDatos(null);
         } finally {
             setCargando(false);
         }
-        // `anio` solo se usa para sembrar el valor inicial; incluirlo recargaría en bucle.
+        // El año inicial se siembra con la primera respuesta; incluirlo en las dependencias recargaría en bucle.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [base]);
 
     useEffect(() => { cargar(null); }, [cargar]);
 
-    const cambiarAnio = (nuevo) => { setAnio(nuevo); cargar(nuevo); };
+    const cambiarAnios = (nuevo) => { const lista = nuevo.map(Number); setAniosSel(lista); cargar(lista); };
 
     // ── Filas visibles ────────────────────────────────────────────────
     const filas = useMemo(() => {
@@ -278,11 +288,11 @@ export default function SavingsMatrixPage({ mio = false }) {
         // botón tampoco se pinta—, en vez de quedarse filtrando a escondidas.
         const faltaEn = (s, m) => lec.exigible && !lec.hay(s.meses[m - 1]) && m <= datos.mesLimite;
         if (soloFaltantes && lec.exigible) {
-            f = f.filter((s) => (mesFoco ? faltaEn(s, mesFoco) : s.meses.some((_, i) => faltaEn(s, i + 1))));
+            f = f.filter((s) => (hayFoco ? mesesFoco.some((m) => faltaEn(s, m)) : s.meses.some((_, i) => faltaEn(s, i + 1))));
         }
         // El mes se filtra por la cifra que se mira: preguntar por `n` dejaba
         // pasar todas las filas en Aportes, porque `n` cuenta solo los abonos.
-        if (mesFoco) f = f.filter((s) => lec.hay(s.meses[mesFoco - 1]) || faltaEn(s, mesFoco));
+        if (hayFoco) f = f.filter((s) => mesesFoco.some((m) => lec.hay(s.meses[m - 1]) || faltaEn(s, m)));
 
         const valor = (s) => {
             if (orden.campo === 'nombre') return s.nombre.toLowerCase();
@@ -297,7 +307,7 @@ export default function SavingsMatrixPage({ mio = false }) {
             const cmp = typeof va === 'string' ? va.localeCompare(vb, 'es') : va - vb;
             return orden.dir === 'asc' ? cmp : -cmp;
         });
-    }, [datos, busqueda, soloActivos, soloFaltantes, mesFoco, orden, modo, mio]);
+    }, [datos, busqueda, soloActivos, soloFaltantes, mesesFoco, hayFoco, orden, modo, mio]);
 
     // ── Resumen ───────────────────────────────────────────────────────
     const resumen = useMemo(() => {
@@ -315,10 +325,10 @@ export default function SavingsMatrixPage({ mio = false }) {
         // Lo que movió EL MES elegido. Sin esto, elegir "Marzo" dejaba la tarjeta
         // del período mostrando el total del año entero: el control parecía no
         // hacer nada, y peor, contestaba una pregunta distinta de la que se hizo.
-        const totalMes = mesFoco
-            ? filas.reduce((s, f) => s + lec.valor(f.meses[mesFoco - 1]), 0)
+        const totalMes = hayFoco
+            ? filas.reduce((s, f) => s + mesesFoco.reduce((t, m) => t + lec.valor(f.meses[m - 1]), 0), 0)
             : null;
-        const mesRef = mesFoco || lim;
+        const mesRef = hayFoco ? Math.max(...mesesFoco) : lim;
         const delMes = mesRef >= 1 ? filas.reduce((s, f) => s + f.meses[mesRef - 1][modo], 0) : 0;
         const previo = mesRef >= 2 ? filas.reduce((s, f) => s + f.meses[mesRef - 2][modo], 0) : 0;
         const variacion = previo > 0 ? ((delMes - previo) / previo) * 100 : null;
@@ -331,16 +341,16 @@ export default function SavingsMatrixPage({ mio = false }) {
             // los socios, y el acumulado del fondo incluye además devoluciones y
             // descuentos. La diferencia entre ambos no es un descuadre, es esa
             // partida — y decirlo vale más que esconderla.
-            cuadra: !mesFoco && anio === 'todos' && modo === 'neto' && Math.abs(totalPeriodo - historico) < 1,
+            cuadra: !hayFoco && todosLosAnios && modo === 'neto' && Math.abs(totalPeriodo - historico) < 1,
             // Los aportes cuadran contra su propio acumulado, no contra el del
             // ahorro mensual. Sin esta rama, mirar "Aportes" en todos los años
             // caía en el mensaje de descuadre y denunciaba un problema que no
             // existe — la peor avería que puede tener una pantalla de control.
-            cuadraAportes: !mesFoco && anio === 'todos' && modo === 'aportes' && Math.abs(totalPeriodo - historico) < 1,
-            explicaDiferencia: !mesFoco && anio === 'todos' && modo === 'abonos'
+            cuadraAportes: !hayFoco && todosLosAnios && modo === 'aportes' && Math.abs(totalPeriodo - historico) < 1,
+            explicaDiferencia: !hayFoco && todosLosAnios && modo === 'abonos'
                 && Math.abs(totalPeriodo + conceptos - historico) < 1,
         };
-    }, [datos, filas, modo, mesFoco, anio]);
+    }, [datos, filas, modo, mesesFoco, hayFoco, todosLosAnios]);
 
     const ordenar = (campo) => setOrden((o) => ({
         campo,
@@ -349,7 +359,7 @@ export default function SavingsMatrixPage({ mio = false }) {
 
     const exportar = () => {
         if (!datos) return;
-        const etiqueta = anio === 'todos' ? 'historico' : anio;
+        const etiqueta = anio === 'todos' ? 'historico' : anio === 'varios' ? [...aniosSel].sort((a, b) => a - b).join('-') : anio;
         exportToExcel(
             filas.map((f) => ({
                 Socio: f.nombre,
@@ -375,14 +385,14 @@ export default function SavingsMatrixPage({ mio = false }) {
         const lec = lecturaDe(modo);
         const l = [];
         if (busqueda.trim()) l.push({ etiqueta: `Búsqueda: "${busqueda.trim()}"`, quitar: () => setBusqueda('') });
-        if (mesFoco) l.push({ etiqueta: MESES_LARGOS[mesFoco - 1], quitar: () => setMesFoco(null) });
+        for (const m of mesesFoco) l.push({ etiqueta: MESES_LARGOS[m - 1], quitar: () => setMesesFoco((a) => a.filter((x) => x !== m)) });
         if (soloFaltantes && lec.exigible) l.push({ etiqueta: 'Solo con faltantes', quitar: () => setSoloFaltantes(false) });
         if (soloActivos && !mio) l.push({ etiqueta: 'Solo socios activos', quitar: () => setSoloActivos(false) });
         return l;
-    }, [busqueda, mesFoco, soloFaltantes, soloActivos, modo, mio]);
+    }, [busqueda, mesesFoco, soloFaltantes, soloActivos, modo, mio]);
 
     const limpiarFiltros = () => {
-        setBusqueda(''); setMesFoco(null); setSoloFaltantes(false); setSoloActivos(false);
+        setBusqueda(''); setMesesFoco([]); setSoloFaltantes(false); setSoloActivos(false);
     };
 
     const totalesColumna = useMemo(() => (
@@ -400,7 +410,7 @@ export default function SavingsMatrixPage({ mio = false }) {
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-6">
                 <p className="font-semibold text-rose-900">No se pudo cargar la matriz de ahorros</p>
                 <p className="mt-1 text-sm text-rose-800">{error}</p>
-                <Button className="mt-4" size="sm" onClick={() => cargar(anio)}>Reintentar</Button>
+                <Button className="mt-4" size="sm" onClick={() => cargar(aniosSel)}>Reintentar</Button>
             </div>
         );
     }
@@ -431,7 +441,7 @@ export default function SavingsMatrixPage({ mio = false }) {
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" onClick={() => cargar(anio)} className="gap-1.5" disabled={cargando}>
+                    <Button variant="outline" size="sm" onClick={() => cargar(aniosSel)} className="gap-1.5" disabled={cargando}>
                         <RefreshCw className={`h-3.5 w-3.5 ${cargando ? 'animate-spin' : ''}`} /> Actualizar
                     </Button>
                     <Button size="sm" onClick={exportar} className="gap-1.5" disabled={!datos || filas.length === 0}>
@@ -447,14 +457,14 @@ export default function SavingsMatrixPage({ mio = false }) {
                 <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-5">
                     <Tarjeta
                         icon={Wallet}
-                        titulo={mesFoco
-                            ? `${modoAportes ? 'Aportes' : 'Ahorro'} de ${MESES_LARGOS[mesFoco - 1]}`
+                        titulo={hayFoco
+                            ? `${modoAportes ? 'Aportes' : 'Ahorro'} de ${textoMeses}`
                             : modoAportes
-                                ? (anio === 'todos' ? 'Aporte inicial' : `Aportes ${anio}`)
-                                : (anio === 'todos' ? 'Ahorro histórico' : `Ahorro ${anio}`)}
-                        valor={pesos(mesFoco ? resumen.totalMes : resumen.totalPeriodo)}
-                        nota={mesFoco
-                            ? `Solo ese mes · el ${anio === 'todos' ? 'total' : `año ${anio}`} suma ${pesos(resumen.totalPeriodo)}`
+                                ? (anio === 'todos' ? 'Aporte inicial' : `Aportes ${etiquetaAnios}`)
+                                : (anio === 'todos' ? 'Ahorro histórico' : `Ahorro ${etiquetaAnios}`)}
+                        valor={pesos(hayFoco ? resumen.totalMes : resumen.totalPeriodo)}
+                        nota={hayFoco
+                            ? `Solo ${mesesFoco.length > 1 ? 'esos meses' : 'ese mes'} · ${anio === 'todos' ? 'el total' : anio === 'varios' ? `los años ${etiquetaAnios}` : `el año ${anio}`} suma ${pesos(resumen.totalPeriodo)}`
                             : modoAportes ? (mio ? 'Lo que aportaste al entrar' : 'Lo aportado al entrar al fondo')
                             : modo === 'neto' ? 'Neto, con devoluciones y descuentos'
                             : (mio ? 'Solo tus abonos' : 'Solo abonos de los socios')}
@@ -537,35 +547,17 @@ export default function SavingsMatrixPage({ mio = false }) {
                     </label>
                     )}
 
-                    <label>
-                        <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Año</span>
-                        <div className="relative">
-                            <select
-                                value={anio ?? ''}
-                                onChange={(e) => cambiarAnio(e.target.value === 'todos' ? 'todos' : Number(e.target.value))}
-                                className="appearance-none rounded-lg border border-ui-border py-2 pl-3 pr-9 text-sm font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
-                            >
-                                {(datos?.anios || []).map((a) => <option key={a} value={a}>{a}</option>)}
-                                <option value="todos">Todos los años</option>
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                        </div>
-                    </label>
+                    {/* Selección múltiple: se marcan los años y los meses que se quieran; vacío = todos. */}
+                    <div className="self-end">
+                        <MultiSelect label="Año" width="sm:w-48" selected={aniosSel ?? []} onChange={cambiarAnios}
+                            options={(datos?.anios || []).map((a) => ({ value: a, label: String(a) }))} />
+                    </div>
 
-                    <label>
-                        <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Mes</span>
-                        <div className="relative">
-                            <select
-                                value={mesFoco ?? ''}
-                                onChange={(e) => setMesFoco(e.target.value ? Number(e.target.value) : null)}
-                                className="appearance-none rounded-lg border border-ui-border py-2 pl-3 pr-9 text-sm font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
-                            >
-                                <option value="">Todos los meses</option>
-                                {MESES_LARGOS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                        </div>
-                    </label>
+                    <div className="self-end">
+                        <MultiSelect label="Mes" width="sm:w-48" selected={mesesFoco}
+                            onChange={(v) => setMesesFoco([...v].map(Number).sort((a, b) => a - b))}
+                            options={MESES_LARGOS.map((m, i) => ({ value: i + 1, label: m }))} />
+                    </div>
 
                     <div className="col-span-2 sm:col-auto">
                         <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Cifra</span>
@@ -678,7 +670,7 @@ export default function SavingsMatrixPage({ mio = false }) {
                         en vertical, que es el gesto natural en móvil. */}
                     <div className="sm:hidden">
                         <div className="sticky top-0 z-10 border-b border-ui-border bg-white/95 px-3 pb-1.5 pt-2 backdrop-blur">
-                            <CabeceraTira mesFoco={mesFoco} />
+                            <CabeceraTira mesesFoco={mesesFoco} />
                         </div>
                         <div className="space-y-2 p-3">
                             {filas.map((s) => {
@@ -689,8 +681,8 @@ export default function SavingsMatrixPage({ mio = false }) {
                                         titulo={s.nombre}
                                         subtitulo={`#${s.customerId} · ${s.cedula}`}
                                         cifra={pesos(totalDe(s, modo))}
-                                        cifraEtiqueta={anio === 'todos' ? 'total' : anio}
-                                        mesFoco={mesFoco}
+                                        cifraEtiqueta={anio === 'todos' ? 'total' : etiquetaAnios}
+                                        mesesFoco={mesesFoco}
                                         onCelda={(mes) => setCelda({ socio: s, mes })}
                                         celdas={s.meses.map((c, i) => {
                                             const a = aspectoCelda(c, i + 1, { modo, lim, ref });
@@ -734,9 +726,9 @@ export default function SavingsMatrixPage({ mio = false }) {
                                                 // antes se elegía "Marzo" y la columna de marzo se veía igual
                                                 // que las once restantes, así que el control no parecía hacer
                                                 // nada. Ahora se marca, y las demás se apagan.
-                                                mesFoco === i + 1 ? 'bg-brand-gold text-brand-dark ring-2 ring-inset ring-brand-gold'
+                                                enFoco(i + 1) ? 'bg-brand-gold text-brand-dark ring-2 ring-inset ring-brand-gold'
                                                     : cruz.col === i ? 'bg-brand-primary text-white' : 'bg-brand-dark text-white/90',
-                                                mesFoco && mesFoco !== i + 1 && 'opacity-40',
+                                                hayFoco && !enFoco(i + 1) && 'opacity-40',
                                                 i + 1 > lim && 'opacity-60',
                                             )}
                                         >
@@ -747,7 +739,7 @@ export default function SavingsMatrixPage({ mio = false }) {
                                         onClick={() => ordenar('total')}
                                         className="sticky right-[138px] top-0 z-30 w-[128px] min-w-[128px] cursor-pointer border-b border-l border-white/15 bg-brand-dark px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-white/90 hover:text-white"
                                     >
-                                        Total {anio === 'todos' ? '' : anio}
+                                        Total {anio === 'todos' ? '' : etiquetaAnios}
                                     </th>
                                     <th
                                         onClick={() => ordenar('historico')}
@@ -804,7 +796,7 @@ export default function SavingsMatrixPage({ mio = false }) {
                                                             // Fuera del mes elegido, la casilla se aparta: la
                                                             // rejilla sigue completa para no perder el contexto,
                                                             // pero se ve de qué mes se está hablando.
-                                                            mesFoco && mesFoco !== i + 1 && 'opacity-30',
+                                                            hayFoco && !enFoco(i + 1) && 'opacity-30',
                                                         )}
                                                     >
                                                         <span className={`m-[3px] flex h-8 items-center justify-center rounded-md border font-mono text-[12px] font-semibold tabular-nums ${clases}`}>
@@ -861,9 +853,9 @@ export default function SavingsMatrixPage({ mio = false }) {
                     {resumen.cuadra || resumen.explicaDiferencia
                         ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
                         : <Info className="h-5 w-5 shrink-0 text-gray-400" />}
-                    {mesFoco ? (
+                    {hayFoco ? (
                         <p>
-                            Estás viendo solo <strong className="font-semibold">{MESES_LARGOS[mesFoco - 1]}</strong>:
+                            Estás viendo solo <strong className="font-semibold">{textoMeses}</strong>:
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.totalMes)}</span>.
                             {' '}Quita el filtro de mes para comprobar que la matriz cuadra con el acumulado.
                         </p>
@@ -891,14 +883,14 @@ export default function SavingsMatrixPage({ mio = false }) {
                         </p>
                     ) : modoAportes ? (
                         <p>
-                            Estás viendo los aportes de {anio}:
+                            Estás viendo los aportes de {etiquetaAnios}:
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.totalPeriodo)}</span> frente
                             a un total aportado de
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.historico)}</span>.
                             {' '}El aporte inicial se paga una sola vez al entrar, así que lo normal es ver una única
                             casilla por socio.
                         </p>
-                    ) : anio === 'todos' ? (
+                    ) : todosLosAnios ? (
                         <p>
                             La suma de los meses da
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.totalPeriodo)}</span> frente a un acumulado de
@@ -909,7 +901,8 @@ export default function SavingsMatrixPage({ mio = false }) {
                         </p>
                     ) : (
                         <p>
-                            Estás viendo el año {anio}, así que la fila suma solo ese ejercicio:
+                            Estás viendo {anio === 'varios' ? `los años ${etiquetaAnios}` : `el año ${anio}`}, así que la fila suma solo {anio === 'varios' ? 'esos ejercicios' : 'ese ejercicio'}
+                            {anio === 'varios' ? ' (cada casilla suma los años marcados: un mes sin aporte en un año puede quedar tapado por otro)' : ''}:
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.totalPeriodo)}</span> frente a un acumulado histórico de
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.historico)}</span>.
                             {' '}Elige «Todos los años» para comprobar que la matriz cuadra con el acumulado del fondo.
@@ -923,7 +916,7 @@ export default function SavingsMatrixPage({ mio = false }) {
                 <DetalleCelda
                     socio={celda.socio}
                     mes={celda.mes}
-                    anio={anio}
+                    anios={aniosSel ?? []}
                     base={base}
                     modoAportes={modoAportes}
                     onCerrar={() => setCelda(null)}
@@ -940,7 +933,7 @@ export default function SavingsMatrixPage({ mio = false }) {
  * el detalle trae los movimientos de ese socio en ese mes, que es lo que hace
  * falta para decidir si la casilla roja es un olvido o un error de registro.
  */
-function DetalleCelda({ socio, mes, anio, onCerrar, base = '/admin', modoAportes = false }) {
+function DetalleCelda({ socio, mes, anios, onCerrar, base = '/admin', modoAportes = false }) {
     const [movs, setMovs] = useState(null);
     // Un fallo de permiso no es lo mismo que "no hubo movimientos": presentarlo
     // como una casilla vacía haría creer que el socio no aportó ese mes. La
@@ -963,7 +956,7 @@ function DetalleCelda({ socio, mes, anio, onCerrar, base = '/admin', modoAportes
                 setMovs(todos.filter((m) => {
                     const mm = Number(m.mesAbonado || m.monthInt || 0);
                     const aa = Number(m.anioAbonado || m.year || 0);
-                    return mm === mes && (anio === 'todos' || aa === Number(anio));
+                    return mm === mes && (anios.length === 0 || anios.includes(aa));
                 }));
             })
             .catch((err) => {
@@ -972,7 +965,7 @@ function DetalleCelda({ socio, mes, anio, onCerrar, base = '/admin', modoAportes
                 setMovs([]);
             });
         return () => { vivo = false; };
-    }, [socio.clientId, mes, anio, base, modoAportes]);
+    }, [socio.clientId, mes, anios, base, modoAportes]);
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onClick={onCerrar}>
@@ -983,7 +976,7 @@ function DetalleCelda({ socio, mes, anio, onCerrar, base = '/admin', modoAportes
                 <div className="sticky top-0 flex items-start justify-between gap-4 border-b border-ui-border bg-brand-dark px-5 py-4 text-white">
                     <div>
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                            {MESES_LARGOS[mes - 1]} {anio === 'todos' ? '· todos los años' : anio}
+                            {MESES_LARGOS[mes - 1]} {anios.length === 0 ? '· todos los años' : [...anios].sort((a, b) => a - b).join(' + ')}
                         </p>
                         <h3 className="mt-0.5 text-lg font-bold">{socio.nombre}</h3>
                     </div>

@@ -7,6 +7,7 @@ import {
 import { TrendingUp, PieChart as PieIcon, AlertTriangle, Users, Info } from 'lucide-react';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { fmt, fmtCorto, buildSerieMensual } from '../../utils/savingsSeries';
+import MultiSelect from '../../components/ui/MultiSelect';
 
 const SavingsEvolutionPage = ({ user }) => {
     const { esVisible } = useVisibilidad();
@@ -17,7 +18,9 @@ const SavingsEvolutionPage = ({ user }) => {
     const mostrarBotonTodoElFondo = esVisible('evolucion.todoElFondo');
     const [data, setData] = useState(null);
     const [clients, setClients] = useState([]);
-    const [clientId, setClientId] = useState('');
+    // Socios marcados (selección múltiple). [] = todo el fondo; con varios, la serie suma los marcados.
+    const [clientIds, setClientIds] = useState([]);
+    const unSocio = clientIds.length === 1 ? clientIds[0] : null;
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
@@ -44,18 +47,18 @@ const SavingsEvolutionPage = ({ user }) => {
     // justo lo que el interruptor de Cambios dice que está apagado.
     useEffect(() => {
         if (user && user.role !== 'admin' && !mostrarBotonTodoElFondo) {
-            setClientId(String(user.id));
+            setClientIds([String(user.id)]);
         }
     }, [user, mostrarBotonTodoElFondo]);
 
     useEffect(() => {
         setLoading(true);
         setError(null);
-        api.get('/admin/savings-evolution', { params: clientId ? { clientId } : {} })
+        api.get('/admin/savings-evolution', { params: clientIds.length ? { clientId: clientIds.join(',') } : {} })
             .then(res => setData(res.data))
             .catch(() => setError('No se pudo cargar la serie de evolución.'))
             .finally(() => setLoading(false));
-    }, [clientId]);
+    }, [clientIds]);
 
     const hoyKey = useMemo(() => {
         const d = new Date();
@@ -64,8 +67,8 @@ const SavingsEvolutionPage = ({ user }) => {
 
     const derived = useMemo(() => buildSerieMensual(data, hoyKey), [data, hoyKey]);
 
-    const socioSel = clients.find(c => String(c.id) === String(clientId));
-    const titulo = socioSel ? `${socioSel.name} ${socioSel.apellido1 || socioSel.surname1 || ''}`.trim() : 'Todo el fondo';
+    const socioSel = unSocio !== null ? clients.find(c => String(c.id) === String(unSocio)) : null;
+    const titulo = clientIds.length > 1 ? `${clientIds.length} socios` : socioSel ? `${socioSel.name} ${socioSel.apellido1 || socioSel.surname1 || ''}`.trim() : 'Todo el fondo';
 
     const TooltipStock = ({ active, payload, label }) => {
         if (!active || !payload?.length) return null;
@@ -105,9 +108,9 @@ const SavingsEvolutionPage = ({ user }) => {
                     <div className="flex items-center gap-2">
                         {mostrarBotonTodoElFondo && (
                             <button
-                                onClick={() => setClientId('')}
+                                onClick={() => setClientIds([])}
                                 className={`inline-flex items-center gap-1.5 border text-xs font-bold px-4 py-2 rounded-lg transition-colors min-h-[38px] ${
-                                    clientId === ''
+                                    clientIds.length === 0
                                         ? 'bg-brand-primary border-brand-primary text-white'
                                         : 'border-brand-primary text-brand-primary hover:bg-brand-primary/5'
                                 }`}
@@ -116,9 +119,9 @@ const SavingsEvolutionPage = ({ user }) => {
                             </button>
                         )}
                         <button
-                            onClick={() => setClientId(String(user.id))}
+                            onClick={() => setClientIds([String(user.id)])}
                             className={`inline-flex items-center gap-1.5 border text-xs font-bold px-4 py-2 rounded-lg transition-colors min-h-[38px] ${
-                                String(clientId) === String(user.id)
+                                String(unSocio) === String(user.id)
                                     ? 'bg-brand-primary border-brand-primary text-white' 
                                     : 'border-brand-primary text-brand-primary hover:bg-brand-primary/5'
                             }`}
@@ -127,21 +130,13 @@ const SavingsEvolutionPage = ({ user }) => {
                         </button>
                     </div>
                 ) : (
-                    <label className="flex items-center gap-2 bg-white border border-gray-300 rounded-lg px-3 min-h-[44px]">
-                        <Users className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                        <select
-                            value={clientId}
-                            onChange={(e) => setClientId(e.target.value)}
-                            className="text-sm font-semibold text-gray-700 bg-transparent focus:outline-none py-2 max-w-[220px]"
-                        >
-                            <option value="">Todo el fondo</option>
-                            {clients.map(c => (
-                                <option key={c.id} value={c.id}>
-                                    {c.name} {c.apellido1 || c.surname1 || ''}{c.estatus !== 'Activo' ? ' (inactivo)' : ''}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                    <MultiSelect label="Socio" icon={Users} width="sm:w-64" searchable selected={clientIds} onChange={setClientIds}
+                        singularTodos="Todo el fondo"
+                        options={clients.map(c => ({
+                            value: String(c.id),
+                            label: `${c.name} ${c.apellido1 || c.surname1 || ''}`.trim() + (c.estatus !== 'Activo' ? ' (inactivo)' : ''),
+                            hint: `${c.customerId ? `#${c.customerId}` : ''}${c.cedula ? ` · C.C. ${c.cedula}` : ''}`.replace(/^ · /, ''),
+                        }))} />
                 )}
             </div>
 

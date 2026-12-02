@@ -45,7 +45,7 @@ No test framework is configured, but there are two kinds of check. `npm test` fr
 | `node server/pruebas_revision_base.js` | the panel's "Revisar y Actualizar la Base" button — real HTTP route |
 | `node server/pruebas_retanqueo.js` | refinancing, over the real HTTP route; pins `TZ=UTC` because that is the container's zone and where the date defects surface. **Calendar-bound — see below** |
 | `node server/pruebas_solicitudes.js` | correcting a loan request (30 assertions) |
-| `node server/pruebas_ahorros.js` | the savings form: per-status Id_VM and the «Devolución Ahorros Anuales» deduction — real HTTP route (45) |
+| `node server/pruebas_ahorros.js` | the savings form: per-status Id_VM and the «Devolución Ahorros Anuales» deduction, multi-year matrix and multi-member evolution — real HTTP route (54) |
 | `node server/pruebas_tasa_socio.js` | the automatic loan rate for new loans (1,4 % / 1,6 %: new member or total withdrawal in the year) — real HTTP route (21) |
 | `node server/pruebas_deuda.js` | the member's «Deuda vigente» (capital + interest) on both routes that show it (7) |
 | `node server/pruebas_reparto.js` | the profit-distribution arithmetic — pure, no DB, runs in milliseconds (153) |
@@ -116,6 +116,7 @@ Both `routes/auth.js` (token issuance) and `middleware/authMiddleware.js` (token
 - **`pages/ChangePasswordPage.jsx`** — Password change page at `/change-password`
 - **`components/ui/`** — Primitive UI components (Button, Card, Input, Badge, DataTable)
 - **`components/admin/`** — Admin-specific composite components (LoanCapacityWidget, filter selects, `CentroDeAlertas`, `TiraMeses` — the phone rendering of both control matrices — and `PagosPanel`, the interactive chart panel of the Pagos screen)
+- **`components/ui/MultiSelect.jsx`** — the one multi-select filter of the «Ahorros y Aportes» module (see "Multi-select filters" below)
 - **`components/ui/`** also holds the shared form/dialog kit: `KpiCard` (the single KPI card — it replaced two copied `StatCard`s), `Modal` (a real dialog: `role`, Escape, scroll lock, focus return, sticky header and footer), `FormSection`/`FormSectionHeader` (the grouped-section format `SavingFormModal` introduced), `Select` (same look as `Input`)
 - **`layouts/`** — Page layout wrappers (DashboardLayout for admin, UserDashboardLayout for member)
 - **`config/api.js`** — Centralized Axios instance; auto-attaches JWT Bearer token via interceptor; exports `apiWithRetry()` helper for retry with exponential backoff. **All API calls must go through this module.**
@@ -414,6 +415,16 @@ The button on the admin panel lied twice: first it read "Guardar Cambios en la B
 - **`estadoPrestamo` on a quota is a copy of the loan's `estado`, and the loan wins.** Rows from the time it was a hand-filled select say «Pendiente» (a quota state) on loans that are `Vigente`. `GET /payments/list` hides it by reading the live loan; the Excel backup and the server-side filter read the stored column.
 - **Steps that found nothing are still shown** ("Al día"). An empty modal is indistinguishable from a review that did not run.
 - **The request body is `{}`, not `null`.** axios serializes `null` to `"null"` and `express.json` rejects it with a 400 before the route — caught only in a real browser; the bench now sends the same body the button does.
+
+### Multi-select filters (module «Ahorros y Aportes»)
+Every dropdown filter of the module became a multi-select (gerente's request, 2 Dec 2026): Lista de Ahorros (Año, Estatus, Socio, Estado, Detrimento), Matriz de Ahorros (Año, Mes), Evolución de Ahorros (Socio), Devoluciones (Año, Estatus), Lista de Aportes (Año), Detalle de Cuenta and Resumen Total Socio (Año). One component, `components/ui/MultiSelect.jsx`, so a filter cannot behave differently depending on the screen:
+- **The contract:** `selected` is an array of values and **empty means "no filter"**, never "show nothing". An array is truthy in JS, so `if (filter)` is always true for `[]` — conditions are `filter.length`, and the pages carry a `hayFiltros` flag instead of OR-ing the arrays.
+- **Several marked values = the union** (a row passes if it matches ANY of them). Across different filters it is still an intersection, as before.
+- **The button says what is marked** («Año: 2025, 2026»), so it can be read without opening; the panel is a real `listbox` (`aria-multiselectable`), closes on Escape and outside click, has «Marcar todos» / «Quitar filtro», and a search box for people (`searchable`).
+- **URL filters survive**: `?status=` and `?penalty=` on the savings list accept one value or several separated by commas.
+- **Matriz de Ahorros — the year filter is server-side.** `GET /savings/matriz?anio=` accepts a year, a list (`2024,2025`) or `todos`; with several, **each cell sums the marked years**, as `todos` already did with all of them. The response carries `aniosSeleccionados`; `anio` stays the number only when exactly one year was asked. `mesLimite` is 12 when any marked year has ended. Consequence worth knowing: with several years a month missing in one year can be covered by the same month of another, so the page says so, and the reconciliation banner is only asserted when *all* years are marked (`todosLosAnios`). The month filter (`mesesFoco`) is client-side: the page dims every unmarked month, the period card reports the **sum of the marked months**, and each marked month is its own removable chip. `TiraMeses` accepts `mesesFoco` (array) as well as the single `mesFoco` the loans matrix still uses.
+- **Evolución de Ahorros:** `GET /savings-evolution?clientId=` accepts several ids and returns the **sum** of the marked members. The IDOR rule holds id by id: a non-admin who asks for a list containing anyone but themselves gets 403 (`pruebas_ahorros.js`, section 11). The member's own two buttons («Todo el fondo» / «Mi evolución») are a toggle, not a dropdown, and stay.
+- **Per-member pages keep one member.** In «Detalle de Cuenta» and «Resumen Total Socio» the member picker is the *subject* of the page, not a filter, so it stays single; their year filter is multi. In Resumen, `selectedYear` remains as the «one year or Todos» reading the trend chart and its analysis understand, and with several marked years the chart is given only those years (`aniosGrafico`) so it draws one line per marked year.
 
 ### Savings matrix (`SavingsMatrixPage` + `GET /savings/matriz`)
 The control grid for "who has not paid this month". Three conventions it depends on, all easy to break:

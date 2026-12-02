@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Ca
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
 import { formatDate } from '../../utils/excelUtils';
+import MultiSelect from '../../components/ui/MultiSelect';
 import { esDevolucionAhorrosAnuales, ESTADO_DEVOLUCION_ANUAL } from '../../utils/savingsCalculations';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 
@@ -33,19 +34,6 @@ const StatCard = ({ title, value, description, icon: Icon, accentColor = '#16653
             <p className={`text-xs mt-1 ${gradient ? 'text-white/80' : 'text-gray-500'}`}>{description}</p>
         </CardContent>
     </Card>
-);
-
-const FilterSelect = ({ icon: Icon, value, onChange, children, ariaLabel, width = 'w-44' }) => (
-    <div className={`relative ${width}`}>
-        <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border transition-colors ${value ? 'bg-emerald-700/10 border-emerald-700/40' : 'bg-emerald-50 border-emerald-200'}`}>
-            <Icon className={`h-4 w-4 flex-shrink-0 ${value ? 'text-emerald-800' : 'text-emerald-600'}`} />
-            <select aria-label={ariaLabel} value={value} onChange={onChange}
-                className="flex-1 bg-transparent text-sm font-semibold text-gray-700 appearance-none outline-none cursor-pointer truncate">
-                {children}
-            </select>
-            <ChevronDown className="h-4 w-4 text-gray-400 flex-shrink-0 pointer-events-none" />
-        </div>
-    </div>
 );
 
 const StatusBadge = ({ texto }) => (
@@ -78,8 +66,9 @@ const DevolucionesAhorrosPage = () => {
     const [data, setData] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [yearFilter, setYearFilter] = useState('');
-    const [estatusFilter, setEstatusFilter] = useState('');
+    // Selección múltiple: arreglo de valores, vacío = sin filtro (components/ui/MultiSelect).
+    const [yearFilter, setYearFilter] = useState([]);
+    const [estatusFilter, setEstatusFilter] = useState([]);
     const [search, setSearch] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
 
@@ -123,8 +112,11 @@ const DevolucionesAhorrosPage = () => {
 
     const filtered = useMemo(() => {
         let result = sortedData;
-        if (yearFilter) result = result.filter(s => String(s.year) === String(yearFilter));
-        if (estatusFilter) result = result.filter(s => (s.clientEstatus || '').toLowerCase() === estatusFilter.toLowerCase());
+        if (yearFilter.length) result = result.filter(s => yearFilter.map(String).includes(String(s.year)));
+        if (estatusFilter.length) {
+            const marcados = estatusFilter.map(v => v.toLowerCase());
+            result = result.filter(s => marcados.includes((s.clientEstatus || '').toLowerCase()));
+        }
         if (search.trim()) {
             const t = search.toLowerCase();
             result = result.filter(s =>
@@ -280,15 +272,10 @@ const DevolucionesAhorrosPage = () => {
                         className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
                     />
                 </div>
-                <FilterSelect icon={Calendar} value={yearFilter} onChange={e => setYearFilter(e.target.value)} ariaLabel="Filtrar por año">
-                    <option value="">Año: Todos</option>
-                    {years.map(y => <option key={y} value={y}>{y}</option>)}
-                </FilterSelect>
-                <FilterSelect icon={UserCheck} value={estatusFilter} onChange={e => setEstatusFilter(e.target.value)} ariaLabel="Filtrar por estatus socio">
-                    <option value="">Estatus: Todos</option>
-                    <option value="Activo">Activo</option>
-                    <option value="Desactivado">Desactivado</option>
-                </FilterSelect>
+                <MultiSelect label="Año" icon={Calendar} width="w-44" selected={yearFilter} onChange={setYearFilter}
+                    options={years.map(y => ({ value: String(y), label: String(y) }))} />
+                <MultiSelect label="Estatus" icon={UserCheck} width="w-52" selected={estatusFilter} onChange={setEstatusFilter}
+                    options={[{ value: 'Activo', label: 'Activo' }, { value: 'Desactivado', label: 'Desactivado' }]} />
                 <p className="text-xs text-gray-500 ml-auto self-center whitespace-nowrap">
                     <span className="font-bold text-emerald-700">{filtered.length}</span> de {data.length} registros
                 </p>

@@ -1595,7 +1595,17 @@ const matrizAhorros = async (req, res, soloClientId = null) => {
             if (anio > 0) aniosDisponibles.add(anio);
         }
         const anios = [...aniosDisponibles].sort((a, b) => b - a);
-        const anioPedido = req.query.anio === 'todos' ? null : (parseInt(req.query.anio, 10) || anios[0] || new Date().getFullYear());
+        // `anio` admite un año, varios separados por coma («2024,2025») o «todos». Con varios, cada casilla suma
+        // los años marcados —como ya hace «todos» con todos—, que es lo que permite el filtro de selección múltiple.
+        // `aniosPedidos` es null cuando se piden todos.
+        const aniosPedidos = (() => {
+            if (req.query.anio === 'todos') return null;
+            const lista = String(req.query.anio ?? '').split(',').map((v) => parseInt(v, 10)).filter((n) => Number.isFinite(n) && n > 0);
+            if (lista.length) return new Set(lista);
+            return new Set([anios[0] || new Date().getFullYear()]);
+        })();
+        // Compatibilidad: con exactamente un año, `anioPedido` es ese año, como siempre; con varios o con todos, null.
+        const anioPedido = aniosPedidos && aniosPedidos.size === 1 ? [...aniosPedidos][0] : null;
 
         // Un movimiento es "de concepto" cuando lo mueve el fondo —devolución,
         // descuento, distribución— y no el socio. El mismo criterio que usa la
@@ -1652,7 +1662,7 @@ const matrizAhorros = async (req, res, soloClientId = null) => {
             if (aporte) fila.historicoAportes += valor;
             else fila.historico += valor;
 
-            if (anioPedido !== null && anio !== anioPedido) continue;
+            if (aniosPedidos !== null && !aniosPedidos.has(anio)) continue;
             if (!(mes >= 1 && mes <= 12)) continue;
             const celda = fila.meses[mes - 1];
 
@@ -1707,11 +1717,20 @@ const matrizAhorros = async (req, res, soloClientId = null) => {
         res.json({
             ok: true,
             anio: anioPedido,
+            aniosSeleccionados: aniosPedidos ? [...aniosPedidos].sort((a, b) => a - b) : [],
             anios,
             // El mes hasta el que tiene sentido exigir aporte: en el año en curso
             // no se puede marcar en rojo un mes que todavía no ha llegado.
-            mesLimite: anioPedido === new Date().getFullYear() ? new Date().getMonth() + 1
-                : (anioPedido === null || anioPedido < new Date().getFullYear() ? 12 : 0),
+            // Varios años (o todos): basta que uno ya haya terminado para exigir los doce meses; si todos los marcados
+            // son futuros, ninguno. Con uno solo, como siempre.
+            mesLimite: (() => {
+                const hoy = new Date();
+                if (aniosPedidos === null) return 12;
+                const lista = [...aniosPedidos];
+                if (lista.every((a) => a > hoy.getFullYear())) return 0;
+                if (lista.length === 1) return lista[0] === hoy.getFullYear() ? hoy.getMonth() + 1 : 12;
+                return lista.some((a) => a < hoy.getFullYear()) ? 12 : hoy.getMonth() + 1;
+            })(),
             data: filas,
             totalesMes,
             totales: {
@@ -7226,7 +7245,10 @@ router.get('/savings-evolution', async (req, res) => {
     try {
         const sequelize = require('../config/database');
         const { QueryTypes } = require('sequelize');
-        const clientId = req.query.clientId ? parseInt(req.query.clientId, 10) : null;
+        // `clientId` admite uno o varios socios separados por coma («3,7,12»): con varios, la serie es la SUMA de los
+        // marcados (filtro de selección múltiple). Sin él, el agregado del fondo.
+        const clientIds = [...new Set(String(req.query.clientId ?? '').split(',').map((v) => parseInt(v, 10)).filter((n) => Number.isFinite(n) && n > 0))];
+        const clientId = clientIds.length === 1 ? clientIds[0] : null;
 
         // A01 — Control de acceso roto (IDOR). Esta ruta está en READ_ONLY_FOR_ALL
         // porque su forma AGREGADA (sin ?clientId) alimenta el Panel Ejecutivo, que
@@ -7238,12 +7260,13 @@ router.get('/savings-evolution', async (req, res) => {
         // Verificado: el socio id=15 leía la serie completa de los socios 17 y 18.
         //   - sin clientId  -> agregado del fondo, sin datos de nadie en particular
         //   - con clientId  -> solo el admin, o el propio socio sobre sí mismo
-        if (clientId !== null && req.user?.role !== 'admin' && clientId !== req.user?.id) {
+        // Con varios ids vale lo mismo, id por id: basta uno ajeno para negar la consulta entera.
+        if (clientIds.length && req.user?.role !== 'admin' && clientIds.some((id) => id !== req.user?.id)) {
             return res.status(403).json({ error: 'Solo puedes consultar tu propia evolución de ahorros.' });
         }
 
-        const filtro = clientId ? 'AND clientId = :clientId' : '';
-        const replacements = clientId ? { clientId } : {};
+        const filtro = clientIds.length ? 'AND clientId IN (:clientIds)' : '';
+        const replacements = clientIds.length ? { clientIds } : {};
 
         const [serieMensual, aportesRow] = await Promise.all([
             sequelize.query(`
@@ -7264,6 +7287,7 @@ router.get('/savings-evolution', async (req, res) => {
 
         res.json({
             clientId,
+            clientIds,
             serieMensual,
             aportes: aportesRow[0] || { total: 0, registros: 0 },
         });

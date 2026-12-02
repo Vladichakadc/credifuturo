@@ -6,6 +6,7 @@ import {
     ChevronRight, ArrowUpRight, Loader2, RefreshCw, X
 } from 'lucide-react';
 import { useUi } from '../../context/UiContext';
+import MultiSelect from '../../components/ui/MultiSelect';
 import { 
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, 
     ResponsiveContainer, Cell, AreaChart, Area, LabelList,
@@ -574,7 +575,9 @@ const AccountDetailPage = () => {
     const { toast } = useUi();
     const [activeCard, setActiveCard] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [selectedYear, setSelectedYear] = useState('Todos');
+    // Años marcados (selección múltiple); [] = todos los años (components/ui/MultiSelect).
+    const [selectedYears, setSelectedYears] = useState([]);
+    const textoAnios = selectedYears.length === 0 ? 'Histórico total' : `Año${selectedYears.length > 1 ? 's' : ''}: ${[...selectedYears].sort().join(' + ')}`;
     const [availableYears, setAvailableYears] = useState([]);
     
     // Raw Data from API
@@ -644,14 +647,14 @@ const AccountDetailPage = () => {
 
     // Derived Filtered Data
     const filteredSavings = React.useMemo(() => {
-        if (selectedYear === 'Todos') return rawSavings;
-        return rawSavings.filter(s => String(s.year) === selectedYear);
-    }, [rawSavings, selectedYear]);
+        if (selectedYears.length === 0) return rawSavings;
+        return rawSavings.filter(s => selectedYears.includes(String(s.year)));
+    }, [rawSavings, selectedYears]);
 
     const filteredAportes = React.useMemo(() => {
-        if (selectedYear === 'Todos') return rawAportes;
-        return rawAportes.filter(a => String(a.year) === selectedYear);
-    }, [rawAportes, selectedYear]);
+        if (selectedYears.length === 0) return rawAportes;
+        return rawAportes.filter(a => selectedYears.includes(String(a.year)));
+    }, [rawAportes, selectedYears]);
 
     // Calculate dynamic stats
     const userStats = React.useMemo(() => {
@@ -729,7 +732,7 @@ const AccountDetailPage = () => {
             return {
                 title: stName,
                 value: loading ? '…' : fmt(value),
-                description: selectedYear === 'Todos' ? 'Histórico total' : `Año: ${selectedYear}`,
+                description: textoAnios,
                 ...style
             };
         }).sort((a, b) => b.title === 'Abono' ? 1 : -1);
@@ -761,21 +764,8 @@ const AccountDetailPage = () => {
                 
                 <div className="flex items-center gap-3">
                     {/* Filtro de Año */}
-                    <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-1.5 shadow-sm">
-                        <TrendingUp className="h-4 w-4 text-brand-primary opacity-60" />
-                        <span className="text-xs font-bold text-gray-500 uppercase tracking-tighter">Año:</span>
-                        <select
-                            aria-label="Filtrar por año"
-                            value={selectedYear}
-                            onChange={(e) => setSelectedYear(e.target.value)}
-                            className="text-sm font-bold text-brand-primary bg-transparent border-none focus:ring-0 cursor-pointer outline-none"
-                        >
-                            <option value="Todos">Todos los años</option>
-                            {availableYears.map(y => (
-                                <option key={y} value={y}>{y}</option>
-                            ))}
-                        </select>
-                    </div>
+                    <MultiSelect label="Año" icon={TrendingUp} width="w-44" selected={selectedYears} onChange={setSelectedYears}
+                        options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
 
                     <button
                         onClick={fetchData}
