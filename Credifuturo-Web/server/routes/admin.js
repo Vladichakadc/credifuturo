@@ -8,6 +8,7 @@ const { verifyToken, requireRole, requireFreshPassword } = require('../middlewar
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
 const { hoyISOFondo } = require('../services/fechaFondo');
 const tasaSocio = require('../services/tasaSocio');
+const { deudaDelSocio } = require('../services/deuda');
 const ahorros = require('../services/ahorros');
 const { logSecurityEvent, getClientIp } = require('../services/securityLogger');
 const { getLastActivity } = require('../services/sessionActivity');
@@ -775,21 +776,17 @@ router.get('/clients/:id/balance', async (req, res) => {
         // Calculate total savings
         const totalSavings = await Saving.sum('amount', { where: { clientId } }) || 0;
 
-        // Calculate total disbursed loans
-        const disbursedLoans = await DisbursedLoan.findAll({ where: { clientId } });
-        const totalDisbursed = disbursedLoans.reduce((sum, loan) => sum + parseFloat(loan.monto || 0), 0);
+        // Deuda = capital que debe hoy de sus préstamos vigentes (services/deuda.js). Antes era
+        // «todo lo desembolsado − todo lo pagado», que no correspondía a nada que el socio debiera.
+        const deuda = await deudaDelSocio(clientId);
 
-        // Calculate total payments made (amortization)
-        const totalPayments = await LoanPayment.sum('valorCuotaPago', { where: { clientId } }) || 0;
-
-        // Simple balance logic for this context
         const balance = totalSavings;
-        const debt = totalDisbursed - totalPayments;
 
         res.json({
             balance: parseFloat(balance).toFixed(2),
-            debt: parseFloat(debt).toFixed(2),
-            totalSavings: parseFloat(totalSavings).toFixed(2)
+            debt: parseFloat(deuda.total).toFixed(2),
+            totalSavings: parseFloat(totalSavings).toFixed(2),
+            prestamosVigentes: deuda.prestamos
         });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -6832,23 +6829,16 @@ router.get('/my/balance', verifyToken, requireFreshPassword, requireRole('user',
         const clientId = req.user.id;
         const totalSavings = await Saving.sum('amount', { where: { clientId } }) || 0;
 
-        const disbursedLoans = await DisbursedLoan.findAll({ where: { clientId } });
-        const totalDisbursed = disbursedLoans.reduce((sum, loan) => sum + parseFloat(loan.valorPrestado || loan.monto || 0), 0);
-
-        // Calcular Cartera Activa: suma de las cuotas pendientes
-        const allUserPayments = await LoanPayment.findAll({
-            where: { clientId }
-        });
-        const debt = allUserPayments
-            .filter(p => p.estado && p.estado.toLowerCase().includes('pendiente'))
-            .reduce((sum, p) => sum + parseFloat(p.valorCuotaPago || p.valorCuotaVariable || 0), 0);
-
+        // Misma definición que la ficha del admin: capital pendiente de los préstamos vigentes.
+        // Antes aquí se sumaban las cuotas pendientes (capital + intereses futuros), otra cifra con el mismo nombre.
+        const deuda = await deudaDelSocio(clientId);
         const balance = totalSavings;
 
         res.json({
             balance: parseFloat(balance).toFixed(2),
-            debt: parseFloat(debt).toFixed(2),
-            totalSavings: parseFloat(totalSavings).toFixed(2)
+            debt: parseFloat(deuda.total).toFixed(2),
+            totalSavings: parseFloat(totalSavings).toFixed(2),
+            prestamosVigentes: deuda.prestamos
         });
     } catch (err) {
         res.status(500).json({ error: err.message });
