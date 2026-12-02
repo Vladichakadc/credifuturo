@@ -1,0 +1,122 @@
+/**
+ * Reglas de la tabla de ahorros que usan más de una ruta: cómo se reconoce un estado,
+ * cuánto ahorro tiene un socio, y cuál es el siguiente Id_VM de un estado.
+ *
+ * Puras (sin acceso a datos) salvo los dos ayudantes del final, que reciben el modelo ya
+ * cargado; así se prueban sin base de datos (`tests/ahorros.test.js`).
+ */
+
+/**
+ * El estado viene del histórico en Excel y no tiene una redacción única: se normaliza
+ * (minúsculas, sin tildes) para compararlo. Es el mismo criterio que usa
+ * `esMovimientoDeConcepto` en routes/admin.js y la pantalla del socio.
+ */
+const normalizarEstado = (s) => String(s ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
+
+/** Igualdad de estados tolerando tildes, mayúsculas y espacios sobrantes de los datos heredados. */
+const mismoEstado = (a, b) => normalizarEstado(a).trim().replace(/\s+/g, ' ') === normalizarEstado(b).trim().replace(/\s+/g, ' ');
+
+/**
+ * «Distribución de intereses ahorros mensuales» y sus variantes de redacción. Es el estado
+ * que, al registrarlo desde el formulario, DESCUENTA del ahorro del socio. Debe coincidir
+ * con `esEstadoDistribucion` de client/src/utils/savingsCalculations.js: cámbialas juntas.
+ */
+const esEstadoDistribucion = (status) => {
+    const t = normalizarEstado(status);
+    return t.includes('distribuc') && t.includes('interes');
+};
+
+/**
+ * Lo que una fila aporta al ahorro del socio: su valor neto acreditado, o su importe si no
+ * tiene neto. Es la regla de getLoanCapacityAnalysis, que vive aquí para que el cupo y el
+ * saldo del formulario no puedan discrepar. Un movimiento negativo (devolución, descuento)
+ * cae en la segunda rama y resta.
+ */
+const netoDe = (s) => {
+    const v = parseFloat(s.valorAhorrado);
+    return v > 0 ? v : (parseFloat(s.amount) || 0);
+};
+
+/** Ahorro del socio: suma de TODAS sus filas (el aporte inicial incluido), salvo `excluirId`. */
+const saldoAhorro = (filas, { excluirId = null } = {}) =>
+    filas
+        .filter((f) => excluirId === null || String(f.id) !== String(excluirId))
+        .reduce((t, f) => t + netoDe(f), 0);
+
+const PATRON_ID = /^([A-Za-z]+)(\d+)$/;
+
+/**
+ * Siguiente Id_VM para un estado: continúa la serie del ÚLTIMO REGISTRO GUARDADO de ese
+ * estado (el de mayor `id` de base de datos).
+ *
+ *   · Conserva el prefijo y el relleno de ceros: «AI001» → «AI002», «DV7» → «DV8».
+ *   · `externalId` es único en toda la tabla y varios estados pueden compartir prefijo
+ *     (los abonos, las devoluciones y los descuentos creados desde el formulario salían
+ *     todos de la serie «AM»). Si el número que toca ya lo tiene otra fila, se salta al
+ *     siguiente libre: continuar la serie de un estado nunca puede chocar con otra.
+ *   · Si el estado no tiene ninguna fila con un Id_VM legible, se cae a la serie «AM», que
+ *     es lo que se hacía hasta ahora para todos los estados.
+ *
+ * @param {Array<{id:number, externalId:string|null, status:string|null}>} filas todas las filas
+ * @param {string} estado
+ * @returns {{externalId:string, prefijo:string, anterior:string|null, origen:'estado'|'respaldo'}}
+ */
+function siguienteIdVm(filas, estado) {
+    const ocupados = new Set(filas.map((f) => f.externalId).filter(Boolean));
+
+    const delEstado = filas
+        .filter((f) => mismoEstado(f.status, estado) && PATRON_ID.test(String(f.externalId || '')))
+        .sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+
+    let prefijo; let numero; let relleno; let anterior = null; let origen;
+
+    if (delEstado.length > 0) {
+        const ultimo = delEstado[0];
+        const [, pref, dig] = String(ultimo.externalId).match(PATRON_ID);
+        prefijo = pref;
+        numero = parseInt(dig, 10) + 1;
+        relleno = dig.length > 1 && dig.startsWith('0') ? dig.length : 0;
+        anterior = ultimo.externalId;
+        origen = 'estado';
+    } else {
+        // Respaldo: la serie AM, a partir de su mayor número en toda la tabla.
+        const nums = filas
+            .map((f) => String(f.externalId || '').match(/^AM(\d+)$/))
+            .filter(Boolean)
+            .map((m) => parseInt(m[1], 10));
+        prefijo = 'AM';
+        numero = nums.length ? Math.max(...nums) + 1 : 1;
+        relleno = 0;
+        origen = 'respaldo';
+    }
+
+    const armar = (n) => `${prefijo}${String(n).padStart(relleno, '0')}`;
+    while (ocupados.has(armar(numero))) numero += 1;
+    return { externalId: armar(numero), prefijo, anterior, origen };
+}
+
+/** Ayudante con base de datos: el siguiente Id_VM del estado, leyendo la tabla de ahorros. */
+async function proximoIdVm(estado) {
+    const { Saving } = require('../models');
+    const filas = await Saving.findAll({ attributes: ['id', 'externalId', 'status'], raw: true });
+    return siguienteIdVm(filas, estado);
+}
+
+/** Ayudante con base de datos: el ahorro actual del socio (opcionalmente sin contar una fila). */
+async function saldoDelSocio(clientId, opciones = {}) {
+    const { Saving } = require('../models');
+    const filas = await Saving.findAll({
+        where: { clientId },
+        attributes: ['id', 'amount', 'valorAhorrado'],
+        raw: true,
+    });
+    return saldoAhorro(filas, opciones);
+}
+
+module.exports = {
+    normalizarEstado, mismoEstado, esEstadoDistribucion, netoDe, saldoAhorro,
+    siguienteIdVm, proximoIdVm, saldoDelSocio,
+};

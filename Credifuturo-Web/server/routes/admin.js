@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const { verifyToken, requireRole, requireFreshPassword } = require('../middleware/authMiddleware');
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
 const { hoyISOFondo } = require('../services/fechaFondo');
+const ahorros = require('../services/ahorros');
 const { logSecurityEvent, getClientIp } = require('../services/securityLogger');
 const { getLastActivity } = require('../services/sessionActivity');
 const { verifyFileMagicBytes, sanitizeFilename } = require('../services/fileValidator');
@@ -530,10 +531,7 @@ const NO_ES_APORTE_INICIAL = () => {
 // El estado se normaliza (minúsculas, sin tildes) porque viene del histórico en
 // Excel y no tiene una redacción única; es el mismo criterio con el que la
 // pantalla del socio clasifica sus movimientos, para que las dos no discrepen.
-const normalizarEstado = (s) => String(s ?? '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+const { normalizarEstado } = ahorros;
 
 const esMovimientoDeConcepto = (status, monto) => {
     const t = normalizarEstado(status);
@@ -1043,10 +1041,7 @@ async function getLoanCapacityAnalysis(clientId) {
         where: { clientId },
         attributes: ['type', 'amount', 'valorAhorrado']
     });
-    const netoDe = (s) => {
-        const v = parseFloat(s.valorAhorrado);
-        return v > 0 ? v : (parseFloat(s.amount) || 0);
-    };
+    const { netoDe } = ahorros; // la misma regla que el saldo del formulario de ahorros
     const ahorroTotal = savingRows.reduce((t, s) => t + netoDe(s), 0);
     const aporteInicial = savingRows.filter(s => s.type === 'Aporte Inicial').reduce((t, s) => t + netoDe(s), 0);
     const ahorroMensual = savingRows.filter(s => s.type === 'Mensual').reduce((t, s) => t + netoDe(s), 0);
@@ -1980,33 +1975,41 @@ function isExentoPenalizacionNuevoSocio(fechaIngreso, mesAbonado, anioAbonado) {
     return diff >= 0 && diff <= 1;
 }
 
+// Siguiente Id_VM de un estado: lo que el formulario muestra al elegirlo y lo que el POST
+// asigna al guardar. Una sola función (services/ahorros.js) para las dos, de modo que el
+// número que se ve es el que se guarda.
+router.get('/savings/siguiente-id', async (req, res) => {
+    try {
+        const r = await ahorros.proximoIdVm(req.query.status || 'Abono');
+        res.json({ ok: true, ...r });
+    } catch (err) {
+        console.error('Error en /savings/siguiente-id:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo calcular el siguiente Id_VM.' });
+    }
+});
+
+// Ahorro actual de un socio, para mostrar «saldo → valor → saldo final» antes de descontar.
+// Se calcula aquí y no con la lista del formulario, que NO incluye el aporte inicial: un saldo
+// sin él no sería el del socio. `?excluir=<id>` deja fuera la fila que se está editando.
+router.get('/savings/saldo/:clientId', async (req, res) => {
+    try {
+        const clientId = parseInt(req.params.clientId, 10);
+        if (!clientId) return res.status(400).json({ ok: false, error: 'Socio inválido.' });
+        const saldo = await ahorros.saldoDelSocio(clientId, { excluirId: req.query.excluir ? req.query.excluir : null });
+        res.json({ ok: true, clientId, saldo });
+    } catch (err) {
+        console.error('Error en /savings/saldo:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo calcular el ahorro del socio.' });
+    }
+});
+
 router.post('/savings', async (req, res) => {
     try {
-        // ==== 1. ID_VM CONSECUTIVO (SIEMPRE AM) ====
-        // El usuario requiere continuar la serie AM (ej: AM338 -> AM339)
-        const allSavings = await Saving.findAll({
-            attributes: ['externalId'],
-            where: { externalId: { [require('sequelize').Op.ne]: null } }
-        });
-
-        const amPattern = /^AM(\d+)$/;
-
-        const amNumbers = allSavings
-            .map(s => s.externalId)
-            .filter(id => id && amPattern.test(id))
-            .map(id => parseInt(id.match(amPattern)[1]))
-            .filter(n => !isNaN(n));
-
-        let nextExternalId;
-        if (amNumbers.length === 0) {
-            // Si no hay AM, iniciamos en AM1 (o el valor inicial deseado)
-            nextExternalId = 'AM1';
-        } else {
-            const maxNum = Math.max(...amNumbers);
-            nextExternalId = `AM${maxNum + 1}`;
-        }
-
-        console.log(`🔢 ID_VM Generado (AM): ${nextExternalId}`);
+        // ==== 1. ID_VM: continúa la serie del último registro guardado de ESTE estado ====
+        // Antes era siempre la serie AM (AM338 → AM339) sin mirar el estado. Un estado con su
+        // propia serie (devoluciones, aportes) quedaba fuera de ella.
+        const { externalId: nextExternalId, origen: origenId } = await ahorros.proximoIdVm(req.body.status || 'Abono');
+        console.log(`🔢 ID_VM generado (${origenId}): ${nextExternalId}`);
 
         // ==== 2. CÁLCULOS AUTOMÁTICOS ====
         // Extraer día, mes y año de Fecha Pago
@@ -2043,7 +2046,17 @@ router.post('/savings', async (req, res) => {
         let penalizacion = "NO";
         let diasPenalizacion = 0;
         let valorAPenalizar = 0;
-        const monto = parseFloat(req.body.amount) || 0;
+        const montoSolicitado = parseFloat(req.body.amount) || 0;
+
+        // «Distribución de intereses ahorros mensuales» registrada desde el formulario DESCUENTA
+        // del ahorro del socio. El formulario manda el valor en positivo (lo que se descuenta) y
+        // la bandera `descuento`; el signo lo pone el servidor, en un solo sitio. Sin la bandera
+        // (importaciones, API) el importe se guarda tal cual, como siempre.
+        const esDescuentoDistribucion = req.body.descuento === true && ahorros.esEstadoDistribucion(req.body.status);
+        if (esDescuentoDistribucion && !(montoSolicitado > 0)) {
+            return res.status(400).json({ error: 'El valor a descontar debe ser mayor a 0.' });
+        }
+        const monto = esDescuentoDistribucion ? -Math.abs(montoSolicitado) : montoSolicitado;
         const PENALIZACION_DIARIA = 1000; // Valor configurable si existiera, fallback 1000
 
         // Una devolución, un descuento o una distribución no se "pagan tarde":
@@ -2133,9 +2146,11 @@ router.post('/savings', async (req, res) => {
         // no hay recargo que restarle. Se permite enviarlo explícito porque el
         // histórico no es uniforme — los descuentos anuales se guardaron con
         // valorAhorrado en cero y las devoluciones con el importe completo.
-        const valorAhorrado = esConcepto
-            ? (req.body.valorAhorrado !== undefined ? importeValido(req.body.valorAhorrado, monto) : monto)
-            : monto - valorAPenalizar;
+        const valorAhorrado = esDescuentoDistribucion
+            ? monto // lo que se descuenta es exactamente el importe: no hay recargo ni neto distinto
+            : esConcepto
+                ? (req.body.valorAhorrado !== undefined ? importeValido(req.body.valorAhorrado, monto) : monto)
+                : monto - valorAPenalizar;
 
         // Validar monto suficiente. Solo aplica a un abono del socio: un
         // movimiento negativo nunca "cubre" su penalización, y exigírselo
@@ -2169,6 +2184,21 @@ router.post('/savings', async (req, res) => {
         const finalClientId = parseNum(req.body.clientId);
         if (!finalClientId) {
             return res.status(400).json({ error: 'Falta seleccionar un Socio válido (clientId).' });
+        }
+
+        // Un descuento no puede dejar el ahorro del socio en negativo: devolver más de lo que
+        // tiene no es una devolución, es un error de captura. Se valida contra el ahorro REAL
+        // (aporte inicial incluido), no contra lo que alcance a ver la pantalla.
+        let saldoDescuento = null;
+        if (esDescuentoDistribucion) {
+            const antes = await ahorros.saldoDelSocio(finalClientId);
+            if (-monto > antes + 0.005) {
+                return res.status(400).json({
+                    error: `El descuento ($${Math.round(-monto).toLocaleString('es-CO')}) supera el ahorro del socio ($${Math.round(antes).toLocaleString('es-CO')}).`,
+                    saldoActual: antes,
+                });
+            }
+            saldoDescuento = { antes, descuento: -monto, despues: antes + monto };
         }
 
         const finalYear = parseNum(anio);
@@ -2224,15 +2254,21 @@ router.post('/savings', async (req, res) => {
         const saving = await Saving.create(savingData);
 
         const { createNotification } = require('../services/NotificationService');
+        // Un importe negativo no es «un ahorro de $-5.000»: es un valor que sale del ahorro.
+        const sale = Number(saving.amount || 0) < 0;
+        const pesos = (n) => `$${Math.round(Math.abs(Number(n || 0))).toLocaleString('es-CO')}`;
         await createNotification({
             clientId: saving.clientId,
             type: 'saving_registered',
-            title: 'Se registró un nuevo ahorro',
-            message: `Se registró un ahorro de $${Math.round(Number(saving.amount || 0)).toLocaleString('es-CO')} a tu cuenta.`,
+            title: sale ? 'Se descontó un valor de tu ahorro' : 'Se registró un nuevo ahorro',
+            message: sale
+                ? `Se descontaron ${pesos(saving.amount)} de tu ahorro (${saving.status}).`
+                    + (saldoDescuento ? ` Tu ahorro quedó en ${pesos(saldoDescuento.despues)}.` : '')
+                : `Se registró un ahorro de ${pesos(saving.amount)} a tu cuenta.`,
             link: '/dashboard/cuenta'
         });
 
-        res.status(201).json(saving);
+        res.status(201).json({ ...saving.toJSON(), ...(saldoDescuento ? { _saldo: saldoDescuento } : {}) });
 
     } catch (err) {
         console.error('❌ SQLITE INSERT ERROR EN POST /savings:', err);
@@ -2256,7 +2292,30 @@ router.put('/savings/:id', async (req, res) => {
 
         const mes = parseInt(monthStr);
 
-        const monto = parseFloat(req.body.amount !== undefined ? req.body.amount : saving.amount) || 0;
+        const montoSolicitado = parseFloat(req.body.amount !== undefined ? req.body.amount : saving.amount) || 0;
+        const estadoResultante = req.body.status !== undefined ? req.body.status : saving.status;
+
+        // Igual que en POST: el descuento de la distribución de intereses llega en positivo con la
+        // bandera `descuento` y el servidor lo guarda en negativo.
+        const esDescuentoDistribucion = req.body.descuento === true && ahorros.esEstadoDistribucion(estadoResultante);
+        if (esDescuentoDistribucion && !(montoSolicitado > 0)) {
+            return res.status(400).json({ error: 'El valor a descontar debe ser mayor a 0.' });
+        }
+        const monto = esDescuentoDistribucion ? -Math.abs(montoSolicitado) : montoSolicitado;
+
+        let saldoDescuento = null;
+        if (esDescuentoDistribucion) {
+            const socioId = req.body.clientId !== undefined ? parseInt(req.body.clientId, 10) : saving.clientId;
+            // El ahorro SIN esta fila: lo que el socio tenía antes de este descuento.
+            const antes = await ahorros.saldoDelSocio(socioId, { excluirId: saving.id });
+            if (-monto > antes + 0.005) {
+                return res.status(400).json({
+                    error: `El descuento ($${Math.round(-monto).toLocaleString('es-CO')}) supera el ahorro del socio ($${Math.round(antes).toLocaleString('es-CO')}).`,
+                    saldoActual: antes,
+                });
+            }
+            saldoDescuento = { antes, descuento: -monto, despues: antes + monto };
+        }
         const mesPagoTexto = (req.body.month || saving.month || '').toLowerCase().trim();
 
         // Mapeo Mes Abonado
@@ -2362,11 +2421,13 @@ router.put('/savings/:id', async (req, res) => {
         // anuales están guardados con valorAhorrado en cero, y volverlos a
         // calcular como `monto` los pondría en negativo, alterando el ranking
         // de ahorro por editar, por ejemplo, una observación.
-        const valorAhorrado = esConcepto
-            ? (req.body.valorAhorrado !== undefined
-                ? importeValido(req.body.valorAhorrado, parseFloat(saving.valorAhorrado) || 0)
-                : parseFloat(saving.valorAhorrado) || 0)
-            : monto - valorAPenalizar;
+        const valorAhorrado = esDescuentoDistribucion
+            ? monto
+            : esConcepto
+                ? (req.body.valorAhorrado !== undefined
+                    ? importeValido(req.body.valorAhorrado, parseFloat(saving.valorAhorrado) || 0)
+                    : parseFloat(saving.valorAhorrado) || 0)
+                : monto - valorAPenalizar;
 
         // Solo un abono del socio tiene que cubrir su penalización.
         if (!esConcepto && valorAhorrado < 0) {
@@ -2427,7 +2488,7 @@ router.put('/savings/:id', async (req, res) => {
         console.log('🛠️ PRE-UPDATE PAYLOAD (SAVING):', JSON.stringify(updateData, null, 2));
 
         await saving.update(updateData);
-        res.json(saving);
+        res.json(saldoDescuento ? { ...saving.toJSON(), _saldo: saldoDescuento } : saving);
 
     } catch (err) {
         res.status(400).json({ error: err.message });
