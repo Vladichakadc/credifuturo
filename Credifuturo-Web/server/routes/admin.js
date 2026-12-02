@@ -2048,15 +2048,16 @@ router.post('/savings', async (req, res) => {
         let valorAPenalizar = 0;
         const montoSolicitado = parseFloat(req.body.amount) || 0;
 
-        // «Distribución de intereses ahorros mensuales» registrada desde el formulario DESCUENTA
-        // del ahorro del socio. El formulario manda el valor en positivo (lo que se descuenta) y
-        // la bandera `descuento`; el signo lo pone el servidor, en un solo sitio. Sin la bandera
-        // (importaciones, API) el importe se guarda tal cual, como siempre.
-        const esDescuentoDistribucion = req.body.descuento === true && ahorros.esEstadoDistribucion(req.body.status);
-        if (esDescuentoDistribucion && !(montoSolicitado > 0)) {
-            return res.status(400).json({ error: 'El valor a descontar debe ser mayor a 0.' });
+        // «Devolución Ahorros Anuales» registrada desde el formulario DESCUENTA del ahorro del
+        // socio. El formulario manda el valor en positivo (lo que se devuelve) y la bandera
+        // `descuento`; el signo lo pone el servidor, en un solo sitio. Sin la bandera (importaciones,
+        // API) el importe se guarda tal cual, como siempre. Los estados que llevan intereses
+        // («Distribucion…», «Devolucion Total Intereses…») NO pasan por aquí: ver services/ahorros.js.
+        const esDescuentoAhorro = req.body.descuento === true && ahorros.esDevolucionAhorrosAnuales(req.body.status);
+        if (esDescuentoAhorro && !(montoSolicitado > 0)) {
+            return res.status(400).json({ error: 'El valor a devolver debe ser mayor a 0.' });
         }
-        const monto = esDescuentoDistribucion ? -Math.abs(montoSolicitado) : montoSolicitado;
+        const monto = esDescuentoAhorro ? -Math.abs(montoSolicitado) : montoSolicitado;
         const PENALIZACION_DIARIA = 1000; // Valor configurable si existiera, fallback 1000
 
         // Una devolución, un descuento o una distribución no se "pagan tarde":
@@ -2146,8 +2147,8 @@ router.post('/savings', async (req, res) => {
         // no hay recargo que restarle. Se permite enviarlo explícito porque el
         // histórico no es uniforme — los descuentos anuales se guardaron con
         // valorAhorrado en cero y las devoluciones con el importe completo.
-        const valorAhorrado = esDescuentoDistribucion
-            ? monto // lo que se descuenta es exactamente el importe: no hay recargo ni neto distinto
+        const valorAhorrado = esDescuentoAhorro
+            ? monto // lo que se devuelve es exactamente el importe: no hay recargo ni neto distinto
             : esConcepto
                 ? (req.body.valorAhorrado !== undefined ? importeValido(req.body.valorAhorrado, monto) : monto)
                 : monto - valorAPenalizar;
@@ -2186,15 +2187,16 @@ router.post('/savings', async (req, res) => {
             return res.status(400).json({ error: 'Falta seleccionar un Socio válido (clientId).' });
         }
 
-        // Un descuento no puede dejar el ahorro del socio en negativo: devolver más de lo que
-        // tiene no es una devolución, es un error de captura. Se valida contra el ahorro REAL
-        // (aporte inicial incluido), no contra lo que alcance a ver la pantalla.
+        // Devolver ahorros no puede dejar el ahorro del socio en negativo: devolver más de lo que
+        // tiene ahorrado no es una devolución, es un error de captura. Se valida contra el ahorro
+        // REAL (aporte inicial incluido), no contra lo que alcance a ver la pantalla. El límite es
+        // de ESTE estado: uno que lleva intereses (una distribución) sí puede superar lo ahorrado.
         let saldoDescuento = null;
-        if (esDescuentoDistribucion) {
+        if (esDescuentoAhorro) {
             const antes = await ahorros.saldoDelSocio(finalClientId);
             if (-monto > antes + 0.005) {
                 return res.status(400).json({
-                    error: `El descuento ($${Math.round(-monto).toLocaleString('es-CO')}) supera el ahorro del socio ($${Math.round(antes).toLocaleString('es-CO')}).`,
+                    error: `La devolución ($${Math.round(-monto).toLocaleString('es-CO')}) supera el ahorro del socio ($${Math.round(antes).toLocaleString('es-CO')}).`,
                     saldoActual: antes,
                 });
             }
@@ -2295,22 +2297,22 @@ router.put('/savings/:id', async (req, res) => {
         const montoSolicitado = parseFloat(req.body.amount !== undefined ? req.body.amount : saving.amount) || 0;
         const estadoResultante = req.body.status !== undefined ? req.body.status : saving.status;
 
-        // Igual que en POST: el descuento de la distribución de intereses llega en positivo con la
-        // bandera `descuento` y el servidor lo guarda en negativo.
-        const esDescuentoDistribucion = req.body.descuento === true && ahorros.esEstadoDistribucion(estadoResultante);
-        if (esDescuentoDistribucion && !(montoSolicitado > 0)) {
-            return res.status(400).json({ error: 'El valor a descontar debe ser mayor a 0.' });
+        // Igual que en POST: la devolución de ahorros anuales llega en positivo con la bandera
+        // `descuento` y el servidor la guarda en negativo.
+        const esDescuentoAhorro = req.body.descuento === true && ahorros.esDevolucionAhorrosAnuales(estadoResultante);
+        if (esDescuentoAhorro && !(montoSolicitado > 0)) {
+            return res.status(400).json({ error: 'El valor a devolver debe ser mayor a 0.' });
         }
-        const monto = esDescuentoDistribucion ? -Math.abs(montoSolicitado) : montoSolicitado;
+        const monto = esDescuentoAhorro ? -Math.abs(montoSolicitado) : montoSolicitado;
 
         let saldoDescuento = null;
-        if (esDescuentoDistribucion) {
+        if (esDescuentoAhorro) {
             const socioId = req.body.clientId !== undefined ? parseInt(req.body.clientId, 10) : saving.clientId;
             // El ahorro SIN esta fila: lo que el socio tenía antes de este descuento.
             const antes = await ahorros.saldoDelSocio(socioId, { excluirId: saving.id });
             if (-monto > antes + 0.005) {
                 return res.status(400).json({
-                    error: `El descuento ($${Math.round(-monto).toLocaleString('es-CO')}) supera el ahorro del socio ($${Math.round(antes).toLocaleString('es-CO')}).`,
+                    error: `La devolución ($${Math.round(-monto).toLocaleString('es-CO')}) supera el ahorro del socio ($${Math.round(antes).toLocaleString('es-CO')}).`,
                     saldoActual: antes,
                 });
             }
@@ -2421,7 +2423,7 @@ router.put('/savings/:id', async (req, res) => {
         // anuales están guardados con valorAhorrado en cero, y volverlos a
         // calcular como `monto` los pondría en negativo, alterando el ranking
         // de ahorro por editar, por ejemplo, una observación.
-        const valorAhorrado = esDescuentoDistribucion
+        const valorAhorrado = esDescuentoAhorro
             ? monto
             : esConcepto
                 ? (req.body.valorAhorrado !== undefined

@@ -20,13 +20,24 @@ const normalizarEstado = (s) => String(s ?? '')
 const mismoEstado = (a, b) => normalizarEstado(a).trim().replace(/\s+/g, ' ') === normalizarEstado(b).trim().replace(/\s+/g, ' ');
 
 /**
- * «Distribución de intereses ahorros mensuales» y sus variantes de redacción. Es el estado
- * que, al registrarlo desde el formulario, DESCUENTA del ahorro del socio. Debe coincidir
- * con `esEstadoDistribucion` de client/src/utils/savingsCalculations.js: cámbialas juntas.
+ * El estado que DESCUENTA del ahorro del socio al registrarlo desde el formulario.
+ *
+ * Es la devolución de sus AHORROS —lo que él consignó—, y se distingue a propósito de los
+ * otros dos movimientos que se le parecen y que llevan los INTERESES, o sea las ganancias
+ * que le tocan:
+ *   · «Devolucion Total Intereses Ahorros Mensuales»
+ *   · «Distribucion Intereses Ahorros Mensuales» (un reparto: acredita, no descuenta)
+ * Mezclarlos fue lo que obligó a crear este estado propio. Y la diferencia tiene una
+ * consecuencia de dinero: devolver solo ahorros nunca puede superar lo ahorrado, mientras que
+ * un movimiento que incluye intereses sí puede, así que ese límite no se les aplica.
+ *
+ * Se reconoce por texto normalizado (sin tildes, sin mayúsculas). Debe coincidir con
+ * `esDevolucionAhorrosAnuales` de client/src/utils/savingsCalculations.js: cámbialas juntas.
  */
-const esEstadoDistribucion = (status) => {
-    const t = normalizarEstado(status);
-    return t.includes('distribuc') && t.includes('interes');
+const ESTADO_DEVOLUCION_ANUAL = 'Devolución Ahorros Anuales';
+const esDevolucionAhorrosAnuales = (status) => {
+    const t = normalizarEstado(status).replace(/\s+/g, ' ');
+    return t.includes('devoluc') && t.includes('ahorros anuales');
 };
 
 /**
@@ -58,7 +69,8 @@ const PATRON_ID = /^([A-Za-z]+)(\d+)$/;
  *     todos de la serie «AM»). Si el número que toca ya lo tiene otra fila, se salta al
  *     siguiente libre: continuar la serie de un estado nunca puede chocar con otra.
  *   · Si el estado no tiene ninguna fila con un Id_VM legible, se cae a la serie «AM», que
- *     es lo que se hacía hasta ahora para todos los estados.
+ *     es lo que se hacía hasta ahora para todos los estados — salvo los que ya tienen serie
+ *     propia (la devolución de ahorros anuales arranca en «DA1»).
  *
  * @param {Array<{id:number, externalId:string|null, status:string|null}>} filas todas las filas
  * @param {string} estado
@@ -82,12 +94,16 @@ function siguienteIdVm(filas, estado) {
         anterior = ultimo.externalId;
         origen = 'estado';
     } else {
-        // Respaldo: la serie AM, a partir de su mayor número en toda la tabla.
+        // Respaldo: un estado sin ninguna fila. Los estados que ya tienen una serie propia
+        // asignada arrancan en ella (la devolución de ahorros anuales, «DA»); el resto, en la
+        // serie AM de siempre. En los dos casos, a partir del mayor número de ESA serie en
+        // toda la tabla.
+        prefijo = esDevolucionAhorrosAnuales(estado) ? 'DA' : 'AM';
+        const patron = new RegExp(`^${prefijo}(\\d+)$`);
         const nums = filas
-            .map((f) => String(f.externalId || '').match(/^AM(\d+)$/))
+            .map((f) => String(f.externalId || '').match(patron))
             .filter(Boolean)
             .map((m) => parseInt(m[1], 10));
-        prefijo = 'AM';
         numero = nums.length ? Math.max(...nums) + 1 : 1;
         relleno = 0;
         origen = 'respaldo';
@@ -117,6 +133,6 @@ async function saldoDelSocio(clientId, opciones = {}) {
 }
 
 module.exports = {
-    normalizarEstado, mismoEstado, esEstadoDistribucion, netoDe, saldoAhorro,
+    normalizarEstado, mismoEstado, ESTADO_DEVOLUCION_ANUAL, esDevolucionAhorrosAnuales, netoDe, saldoAhorro,
     siguienteIdVm, proximoIdVm, saldoDelSocio,
 };

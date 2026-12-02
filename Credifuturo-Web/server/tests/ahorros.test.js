@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-    esEstadoDistribucion, mismoEstado, netoDe, saldoAhorro, siguienteIdVm,
+    esDevolucionAhorrosAnuales, ESTADO_DEVOLUCION_ANUAL, mismoEstado, netoDe, saldoAhorro, siguienteIdVm,
 } = require('../services/ahorros');
 
 const fila = (id, externalId, status, extra = {}) => ({ id, externalId, status, ...extra });
@@ -67,18 +67,21 @@ test('el estado se compara sin tildes, sin mayúsculas y sin espacios sobrantes'
     assert.ok(!mismoEstado('Abono', 'Abonos'));
 });
 
-// ── esEstadoDistribucion ────────────────────────────────────────────────────
-test('reconoce el estado «Distribución de intereses» en sus redacciones', () => {
-    for (const s of ['Distribucion de intereses Ahorros mensuales', 'Distribución de Intereses Ahorros Mensuales',
-        'DISTRIBUCION INTERESES AHORROS MENSUALES', ' distribucion total intereses ahorros mensuales ']) {
-        assert.ok(esEstadoDistribucion(s), s);
+// ── esDevolucionAhorrosAnuales ──────────────────────────────────────────────
+test('reconoce «Devolución Ahorros Anuales» en sus redacciones', () => {
+    assert.equal(ESTADO_DEVOLUCION_ANUAL, 'Devolución Ahorros Anuales');
+    for (const t of ['Devolución Ahorros Anuales', 'Devolucion Ahorros Anuales', 'DEVOLUCION AHORROS ANUALES',
+        '  devolucion   ahorros   anuales  ']) {
+        assert.ok(esDevolucionAhorrosAnuales(t), t);
     }
 });
 
-test('NO confunde otros estados con la distribución', () => {
-    for (const s of ['Abono', 'Devolucion Total Intereses Ahorros Mensuales', 'Descuento Total Anual Penalizacion',
-        'Distribucion de utilidades', 'Intereses', '', null, undefined]) {
-        assert.ok(!esEstadoDistribucion(s), String(s));
+test('NO confunde con los estados que llevan intereses, ni con ningún otro', () => {
+    // Los dos primeros son los que llevan las ganancias del socio: por eso este estado tiene nombre propio.
+    for (const t of ['Devolucion Total Intereses Ahorros Mensuales', 'Distribucion Intereses Ahorros Mensuales',
+        'Devolucion', 'Abono', 'Activo', 'Desactivado', 'Descuento Total Anual Penalizacion',
+        'Ahorros Anuales', 'Devolucion Anual', '', null, undefined]) {
+        assert.ok(!esDevolucionAhorrosAnuales(t), String(t));
     }
 });
 
@@ -117,16 +120,22 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const cargarCliente = () => import(pathToFileURL(path.join(__dirname, '..', '..', 'client', 'src', 'utils', 'savingsCalculations.js')).href);
 
-test('el cliente y el servidor reconocen el mismo estado «Distribución de intereses»', async () => {
+test('el cliente y el servidor reconocen el mismo estado «Devolución Ahorros Anuales»', async () => {
     const cliente = await cargarCliente();
+    assert.equal(cliente.ESTADO_DEVOLUCION_ANUAL, ESTADO_DEVOLUCION_ANUAL, 'el nombre es el mismo en los dos lados');
     const muestras = [
-        'Distribucion de intereses Ahorros mensuales', 'Distribución de Intereses Ahorros Mensuales', 'DISTRIBUCION INTERESES',
-        'Abono', 'Devolucion Total Intereses Ahorros Mensuales', 'Descuento Total Anual Penalizacion', 'Distribucion de utilidades',
-        'Intereses', '', null, undefined, '  distribucion   total   intereses  ',
+        'Devolución Ahorros Anuales', 'Devolucion Ahorros Anuales', 'DEVOLUCION AHORROS ANUALES', '  devolucion   ahorros   anuales  ',
+        'Abono', 'Devolucion Total Intereses Ahorros Mensuales', 'Distribucion Intereses Ahorros Mensuales',
+        'Descuento Total Anual Penalizacion', 'Devolucion', 'Ahorros Anuales', '', null, undefined,
     ];
     for (const m of muestras) {
-        assert.equal(cliente.esEstadoDistribucion(m), esEstadoDistribucion(m), `desacuerdo con «${m}»`);
+        assert.equal(cliente.esDevolucionAhorrosAnuales(m), esDevolucionAhorrosAnuales(m), `desacuerdo con «${m}»`);
     }
+});
+
+test('el formulario ofrece el estado nuevo aunque todavía no exista ninguna fila con él', async () => {
+    const cliente = await cargarCliente();
+    assert.deepEqual(cliente.ESTADOS_DE_CONCEPTO, [ESTADO_DEVOLUCION_ANUAL]);
 });
 
 test('calcularDescuento: ahorro actual − valor = ahorro final (el ejemplo del encargo)', async () => {
@@ -157,7 +166,7 @@ test('calcularDescuento: los centavos no arrastran error de coma flotante', asyn
 });
 
 // ── Los nombres EXACTOS de la lista desplegable de Estado (confirmados por el gerente) ──
-test('con los siete estados reales, solo «Distribucion Intereses Ahorros Mensuales» descuenta', async () => {
+test('con los estados reales, solo «Devolución Ahorros Anuales» descuenta del ahorro', async () => {
     const cliente = await cargarCliente();
     const reales = {
         'Abono': false,
@@ -166,16 +175,18 @@ test('con los siete estados reales, solo «Distribucion Intereses Ahorros Mensua
         'Descuento Total Anual Penalizacion': false,
         'Devolucion': false,
         'Devolucion Total Intereses Ahorros Mensuales': false,
-        'Distribucion Intereses Ahorros Mensuales': true,
+        // Lleva las ganancias del socio: acredita. NO descuenta ni se limita al ahorro.
+        'Distribucion Intereses Ahorros Mensuales': false,
+        'Devolución Ahorros Anuales': true,
     };
     for (const [estado, descuenta] of Object.entries(reales)) {
-        assert.equal(esEstadoDistribucion(estado), descuenta, `servidor: «${estado}»`);
-        assert.equal(cliente.esEstadoDistribucion(estado), descuenta, `cliente: «${estado}»`);
+        assert.equal(esDevolucionAhorrosAnuales(estado), descuenta, `servidor: «${estado}»`);
+        assert.equal(cliente.esDevolucionAhorrosAnuales(estado), descuenta, `cliente: «${estado}»`);
     }
 });
 
-test('cada uno de los siete estados continúa su propia serie sin chocar con las demás', () => {
-    // Cada estado con su prefijo; los abonos y las devoluciones hechas desde el formulario comparten AM.
+test('cada estado continúa su propia serie sin chocar con las demás', () => {
+    // Los abonos y las devoluciones hechas desde el formulario comparten AM; los demás, su prefijo.
     const filas = [
         fila(1, 'AM10', 'Abono'), fila(2, 'AM11', 'Devolucion'), fila(3, 'AM12', 'Abono'),
         fila(4, 'DV4', 'Devolucion Total Intereses Ahorros Mensuales'),
@@ -187,4 +198,28 @@ test('cada uno de los siete estados continúa su propia serie sin chocar con las
     assert.equal(siguienteIdVm(filas, 'Descuento Total Anual Penalizacion').externalId, 'DT3');
     assert.equal(siguienteIdVm(filas, 'Abono').externalId, 'AM13');
     assert.equal(siguienteIdVm(filas, 'Devolucion').externalId, 'AM13', 'AM12 ya es de un Abono: salta al libre');
+});
+
+test('el estado nuevo, sin filas, arranca su propia serie DA (no la de los abonos)', () => {
+    const filas = [fila(1, 'AM10', 'Abono'), fila(2, 'DV4', 'Devolucion Total Intereses Ahorros Mensuales')];
+    const r = siguienteIdVm(filas, 'Devolución Ahorros Anuales');
+    assert.equal(r.externalId, 'DA1');
+    assert.equal(r.prefijo, 'DA');
+    assert.equal(r.origen, 'respaldo');
+    // Y en cuanto tiene filas, la continúa como cualquier otro.
+    assert.equal(siguienteIdVm([...filas, fila(3, 'DA1', 'Devolución Ahorros Anuales')], 'Devolución Ahorros Anuales').externalId, 'DA2');
+    // Una fila guardada sin tilde o en otra redacción cuenta como el mismo estado.
+    assert.equal(siguienteIdVm([...filas, fila(3, 'DA1', 'Devolucion Ahorros Anuales')], 'Devolución Ahorros Anuales').externalId, 'DA2');
+});
+
+test('la regla de permanencia del reparto reconoce «Devolución Ahorros Anuales» como retiro; la distribución, no', () => {
+    // Misma expresión que usa routes/admin.js para marcar `esDevolucion` y `esDistribucion`.
+    const { normalizarEstado } = require('../services/ahorros');
+    const esDevolucion = (status) => normalizarEstado(status).includes('evoluc');
+    const esDistribucion = (status, neto) => normalizarEstado(status).includes('istribuc') && neto > 0;
+    assert.ok(esDevolucion('Devolución Ahorros Anuales'), 'el socio retiró sus ahorros: rompe la permanencia');
+    assert.ok(esDevolucion('Devolucion Total Intereses Ahorros Mensuales'));
+    assert.ok(!esDevolucion('Distribucion Intereses Ahorros Mensuales'), 'un reparto no es un retiro');
+    assert.ok(esDistribucion('Distribucion Intereses Ahorros Mensuales', 800), 'sigue siendo una acreditación');
+    assert.ok(!esDistribucion('Devolución Ahorros Anuales', -5000));
 });

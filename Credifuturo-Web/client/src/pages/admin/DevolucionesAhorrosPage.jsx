@@ -10,13 +10,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Ca
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
 import { formatDate } from '../../utils/excelUtils';
-import { esEstadoDistribucion } from '../../utils/savingsCalculations';
+import { esDevolucionAhorrosAnuales, ESTADO_DEVOLUCION_ANUAL } from '../../utils/savingsCalculations';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 
 const STATUS_DEVOLUCION = 'Devolucion Total Intereses Ahorros Mensuales';
-// La consulta tolera la tilde («Distribución»/«Distribucion»); la selección fina la hace el cliente.
-const BUSQUEDA_DISTRIBUCION = 'Distribuci';
-const ETIQUETA_DISTRIBUCION = 'Distribución de intereses (descuentos)';
+// «Devolución Ahorros Anuales»: la devolución de los ahorros SIN intereses. La consulta busca por la
+// parte sin tilde del nombre (SQLite compara las tildes al pie de la letra) y la selección fina, sin
+// tildes, la hace el cliente.
+const BUSQUEDA_ANUAL = 'Ahorros Anuales';
 
 const fmtCOP = v => `$${Number(v || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
@@ -88,19 +89,18 @@ const DevolucionesAhorrosPage = () => {
         setLoading(true);
         setError(null);
         try {
-            const [devoluciones, distribuciones] = await Promise.all([
+            const [devoluciones, anuales] = await Promise.all([
                 api.get('/admin/savings/list', { params: { status: STATUS_DEVOLUCION, type: 'Todos' } }),
-                api.get('/admin/savings/list', { params: { status: BUSQUEDA_DISTRIBUCION, type: 'Todos' } }),
+                api.get('/admin/savings/list', { params: { status: BUSQUEDA_ANUAL, type: 'Todos' } }),
             ]);
 
-            // De la «Distribución de intereses» solo cuentan los DESCUENTOS (importe negativo): lo que
-            // se le quitó al ahorro del socio. Las distribuciones históricas son positivas, es lo que
-            // el fondo le acreditó, no algo que se le devolviera, y meterlas aquí inflaría «Total Devuelto».
-            const descuentos = (distribuciones.data?.data || [])
-                .filter((r) => esEstadoDistribucion(r.status) && parseFloat(r.amount) < 0);
+            // Dos conceptos de devolución: la que incluye los intereses (el estado de siempre) y la de
+            // ahorros anuales, sin ellos. Se muestran juntas y la columna «Concepto» las distingue.
+            // Las filas de la segunda se filtran por texto normalizado, sin tildes.
+            const soloAhorros = (anuales.data?.data || []).filter((r) => esDevolucionAhorrosAnuales(r.status));
 
             const unicas = new Map();
-            [...(devoluciones.data?.data || []), ...descuentos].forEach((r) => unicas.set(r.id, r));
+            [...(devoluciones.data?.data || []), ...soloAhorros].forEach((r) => unicas.set(r.id, r));
 
             // Todo se muestra como el valor que salió del ahorro (positivo): el almacenamiento guarda
             // las devoluciones en negativo, y un «Total Devuelto» negativo, o un «mayor» que elige el
@@ -206,7 +206,7 @@ const DevolucionesAhorrosPage = () => {
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                         <span className="text-xs text-gray-500">Filtro activo:</span>
                         <StatusBadge texto={STATUS_DEVOLUCION} />
-                        <StatusBadge texto={ETIQUETA_DISTRIBUCION} />
+                        <StatusBadge texto={ESTADO_DEVOLUCION_ANUAL} />
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
