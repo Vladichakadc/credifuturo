@@ -41,7 +41,7 @@ const get = (ruta, h) => fetch(`${BASE}${ruta}`, { headers: h }).then(r => r.jso
     const prestamo = (clientId, idVm, estado, valor, extra = {}) => DisbursedLoan.create({ idVm, clientId, estado, fechaPrestamo: '2026-01-15',
         valorPrestado: valor, cuotas: 4, interesMensual: 0.014, itemQuantity: 1, ...extra });
     const cuota = (clientId, idVm, n, estado, saldoInicial, pagado = 0) => LoanPayment.create({ clientId, idVm, itemQuantity: n, externalId: `${idVm}-P${n}`,
-        estado, saldoInicial, saldoFinal: saldoInicial - 250000, valorCuotaPago: pagado, valorCuotaVariable: 264000, interesMensual: 0.014,
+        estado, saldoInicial, saldoFinal: saldoInicial - 250000, valorCuotaPago: pagado, valorInteresesAmortizados: Math.round(saldoInicial * 0.014), valorCuotaVariable: 264000, interesMensual: 0.014,
         mesPago: 'Enero', fechaPagoMax: '2026-02-10', cuotasPrestamo: 4 });
 
     // Ana: un préstamo vigente de 1.000.000 con 2 de 4 cuotas pagadas → debe 500.000 de capital.
@@ -62,9 +62,12 @@ const get = (ruta, h) => fetch(`${BASE}${ruta}`, { headers: h }).then(r => r.jso
 
     console.log('\n══ DEUDA VIGENTE ══');
     const adm = await get(`/admin/clients/${ana.id}/balance`, H);
-    comprobar('ficha del admin: 500.000 + 200.000 sin cuotas = 700.000 (el cancelado no cuenta)', Number(adm.debt) === 700000, JSON.stringify(adm));
+    // VM_1: capital 500.000 + intereses de las 2 cuotas que faltan (7.000 + 3.500 = 10.500) = 510.500; VM_2 sin cuotas: 200.000 estimado.
+    comprobar('capital: 500.000 + 200.000 sin cuotas = 700.000 (el cancelado no cuenta)', Number(adm.debtCapital) === 700000, JSON.stringify(adm));
+    comprobar('intereses de las cuotas pendientes: 10.500', Number(adm.debtIntereses) === 10500, JSON.stringify(adm));
+    comprobar('la deuda de la tarjeta incluye los intereses: 710.500', Number(adm.debt) === 710500, JSON.stringify(adm));
     comprobar('detalla qué préstamo aporta cuánto', Array.isArray(adm.prestamosVigentes) && adm.prestamosVigentes.length === 2
-        && adm.prestamosVigentes.find(x => x.idVm === 'VM_1')?.saldo === 500000, JSON.stringify(adm.prestamosVigentes));
+        && adm.prestamosVigentes.find(x => x.idVm === 'VM_1')?.total === 510500, JSON.stringify(adm.prestamosVigentes));
     comprobar('y marca como estimado el que no tiene cuotas', adm.prestamosVigentes.find(x => x.idVm === 'VM_2')?.estimado === true);
     const mio = await get('/admin/my/balance', HA);
     comprobar('panel del socio: la MISMA cifra que ve el admin', Number(mio.debt) === Number(adm.debt), `${mio.debt} vs ${adm.debt}`);
