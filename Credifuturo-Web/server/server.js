@@ -629,6 +629,8 @@ sequelize.sync().then(async () => {
         };
         cron.schedule('0 50 20 * * *', runTasasSocio, { scheduled: true, timezone: 'America/Bogota' });
         setTimeout(runTasasSocio, 70000);
+        // Una sola vez: retira los avisos de tasa que se contradijeron el 2-dic-2026 (con copia). Después de la pasada de tasas.
+        setTimeout(() => require('./services/limpiezaAvisosTasa').limpiarAvisosDeTasa(), 100000);
         console.log('[CRON] 🏷️ Tasa por retiro de ahorros: al registrar devoluciones, a las 8:50 PM (hora Colombia) y al arranque.');
         // Semilla al arrancar (20s después, para no competir con el arranque):
         // garantiza que el mes en curso siempre tenga snapshot aunque el server
