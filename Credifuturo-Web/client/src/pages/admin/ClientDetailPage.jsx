@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     ArrowLeft, Pencil, PiggyBank, Landmark, Wallet, TrendingUp, Mail, MapPin,
-    CreditCard, CalendarDays, AlertTriangle, PowerOff, Power, Inbox
+    CreditCard, CalendarDays, AlertTriangle, PowerOff, Power, Inbox, Percent
 } from 'lucide-react';
 import {
     ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell
@@ -17,6 +17,25 @@ import { useUi } from '../../context/UiContext';
 import { formatDate } from '../../utils/excelUtils';
 
 const fmtCOP = (n) => '$' + Number(n || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 });
+/**
+ * La tasa que tendrá el socio en un préstamo NUEVO (`Clients.porcentajePrestamo`, que guarda una fracción:
+ * 0,014 = 1,4 %). No es la de sus créditos vigentes: cada uno conserva la suya. La política (1,6 % si ingresó
+ * este año o retiró todos sus ahorros este año, 1,4 % si no) la aplica el servidor; aquí solo se muestra.
+ */
+const textoTasa = (fraccion) => {
+    if (fraccion === null || fraccion === undefined || fraccion === '') return 'Sin asignar';
+    const n = Number(fraccion);
+    if (!Number.isFinite(n)) return 'Sin asignar';
+    return `${(n * 100).toLocaleString('es-CO', { maximumFractionDigits: 2 })} %`;
+};
+const pistaTasa = (client) => {
+    const n = Number(client?.porcentajePrestamo);
+    if (!Number.isFinite(n) || client?.porcentajePrestamo === null) return 'Se asigna según la política del fondo';
+    const anio = new Date().getFullYear();
+    const nuevo = String(client?.fechaIngreso || '').slice(0, 4) === String(anio);
+    if (nuevo && Math.abs(n - 0.016) < 1e-9) return `Ingresó en ${anio}: baja a 1,4 % en enero si no retira sus ahorros`;
+    return 'Solo para préstamos nuevos; los vigentes conservan la suya';
+};
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 const StatusBadge = ({ value }) => {
@@ -35,6 +54,7 @@ const KpiCard = ({ icon: Icon, label, value, tone = 'brand', hint }) => {
         green: 'bg-emerald-100 text-emerald-700',
         red: 'bg-red-100 text-red-700',
         blue: 'bg-blue-100 text-blue-700',
+        amber: 'bg-amber-100 text-amber-700',
     };
     return (
         <Card>
@@ -44,7 +64,7 @@ const KpiCard = ({ icon: Icon, label, value, tone = 'brand', hint }) => {
                         <Icon className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
-                        <p className="text-xs font-medium text-gray-500 truncate">{label}</p>
+                        <p className="text-xs font-medium text-gray-500 leading-tight">{label}</p>
                         <p className="text-lg font-bold text-gray-900 tabular-nums truncate">{value}</p>
                     </div>
                 </div>
@@ -234,12 +254,13 @@ const ClientDetailPage = () => {
                 </CardContent>
             </Card>
 
-            {/* KPIs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* KPIs: cinco tarjetas; la quinta (tasa) obliga a escalonar la rejilla para que los rótulos no se corten */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                 <KpiCard icon={PiggyBank} tone="green" label="Capital Ahorrado (bruto)" value={fmtCOP(balance?.totalSavings)} hint="Suma de aportes recibidos" />
                 <KpiCard icon={Landmark} tone="red" label="Deuda Vigente" value={fmtCOP(balance?.debt)} hint="Desembolsado − pagos" />
                 <KpiCard icon={TrendingUp} tone="brand" label={`Ahorrado ${chartYear || ''} (neto)`} value={fmtCOP(chartTotal)} hint="valorAhorrado del año en curso" />
                 <KpiCard icon={Wallet} tone="blue" label="Préstamos" value={loans.length} hint="Desembolsos registrados" />
+                <KpiCard icon={Percent} tone="amber" label="Tasa préstamos nuevos" value={textoTasa(client.porcentajePrestamo)} hint={pistaTasa(client)} />
             </div>
 
             {/* Gráfico de evolución de ahorros */}
