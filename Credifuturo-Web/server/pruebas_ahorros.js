@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Banco de pruebas del formulario «Registrar Nuevo Ahorro»: el Id_VM que continúa la serie de
- * cada estado y el descuento de «Distribución de intereses ahorros mensuales».
+ * cada estado y la devolución de «Devolución Ahorros Anuales», que descuenta del ahorro del socio
+ * (a diferencia de los estados que llevan intereses, que no).
  *
  * Base temporal propia y rutas HTTP reales. Lo que cubre es lo que solo se ve de verdad
  * pasando por la ruta completa: que el servidor ponga el signo, que el saldo cuente el aporte
@@ -47,7 +48,8 @@ const enviar = (metodo, ruta, cuerpo, h = H) => fetch(`${BASE}${ruta}`, { method
     .then(async r => ({ ...(await r.json().catch(() => ({}))), http: r.status }));
 
 const DEV = 'Devolucion Total Intereses Ahorros Mensuales';
-const DIST = 'Distribucion de intereses Ahorros mensuales';
+const DIST = 'Distribucion Intereses Ahorros Mensuales';   // lleva las ganancias del socio: ACREDITA
+const ANUAL = 'Devolución Ahorros Anuales';                 // devuelve solo ahorros: DESCUENTA
 
 (async () => {
     await sequelize.sync();
@@ -89,6 +91,8 @@ const DIST = 'Distribucion de intereses Ahorros mensuales';
     comprobar('Abono → AM2', (await sig('Abono')) === 'AM2');
     comprobar('Devolución → DV3', (await sig(DEV)) === 'DV3');
     comprobar('Distribución → DI3', (await sig(DIST)) === 'DI3');
+    comprobar('el estado NUEVO, sin ninguna fila, arranca su propia serie → DA1 (no la de los abonos)', (await sig(ANUAL)) === 'DA1');
+    comprobar('y el servidor dice que es una serie nueva', (await get(`/savings/siguiente-id?status=${encodeURIComponent(ANUAL)}`)).prefijo === 'DA');
     comprobar('Aporte Inicial conserva el relleno → AI002', (await sig('Aporte Inicial')) === 'AI002');
     comprobar('un estado sin filas cae a la serie AM → AM2', (await sig('Estado Nunca Usado')) === 'AM2');
 
@@ -112,33 +116,33 @@ const DIST = 'Distribucion de intereses Ahorros mensuales';
     comprobar('tras quitar ese abono, Ana tiene 10.000', num((await get(`/savings/saldo/${ana.id}`)).saldo) === 10000);
 
     // ── 4. El descuento: 10.000 − 5.000 = 5.000 ────────────────────────────────────
-    console.log('\n4. «Distribución de intereses» descuenta del ahorro (el ejemplo del encargo)');
-    const idEsperado = await sig(DIST);
-    const d1 = await enviar('POST', '/savings', { clientId: ana.id, status: DIST, amount: 5000, descuento: true, date: '2026-11-08', month: 'Noviembre' });
+    console.log('\n4. «Devolución Ahorros Anuales» descuenta del ahorro (el ejemplo del encargo)');
+    const idEsperado = await sig(ANUAL);
+    const d1 = await enviar('POST', '/savings', { clientId: ana.id, status: ANUAL, amount: 5000, descuento: true, date: '2026-11-08', month: 'Noviembre' });
     comprobar('se registra', d1.http === 201, `${d1.http} ${d1.error || ''}`);
     comprobar('el servidor guarda el importe en NEGATIVO (−5.000)', num(d1.amount) === -5000, `amount=${d1.amount}`);
     comprobar('y el valor neto también (−5.000)', num(d1.valorAhorrado) === -5000, `valorAhorrado=${d1.valorAhorrado}`);
-    comprobar('usa el Id_VM de la serie de ese estado (DI3)', d1.externalId === idEsperado && idEsperado === 'DI3', `${d1.externalId}`);
+    comprobar('usa el Id_VM de la serie de ese estado (DA1, la primera)', d1.externalId === idEsperado && idEsperado === 'DA1', `${d1.externalId}`);
     comprobar('la respuesta trae saldo antes → después: 10.000 → 5.000',
         d1._saldo && num(d1._saldo.antes) === 10000 && num(d1._saldo.despues) === 5000 && num(d1._saldo.descuento) === 5000, JSON.stringify(d1._saldo));
     comprobar('el ahorro de Ana queda en 5.000', num((await get(`/savings/saldo/${ana.id}`)).saldo) === 5000);
     comprobar('sin penalización, aunque se registre un día 25 (es un movimiento del fondo)', await (async () => {
-        const tarde = await enviar('POST', '/savings', { clientId: beto.id, status: DIST, amount: 100, descuento: true, date: '2026-11-25', month: 'Noviembre' });
+        const tarde = await enviar('POST', '/savings', { clientId: beto.id, status: ANUAL, amount: 100, descuento: true, date: '2026-11-25', month: 'Noviembre' });
         return tarde.http === 201 && tarde.penalizacion === 'NO' && num(tarde.valorAPenalizar) === 0 && num(tarde.amount) === -100;
     })());
 
     // ── 5. El límite: no se puede descontar más de lo que hay ──────────────────────
     console.log('\n5. No se puede descontar más de lo que el socio tiene');
     const antesN = await Saving.count();
-    const demasiado = await enviar('POST', '/savings', { clientId: ana.id, status: DIST, amount: 5001, descuento: true, date: '2026-11-08', month: 'Noviembre' });
+    const demasiado = await enviar('POST', '/savings', { clientId: ana.id, status: ANUAL, amount: 5001, descuento: true, date: '2026-11-08', month: 'Noviembre' });
     comprobar('5.001 sobre un ahorro de 5.000 se rechaza (400)', demasiado.http === 400, `${demasiado.http}`);
     comprobar('y el mensaje dice cuánto es el descuento y cuánto tiene', /supera el ahorro/.test(demasiado.error || '') && /5\.001/.test(demasiado.error || '') && /5\.000/.test(demasiado.error || ''), demasiado.error);
     comprobar('no se creó ninguna fila', (await Saving.count()) === antesN);
-    const cero0 = await enviar('POST', '/savings', { clientId: ana.id, status: DIST, amount: 0, descuento: true, date: '2026-11-08', month: 'Noviembre' });
-    const neg = await enviar('POST', '/savings', { clientId: ana.id, status: DIST, amount: -5, descuento: true, date: '2026-11-08', month: 'Noviembre' });
+    const cero0 = await enviar('POST', '/savings', { clientId: ana.id, status: ANUAL, amount: 0, descuento: true, date: '2026-11-08', month: 'Noviembre' });
+    const neg = await enviar('POST', '/savings', { clientId: ana.id, status: ANUAL, amount: -5, descuento: true, date: '2026-11-08', month: 'Noviembre' });
     comprobar('un valor a descontar de 0 se rechaza (400)', cero0.http === 400, `${cero0.http}`);
     comprobar('uno negativo también: el formulario manda el valor en positivo y el signo lo pone el servidor', neg.http === 400, `${neg.http}`);
-    const exacto = await enviar('POST', '/savings', { clientId: ana.id, status: DIST, amount: 5000, descuento: true, date: '2026-11-09', month: 'Noviembre' });
+    const exacto = await enviar('POST', '/savings', { clientId: ana.id, status: ANUAL, amount: 5000, descuento: true, date: '2026-11-09', month: 'Noviembre' });
     comprobar('descontar justo lo que queda (5.000) se permite y deja el ahorro en 0', exacto.http === 201 && num((await get(`/savings/saldo/${ana.id}`)).saldo) === 0, `${exacto.http} ${exacto.error || ''}`);
 
     // ── 6. Sin la bandera, nada cambia (importaciones, histórico) ──────────────────
@@ -146,14 +150,24 @@ const DIST = 'Distribucion de intereses Ahorros mensuales';
     const credito = await enviar('POST', '/savings', { clientId: beto.id, status: DIST, amount: 700, date: '2026-11-09', month: 'Noviembre' });
     comprobar('una distribución sin bandera sigue siendo una acreditación positiva', credito.http === 201 && num(credito.amount) === 700, `${credito.http} amount=${credito.amount}`);
 
+    console.log('\n6b. Los estados que llevan intereses NO descuentan ni se limitan al ahorro');
+    // Beto tiene unos 20.000 de ahorro; una distribución de 999.999 (ahorro + ganancias) es legítima.
+    const enorme = await enviar('POST', '/savings', { clientId: beto.id, status: DIST, amount: 999999, descuento: true, date: '2026-11-09', month: 'Noviembre' });
+    comprobar('«Distribucion Intereses…» con la bandera NO se vuelve un descuento: queda positiva', enorme.http === 201 && num(enorme.amount) === 999999 && !enorme._saldo, `${enorme.http} amount=${enorme.amount}`);
+    comprobar('y no le aplica el límite del ahorro (un reparto con ganancias puede superarlo)', enorme.http === 201);
+    const devInt = await enviar('POST', '/savings', { clientId: beto.id, status: DEV, amount: 30000, descuento: true, date: '2026-11-09', month: 'Noviembre' });
+    comprobar('«Devolucion Total Intereses…» con la bandera tampoco se limita al ahorro', devInt.http === 201 && num(devInt.amount) === 30000 && !devInt._saldo, `${devInt.http} amount=${devInt.amount}`);
+    const sinBandera = await enviar('POST', '/savings', { clientId: beto.id, status: ANUAL, amount: -123, date: '2026-11-09', month: 'Noviembre' });
+    comprobar('«Devolución Ahorros Anuales» sin la bandera se guarda tal cual (importaciones, API)', sinBandera.http === 201 && num(sinBandera.amount) === -123, `${sinBandera.http} amount=${sinBandera.amount}`);
+
     // ── 7. Editar un descuento ─────────────────────────────────────────────────────
     console.log('\n7. Editar un descuento');
     const cero = await Saving.findByPk(exacto.id);            // el de 5.000 que dejó a Ana en 0
-    const edit = await enviar('PUT', `/savings/${cero.id}`, { status: DIST, amount: 2000, descuento: true, date: '2026-11-09' });
+    const edit = await enviar('PUT', `/savings/${cero.id}`, { status: ANUAL, amount: 2000, descuento: true, date: '2026-11-09' });
     comprobar('bajarlo a 2.000 se guarda como −2.000', edit.http === 200 && num(edit.amount) === -2000 && num(edit.valorAhorrado) === -2000, `${edit.http} ${edit.amount}`);
     comprobar('el saldo «antes» de la edición NO cuenta esa fila: 5.000 (ni los −5.000 del otro descuento)… queda 3.000 después',
         edit._saldo && num(edit._saldo.antes) === 5000 && num(edit._saldo.despues) === 3000 && num((await get(`/savings/saldo/${ana.id}`)).saldo) === 3000, JSON.stringify(edit._saldo));
-    const editMucho = await enviar('PUT', `/savings/${cero.id}`, { status: DIST, amount: 5001, descuento: true, date: '2026-11-09' });
+    const editMucho = await enviar('PUT', `/savings/${cero.id}`, { status: ANUAL, amount: 5001, descuento: true, date: '2026-11-09' });
     comprobar('subirlo por encima de lo que había antes (5.001) se rechaza', editMucho.http === 400, `${editMucho.http}`);
 
     // ── 8. Las dos pantallas lo ven ────────────────────────────────────────────────
@@ -161,10 +175,9 @@ const DIST = 'Distribucion de intereses Ahorros mensuales';
     const lista = await get('/savings/list?type=Todos');
     const enLista = lista.data.find(x => x.id === d1.id);
     comprobar('está en la Lista de Ahorros, con el socio y en negativo', !!enLista && num(enLista.amount) === -5000 && enLista.clientName === 'Ana');
-    const dist = await get('/savings/list?type=Todos&status=Distribuci');
-    const negativas = dist.data.filter(x => num(x.amount) < 0);
-    comprobar('la consulta por «Distribuci…» trae los descuentos (negativos) para el módulo de Devoluciones', negativas.some(x => x.id === d1.id));
-    comprobar('y también trae las acreditaciones históricas (positivas), que Devoluciones debe descartar', dist.data.some(x => num(x.amount) > 0));
+    const anuales = await get('/savings/list?type=Todos&status=Ahorros%20Anuales');
+    comprobar('la consulta de Devoluciones por «Ahorros Anuales» trae los descuentos, con la tilde guardada', anuales.data.some(x => x.id === d1.id));
+    comprobar('y NO trae las distribuciones con intereses (DI1, DI2), que no son devoluciones de ahorros', !anuales.data.some(x => /^DI/.test(x.externalId)));
     comprobar('la consulta de Devoluciones por su estado exacto sigue trayendo las devoluciones', (await get(`/savings/list?type=Todos&status=${encodeURIComponent(DEV)}`)).data.some(x => x.externalId === 'DV3'));
 
     // ── 9. El aviso al socio dice la verdad ────────────────────────────────────────

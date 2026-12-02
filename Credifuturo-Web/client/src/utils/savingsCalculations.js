@@ -182,14 +182,25 @@ export const autoIncrementId = (list, { prefix, start = 1, pad = 0 }) => {
 const sinTildes = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /**
- * ¿Es el estado «Distribución de intereses…»? Registrado desde el formulario DESCUENTA del
- * ahorro del socio. Debe coincidir con `esEstadoDistribucion` de server/services/ahorros.js:
- * cámbialas juntas (server/tests/ahorros.test.js comprueba que dan lo mismo).
+ * El estado que DESCUENTA del ahorro del socio al registrarlo: la devolución de sus AHORROS.
+ * No es lo mismo que «Devolucion Total Intereses Ahorros Mensuales» ni que «Distribucion
+ * Intereses Ahorros Mensuales», que llevan además los intereses (las ganancias del socio); por
+ * eso tiene nombre propio. Debe coincidir con `esDevolucionAhorrosAnuales` de
+ * server/services/ahorros.js: cámbialas juntas (server/tests/ahorros.test.js comprueba que dan
+ * lo mismo).
  */
-export const esEstadoDistribucion = (status) => {
-    const t = sinTildes(status);
-    return t.includes('distribuc') && t.includes('interes');
+export const ESTADO_DEVOLUCION_ANUAL = 'Devolución Ahorros Anuales';
+export const esDevolucionAhorrosAnuales = (status) => {
+    const t = sinTildes(status).replace(/\s+/g, ' ');
+    return t.includes('devoluc') && t.includes('ahorros anuales');
 };
+
+/**
+ * Estados que el formulario ofrece aunque todavía no exista ninguna fila con ellos. La lista
+ * desplegable se arma con los estados que ya hay en los datos, así que un estado nuevo no
+ * aparecería hasta que alguien lo guardara — y no se podría guardar sin que apareciera.
+ */
+export const ESTADOS_DE_CONCEPTO = [ESTADO_DEVOLUCION_ANUAL];
 
 /**
  * Lo que el formulario muestra al descontar: ahorro actual − valor = ahorro final.
