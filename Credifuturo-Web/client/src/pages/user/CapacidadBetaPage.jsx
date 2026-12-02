@@ -422,7 +422,7 @@ const CapacidadBetaPage = () => {
                                 Equivale a {tasaEfectivaAnual.toFixed(2).replace('.', ',')}% efectivo anual (E.A.)
                             </p>
                             <p className="text-[10px] text-gray-400 mt-1">
-                                Tasa fijada por la regla de devoluciones del fondo: 1,4% si mantuviste tus ahorros el año anterior; 1,6% si los retiraste. La define el comité y no es editable en la simulación.
+                                Tasa fijada por la regla de devoluciones del fondo: 1,6% el año en que ingresas o si retiras todos tus ahorros en el año; 1,4% si mantienes tu dinero en el fondo (un retiro parcial no la cambia). La define el comité y no es editable en la simulación.
                             </p>
                         </div>
                     </div>

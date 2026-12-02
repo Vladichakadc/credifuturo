@@ -59,6 +59,9 @@ const tasa = async (c) => Number((await Client.findByPk(c.id)).porcentajePrestam
         month: 'Enero', monthInt: 1, mesAbonado: 1, anioAbonado: Number(date.slice(0, 4)), penalizacion: 'NO', diasPenalizacion: 0,
         valorAPenalizar: 0, banco: 'N/A', numeroTransaccion: 'N/A', origen: 'N/A', itemQuantity: 1 });
     for (const c of [ana, beto, caro, dani, eva]) await f(c.id, `AM-${c.id}`, 'Abono', 50000, `${ANIO}-01-10`);
+    const fabi = await mk('Fabi', '52003333', '10', { porcentajePrestamo: 0.016 });   // retiró TODO el año pasado, este año no
+    await f(fabi.id, 'AM-FABI', 'Abono', 8000, `${ANIO - 2}-06-01`);
+    await f(fabi.id, 'DA-FABI', ANUAL, -8000, `${ANIO - 1}-11-20`);
     await f(dani.id, 'AM-OLD', 'Abono', 1000, `${ANIO - 4}-01-05`);
     await f(dani.id, 'DA-OLD', ANUAL, -1000, `${ANIO - 3}-05-05`);
     // Ana tiene un préstamo vigente al 1,4 %: debe quedar así pase lo que pase con su tasa futura.
@@ -120,6 +123,7 @@ const tasa = async (c) => Number((await Client.findByPk(c.id)).porcentajePrestam
     console.log('\n7. El barrido');
     const antes = await tasaSocio.recalcular({ notificar: false });
     comprobar('Dani (retiró hace tres años) baja a 1,4 %: el retiro salió de la ventana', Math.abs(await tasa(dani) - 0.014) < 1e-9, String(await tasa(dani)));
+    comprobar('Fabi (retiró todo el año pasado y este año no) baja a 1,4 %: la tasa es del año', Math.abs(await tasa(fabi) - 0.014) < 1e-9, String(await tasa(fabi)));
     comprobar('Caro sigue respetada y se informa', antes.respetadas.some(x => x.id === caro.id) && Math.abs(await tasa(caro) - 0.015) < 1e-9);
     comprobar('Ana sigue en 1,6 % (su retiro total es de este año)', Math.abs(await tasa(ana) - 0.016) < 1e-9);
     const otra = await tasaSocio.recalcular({ notificar: false });

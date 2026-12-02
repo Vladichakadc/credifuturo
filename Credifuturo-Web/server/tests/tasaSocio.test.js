@@ -60,10 +60,11 @@ test('el socio que ingresó este año arranca en 1,6 %; el del año pasado, no',
     assert.ok(t.ingresoEsteAnio('2026-01-01', 2026) && !t.ingresoEsteAnio(undefined, 2026));
 });
 
-test('la ventana es el año en curso y el anterior; un retiro total más viejo ya no cuenta', () => {
+test('la tasa es del año: un retiro total de años anteriores ya no cuenta', () => {
     const r = (d) => [f(1, 'Abono', 50000, '2020-01-01'), f(2, ANUAL, -50000, d)];
-    assert.strictEqual(t.tasaCorrespondiente(r('2025-12-31'), 2026), 0.016);
-    assert.strictEqual(t.tasaCorrespondiente(r('2024-12-31'), 2026), 0.014, 'dos años atrás: vuelve al 1,4');
+    assert.strictEqual(t.tasaCorrespondiente(r('2026-01-01'), 2026), 0.016, 'retiró este año');
+    assert.strictEqual(t.tasaCorrespondiente(r('2025-12-31'), 2026), 0.014, 'retiró el año pasado y este año no: baja a 1,4');
+    assert.strictEqual(t.tasaCorrespondiente(r('2026-06-01'), 2027), 0.014, 'en enero de 2027 vuelve a 1,4 si no retira de nuevo');
     assert.strictEqual(t.tasaCorrespondiente(r('2027-01-01'), 2026), 0.014, 'una fecha futura no cuenta todavía');
 });
 

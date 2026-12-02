@@ -2,7 +2,7 @@
  * La tasa de interés de los PRÉSTAMOS NUEVOS de un socio, según si retiró sus ahorros.
  *
  *   socio que ingresó este año               → 1,6 % mensual
- *   retiró TODOS sus ahorros (año actual o anterior) → 1,6 % mensual
+ *   retiró TODOS sus ahorros en el año que corre    → 1,6 % mensual
  *   cualquier otro, incluido el que retiró solo una PARTE → 1,4 % mensual
  *
  * El retiro parcial no mueve la tasa: quien lo hace conserva la que tiene (decisión del gerente, con el
@@ -29,8 +29,12 @@ const TASA_CON_RETIRO = 0.016;
 const TASA_SIN_RETIRO = 0.014;
 const CLAVE_AUTOMATICAS = 'tasa.automatica';
 
-/** Cuántos años atrás de hoy sigue pesando un retiro: el año en curso y el anterior. */
-const AÑOS_DE_VENTANA = 1;
+/**
+ * Cuántos años atrás de hoy sigue pesando un retiro. Cero: la tasa es del AÑO. Quien retiró todo en 2026
+ * tiene 1,6 % en 2026 y, si en 2027 no retira, baja a 1,4 % (decisión del gerente, 2 dic 2026); igual el
+ * socio que ingresó en 2026 y no retira en 2027.
+ */
+const AÑOS_DE_VENTANA = 0;
 
 /**
  * ¿Este estado es un retiro de ahorros? Las dos devoluciones del fondo: la de los ahorros solos y la

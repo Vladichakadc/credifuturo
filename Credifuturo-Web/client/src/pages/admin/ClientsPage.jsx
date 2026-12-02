@@ -668,7 +668,7 @@ const ClientsPage = () => {
                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-sm">%</span>
                                     </div>
                                     <p className="text-[11px] text-gray-400 mt-1">
-                                        Tasa asignada al perfil del socio según la política del fondo (ej. 1,6% si retiró el total de sus ahorros el año anterior; 1,4% si no). Es la que ve el socio en el Simulador de Préstamo al pedir uno nuevo.
+                                        Tasa asignada al perfil del socio según la política del fondo (1,6% si ingresó este año o retiró el total de sus ahorros este año; 1,4% si no. Un retiro parcial no la cambia, y cada enero se recalcula). Es la que ve el socio en el Simulador de Préstamo al pedir uno nuevo.
                                     </p>
                                 </FormField>
                             </div>
