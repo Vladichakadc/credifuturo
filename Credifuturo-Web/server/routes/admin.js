@@ -470,6 +470,9 @@ router.post('/clients', async (req, res) => {
             mustChangePassword: true
         });
         logSecurityEvent('CLIENT_CREATED', { actorId: req.user?.id, newClientId: newClient.id, ip: getClientIp(req) });
+        // Un socio que ingresa este año arranca en 1,6 % (services/tasaSocio.js).
+        await tasaSocio.recalcular({ clientIds: [newClient.id], notificar: false });
+        await newClient.reload();
         const safeClient = newClient.toJSON();
         delete safeClient.password;
         // tempPassword se devuelve solo si el admin no proveyó una — debe comunicársela al socio
@@ -655,6 +658,12 @@ router.put('/clients/:id', async (req, res) => {
                 message: `El comité definió tu nueva tasa mensual: ${(Number(client.porcentajePrestamo) * 100).toFixed(2)}%.`,
                 link: '/dashboard/mis-creditos'
             });
+        }
+
+        // Cambiar la fecha de ingreso puede cambiar la tasa de sus préstamos nuevos.
+        if ('fechaIngreso' in updates) {
+            await tasaSocio.recalcular({ clientIds: [client.id] });
+            await client.reload();
         }
 
         const safe = client.toJSON();

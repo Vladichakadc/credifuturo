@@ -17,20 +17,54 @@ test('el año sale de date y, si falta, de year', () => {
     assert.strictEqual(t.anioDeFila({}), null);
 });
 
-test('retiro → 1,6 %; sin retiro → 1,4 %; ambos estados cuentan', () => {
-    const f = (status, date) => ({ status, date });
-    assert.strictEqual(t.tasaCorrespondiente([f('Abono', '2026-01-10')], 2026), 0.014);
-    assert.strictEqual(t.tasaCorrespondiente([f('Devolución Ahorros Anuales', '2026-02-01')], 2026), 0.016);
-    assert.strictEqual(t.tasaCorrespondiente([f('Devolucion Total Intereses Ahorros Mensuales', '2026-02-01')], 2026), 0.016);
+const f = (id, status, amount, date) => ({ id, status, amount, valorAhorrado: amount, date });
+const ANUAL = 'Devolución Ahorros Anuales';
+const DEV = 'Devolucion Total Intereses Ahorros Mensuales';
+
+test('un retiro PARCIAL no mueve la tasa; uno TOTAL la sube a 1,6 % (con cualquiera de los dos estados)', () => {
+    const base = [f(1, 'Abono', 50000, '2026-01-10')];
+    assert.strictEqual(t.tasaCorrespondiente(base, 2026), 0.014);
+    assert.strictEqual(t.tasaCorrespondiente([...base, f(2, ANUAL, -20000, '2026-02-01')], 2026), 0.014, 'parcial (el caso de Juan Carlos)');
+    assert.strictEqual(t.tasaCorrespondiente([...base, f(2, ANUAL, -50000, '2026-02-01')], 2026), 0.016, 'total');
+    assert.strictEqual(t.tasaCorrespondiente([...base, f(2, DEV, -50000, '2026-02-01')], 2026), 0.016);
+    assert.strictEqual(t.tasaCorrespondiente([...base, f(2, DEV, -52000, '2026-02-01')], 2026), 0.016, 'con intereses: supera lo ahorrado, también es total');
 });
 
-test('la ventana es el año en curso y el anterior; un retiro más viejo ya no cuenta', () => {
-    const r = (d) => [{ status: 'Devolución Ahorros Anuales', date: d }];
+test('dos retiros parciales que juntos agotan el ahorro: el segundo es el total', () => {
+    const filas = [f(1, 'Abono', 50000, '2026-01-10'), f(2, ANUAL, -20000, '2026-02-01')];
+    assert.strictEqual(t.tasaCorrespondiente(filas, 2026), 0.014);
+    filas.push(f(3, ANUAL, -30000, '2026-03-01'));
+    assert.strictEqual(t.tasaCorrespondiente(filas, 2026), 0.016);
+    assert.deepStrictEqual(t.retirosTotales(filas).map((x) => x.id), [3]);
+});
+
+test('«total» se juzga contra el ahorro de ese momento, no contra el de hoy', () => {
+    // retiró todo en marzo y volvió a ahorrar después: sigue habiendo retirado todo
+    const filas = [f(1, 'Abono', 50000, '2026-01-10'), f(2, ANUAL, -50000, '2026-03-01'), f(3, 'Abono', 10000, '2026-04-01')];
+    assert.strictEqual(t.tasaCorrespondiente(filas, 2026), 0.016);
+    // y lo contrario: un retiro parcial seguido de más ahorro nunca fue total
+    const otro = [f(1, 'Abono', 50000, '2026-01-10'), f(2, ANUAL, -20000, '2026-03-01'), f(3, 'Abono', 10000, '2026-04-01')];
+    assert.strictEqual(t.tasaCorrespondiente(otro, 2026), 0.014);
+});
+
+test('un retiro de importe positivo (otra convención) también resta', () => {
+    const filas = [f(1, 'Abono', 50000, '2026-01-10'), f(2, DEV, 50000, '2026-02-01')];
+    assert.strictEqual(t.tasaCorrespondiente(filas, 2026), 0.016);
+});
+
+test('el socio que ingresó este año arranca en 1,6 %; el del año pasado, no', () => {
+    assert.strictEqual(t.tasaCorrespondiente([], 2026, '2026-03-15'), 0.016);
+    assert.strictEqual(t.tasaCorrespondiente([], 2026, '2025-12-31'), 0.014);
+    assert.strictEqual(t.tasaCorrespondiente([], 2027, '2026-03-15'), 0.014, 'al cambiar el año deja de ser nuevo');
+    assert.strictEqual(t.tasaCorrespondiente([], 2026, null), 0.014);
+    assert.ok(t.ingresoEsteAnio('2026-01-01', 2026) && !t.ingresoEsteAnio(undefined, 2026));
+});
+
+test('la ventana es el año en curso y el anterior; un retiro total más viejo ya no cuenta', () => {
+    const r = (d) => [f(1, 'Abono', 50000, '2020-01-01'), f(2, ANUAL, -50000, d)];
     assert.strictEqual(t.tasaCorrespondiente(r('2025-12-31'), 2026), 0.016);
     assert.strictEqual(t.tasaCorrespondiente(r('2024-12-31'), 2026), 0.014, 'dos años atrás: vuelve al 1,4');
-    assert.strictEqual(t.tasaCorrespondiente(r('2025-06-01'), 2027), 0.014);
     assert.strictEqual(t.tasaCorrespondiente(r('2027-01-01'), 2026), 0.014, 'una fecha futura no cuenta todavía');
-    assert.strictEqual(t.tasaCorrespondiente([], 2026), 0.014);
 });
 
 test('una tasa fijada a mano no se pisa; la que puso el mecanismo sí se actualiza', () => {

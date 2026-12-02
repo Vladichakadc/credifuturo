@@ -1,8 +1,13 @@
 /**
  * La tasa de interés de los PRÉSTAMOS NUEVOS de un socio, según si retiró sus ahorros.
  *
- *   retiró sus ahorros  → 1,6 % mensual
- *   no los retiró       → 1,4 % mensual
+ *   socio que ingresó este año               → 1,6 % mensual
+ *   retiró TODOS sus ahorros (año actual o anterior) → 1,6 % mensual
+ *   cualquier otro, incluido el que retiró solo una PARTE → 1,4 % mensual
+ *
+ * El retiro parcial no mueve la tasa: quien lo hace conserva la que tiene (decisión del gerente, con el
+ * caso de Juan Carlos Tascón, que retiró una parte y siguió en 1,4 %). Por eso aquí un retiro solo
+ * cuenta si dejó el ahorro en cero.
  *
  * Es una decisión del comité (los estatutos no la traen), y hasta ahora se aplicaba corriendo a mano
  * `actualizar_tasas_por_devolucion.js`, que además solo reconocía UNA de las dos devoluciones.
@@ -18,7 +23,7 @@
  *
  * La parte de decisión es pura (sin datos) para probarla en `tests/tasaSocio.test.js`.
  */
-const { normalizarEstado, esDevolucionAhorrosAnuales } = require('./ahorros');
+const { normalizarEstado, esDevolucionAhorrosAnuales, netoDe } = require('./ahorros');
 
 const TASA_CON_RETIRO = 0.016;
 const TASA_SIN_RETIRO = 0.014;
@@ -46,10 +51,44 @@ const anioDeFila = (f) => {
     return Number.isFinite(y) ? y : null;
 };
 
-/** La tasa que corresponde a un socio dadas sus filas de ahorro y el año de hoy. */
-const tasaCorrespondiente = (filas, anioHoy) => {
-    const retiro = filas.some((f) => {
-        if (!esRetiroDeAhorros(f.status)) return false;
+/** Por debajo de esto (en pesos) el ahorro cuenta como agotado: absorbe redondeos y centavos sueltos. */
+const AHORRO_AGOTADO = 1;
+
+/**
+ * Las filas que fueron un retiro TOTAL: una devolución tras la cual el ahorro del socio quedó en cero
+ * (o por debajo, si la devolución incluía intereses). Se lee el ahorro corriendo por orden de fecha
+ * —y de id si empatan—, porque «total» se juzga contra lo que había EN ESE MOMENTO, no contra hoy:
+ * quien retira todo y sigue ahorrando después sigue habiendo retirado todo.
+ * Una devolución de importe positivo se trata como salida igual: el signo lo pone la convención de
+ * cada fila, no el hecho de que sea un retiro.
+ */
+const retirosTotales = (filas) => {
+    const clave = (f) => (/^\d{4}-\d{2}-\d{2}/.test(String(f.date ?? '')) ? String(f.date).slice(0, 10) : `${anioDeFila(f) ?? 0}-01-01`);
+    const orden = [...filas].sort((a, b) => (clave(a) < clave(b) ? -1 : clave(a) > clave(b) ? 1 : (Number(a.id) || 0) - (Number(b.id) || 0)));
+    let ahorro = 0;
+    const totales = [];
+    for (const f of orden) {
+        const neto = netoDe(f);
+        if (esRetiroDeAhorros(f.status)) {
+            ahorro -= Math.abs(neto);
+            if (ahorro < AHORRO_AGOTADO) totales.push(f);
+        } else {
+            ahorro += neto;
+        }
+    }
+    return totales;
+};
+
+/** ¿Ingresó en el año que corre? `fechaIngreso` es un DATEONLY: se lee como texto, sin zona. */
+const ingresoEsteAnio = (fechaIngreso, anioHoy) => String(fechaIngreso ?? '').slice(0, 4) === String(anioHoy);
+
+/**
+ * La tasa que corresponde a un socio: sus filas de ahorro, su fecha de ingreso y el año de hoy.
+ * Un retiro parcial no aparece en ninguna de las dos ramas, y es justo lo que se quiere.
+ */
+const tasaCorrespondiente = (filas, anioHoy, fechaIngreso = null) => {
+    if (ingresoEsteAnio(fechaIngreso, anioHoy)) return TASA_CON_RETIRO;
+    const retiro = retirosTotales(filas).some((f) => {
         const a = anioDeFila(f);
         return a !== null && a >= anioHoy - AÑOS_DE_VENTANA && a <= anioHoy;
     });
@@ -87,8 +126,8 @@ const guardarAutomaticas = async (AppSetting, mapa) => {
 const pct = (t) => `${(Number(t) * 100).toFixed(1).replace('.', ',')} %`;
 
 const textoAviso = (nueva) => (igual(nueva, TASA_CON_RETIRO)
-    ? `Registraste el retiro de tus ahorros: tu tasa para préstamos nuevos pasa a ${pct(nueva)} mensual. Tus préstamos actuales no cambian.`
-    : `Tu tasa para préstamos nuevos vuelve a ${pct(nueva)} mensual. Tus préstamos actuales no cambian.`);
+    ? `Tu tasa para préstamos nuevos pasa a ${pct(nueva)} mensual. Tus préstamos actuales no cambian.`
+    : `Tu tasa para préstamos nuevos es ${pct(nueva)} mensual. Tus préstamos actuales no cambian.`);
 
 // Una sola recalculación a la vez: todas leen y reescriben la misma anotación en AppSettings.
 let cola = Promise.resolve();
@@ -107,12 +146,12 @@ function recalcular({ clientIds = null, notificar = true } = {}) {
         const anio = anioDeHoy();
         const where = { role: { [Op.in]: ['user', 'admin'] } };
         if (clientIds) where.id = { [Op.in]: clientIds };
-        const socios = await Client.findAll({ where, attributes: ['id', 'name', 'porcentajePrestamo'] });
+        const socios = await Client.findAll({ where, attributes: ['id', 'name', 'porcentajePrestamo', 'fechaIngreso'] });
         if (!socios.length) return resultado;
 
         const filas = await Saving.findAll({
             where: { clientId: { [Op.in]: socios.map((s) => s.id) } },
-            attributes: ['clientId', 'status', 'date', 'year'], raw: true,
+            attributes: ['id', 'clientId', 'status', 'date', 'year', 'amount', 'valorAhorrado'], raw: true,
         });
         const porSocio = new Map();
         for (const f of filas) {
@@ -123,7 +162,7 @@ function recalcular({ clientIds = null, notificar = true } = {}) {
         const automaticas = await leerAutomaticas(AppSetting);
         let tocoAnotacion = false;
         for (const s of socios) {
-            const nueva = tasaCorrespondiente(porSocio.get(s.id) || [], anio);
+            const nueva = tasaCorrespondiente(porSocio.get(s.id) || [], anio, s.fechaIngreso);
             const actual = s.porcentajePrestamo;
             const ultima = automaticas[s.id];
             if (actual !== null && actual !== undefined && igual(actual, nueva)) {
@@ -170,6 +209,6 @@ function recalcular({ clientIds = null, notificar = true } = {}) {
 
 module.exports = {
     TASA_CON_RETIRO, TASA_SIN_RETIRO, AÑOS_DE_VENTANA,
-    esRetiroDeAhorros, anioDeFila, tasaCorrespondiente, puedeCambiar, esTasaDePolitica,
+    esRetiroDeAhorros, anioDeFila, retirosTotales, ingresoEsteAnio, tasaCorrespondiente, puedeCambiar, esTasaDePolitica,
     recalcular,
 };
