@@ -155,3 +155,36 @@ test('calcularDescuento: los centavos no arrastran error de coma flotante', asyn
     const { calcularDescuento } = await cargarCliente();
     assert.equal(calcularDescuento(10000.1, 5000.05).saldoFinal, 5000.05);
 });
+
+// ── Los nombres EXACTOS de la lista desplegable de Estado (confirmados por el gerente) ──
+test('con los siete estados reales, solo «Distribucion Intereses Ahorros Mensuales» descuenta', async () => {
+    const cliente = await cargarCliente();
+    const reales = {
+        'Abono': false,
+        'Activo': false,
+        'Desactivado': false,
+        'Descuento Total Anual Penalizacion': false,
+        'Devolucion': false,
+        'Devolucion Total Intereses Ahorros Mensuales': false,
+        'Distribucion Intereses Ahorros Mensuales': true,
+    };
+    for (const [estado, descuenta] of Object.entries(reales)) {
+        assert.equal(esEstadoDistribucion(estado), descuenta, `servidor: «${estado}»`);
+        assert.equal(cliente.esEstadoDistribucion(estado), descuenta, `cliente: «${estado}»`);
+    }
+});
+
+test('cada uno de los siete estados continúa su propia serie sin chocar con las demás', () => {
+    // Cada estado con su prefijo; los abonos y las devoluciones hechas desde el formulario comparten AM.
+    const filas = [
+        fila(1, 'AM10', 'Abono'), fila(2, 'AM11', 'Devolucion'), fila(3, 'AM12', 'Abono'),
+        fila(4, 'DV4', 'Devolucion Total Intereses Ahorros Mensuales'),
+        fila(5, 'DI7', 'Distribucion Intereses Ahorros Mensuales'),
+        fila(6, 'DT2', 'Descuento Total Anual Penalizacion'),
+    ];
+    assert.equal(siguienteIdVm(filas, 'Devolucion Total Intereses Ahorros Mensuales').externalId, 'DV5');
+    assert.equal(siguienteIdVm(filas, 'Distribucion Intereses Ahorros Mensuales').externalId, 'DI8');
+    assert.equal(siguienteIdVm(filas, 'Descuento Total Anual Penalizacion').externalId, 'DT3');
+    assert.equal(siguienteIdVm(filas, 'Abono').externalId, 'AM13');
+    assert.equal(siguienteIdVm(filas, 'Devolucion').externalId, 'AM13', 'AM12 ya es de un Abono: salta al libre');
+});
