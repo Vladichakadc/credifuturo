@@ -257,7 +257,8 @@ const ClientDetailPage = () => {
             {/* KPIs: cinco tarjetas; la quinta (tasa) obliga a escalonar la rejilla para que los rótulos no se corten */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                 <KpiCard icon={PiggyBank} tone="green" label="Capital Ahorrado (bruto)" value={fmtCOP(balance?.totalSavings)} hint="Suma de aportes recibidos" />
-                <KpiCard icon={Landmark} tone="red" label="Deuda Vigente" value={fmtCOP(balance?.debt)} hint="Capital pendiente de sus préstamos vigentes" />
+                <KpiCard icon={Landmark} tone="red" label="Deuda Vigente" value={fmtCOP(balance?.debt)}
+                    hint={balance ? `Capital ${fmtCOP(balance.debtCapital)} + intereses ${fmtCOP(balance.debtIntereses)}` : 'Pendiente de sus préstamos vigentes'} />
                 <KpiCard icon={TrendingUp} tone="brand" label={`Ahorrado ${chartYear || ''} (neto)`} value={fmtCOP(chartTotal)} hint="valorAhorrado del año en curso" />
                 <KpiCard icon={Wallet} tone="blue" label="Préstamos" value={loans.length} hint="Desembolsos registrados" />
                 <KpiCard icon={Percent} tone="amber" label="Tasa préstamos nuevos" value={textoTasa(client.porcentajePrestamo)} hint={pistaTasa(client)} />

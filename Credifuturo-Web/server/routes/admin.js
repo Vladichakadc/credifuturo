@@ -785,6 +785,8 @@ router.get('/clients/:id/balance', async (req, res) => {
         res.json({
             balance: parseFloat(balance).toFixed(2),
             debt: parseFloat(deuda.total).toFixed(2),
+            debtCapital: parseFloat(deuda.capital).toFixed(2),
+            debtIntereses: parseFloat(deuda.intereses).toFixed(2),
             totalSavings: parseFloat(totalSavings).toFixed(2),
             prestamosVigentes: deuda.prestamos
         });
@@ -6837,6 +6839,8 @@ router.get('/my/balance', verifyToken, requireFreshPassword, requireRole('user',
         res.json({
             balance: parseFloat(balance).toFixed(2),
             debt: parseFloat(deuda.total).toFixed(2),
+            debtCapital: parseFloat(deuda.capital).toFixed(2),
+            debtIntereses: parseFloat(deuda.intereses).toFixed(2),
             totalSavings: parseFloat(totalSavings).toFixed(2),
             prestamosVigentes: deuda.prestamos
         });
