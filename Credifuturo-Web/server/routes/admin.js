@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const { verifyToken, requireRole, requireFreshPassword } = require('../middleware/authMiddleware');
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
 const { hoyISOFondo } = require('../services/fechaFondo');
+const tasaSocio = require('../services/tasaSocio');
 const ahorros = require('../services/ahorros');
 const { logSecurityEvent, getClientIp } = require('../services/securityLogger');
 const { getLastActivity } = require('../services/sessionActivity');
@@ -2255,6 +2256,9 @@ router.post('/savings', async (req, res) => {
 
         const saving = await Saving.create(savingData);
 
+        // Un retiro de ahorros cambia la tasa de sus préstamos NUEVOS (services/tasaSocio.js).
+        if (tasaSocio.esRetiroDeAhorros(saving.status)) await tasaSocio.recalcular({ clientIds: [saving.clientId] });
+
         const { createNotification } = require('../services/NotificationService');
         // Un importe negativo no es «un ahorro de $-5.000»: es un valor que sale del ahorro.
         const sale = Number(saving.amount || 0) < 0;
@@ -2489,7 +2493,13 @@ router.put('/savings/:id', async (req, res) => {
 
         console.log('🛠️ PRE-UPDATE PAYLOAD (SAVING):', JSON.stringify(updateData, null, 2));
 
+        const antesRetiro = tasaSocio.esRetiroDeAhorros(saving.status);
+        const socioAntes = saving.clientId;
         await saving.update(updateData);
+        // Editar puede convertir una fila en retiro, o dejar de serlo, o pasarla a otro socio.
+        if (antesRetiro || tasaSocio.esRetiroDeAhorros(saving.status)) {
+            await tasaSocio.recalcular({ clientIds: [...new Set([socioAntes, saving.clientId])] });
+        }
         res.json(saldoDescuento ? { ...saving.toJSON(), _saldo: saldoDescuento } : saving);
 
     } catch (err) {
@@ -2501,7 +2511,10 @@ router.delete('/savings/:id', async (req, res) => {
     try {
         const saving = await Saving.findByPk(req.params.id);
         if (!saving) return res.status(404).json({ error: 'Registro no encontrado' });
+        const eraRetiro = tasaSocio.esRetiroDeAhorros(saving.status);
+        const socioId = saving.clientId;
         await saving.destroy();
+        if (eraRetiro) await tasaSocio.recalcular({ clientIds: [socioId] });
         res.json({ message: 'Registro eliminado' });
     } catch (err) {
         res.status(500).json({ error: err.message });

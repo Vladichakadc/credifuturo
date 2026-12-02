@@ -619,6 +619,17 @@ sequelize.sync().then(async () => {
         // no competir por la única conexión de escritura de SQLite.
         setTimeout(runBarridoAbonos, 45000);
         console.log('[CRON] 💵 Barrido de abonos a capital programado para las 8:30 PM (hora Colombia) + pasada al arranque.');
+        // ── Tasa de préstamos nuevos según retiro de ahorros ──────────────────
+        // Se recalcula al registrar una devolución; este barrido cubre lo que ninguna
+        // operación dispara: el retiro que sale de la ventana de dos años, y las
+        // devoluciones registradas antes de que existiera la regla automática.
+        // Después de listen() y sin lanzar, como todo lo que escribe al arrancar.
+        const runTasasSocio = () => {
+            require('./services/tasaSocio').recalcular().catch(e => console.error('[TASA] Error en el barrido:', e.message));
+        };
+        cron.schedule('0 50 20 * * *', runTasasSocio, { scheduled: true, timezone: 'America/Bogota' });
+        setTimeout(runTasasSocio, 70000);
+        console.log('[CRON] 🏷️ Tasa por retiro de ahorros: al registrar devoluciones, a las 8:50 PM (hora Colombia) y al arranque.');
         // Semilla al arrancar (20s después, para no competir con el arranque):
         // garantiza que el mes en curso siempre tenga snapshot aunque el server
         // no esté encendido a las 8:10 PM.
