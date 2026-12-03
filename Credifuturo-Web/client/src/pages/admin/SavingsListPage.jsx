@@ -1,130 +1,16 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../config/api';
-import { Search, RefreshCw, PiggyBank, AlertTriangle, Inbox, Download, DollarSign, AlertCircle, Users, X, Calendar, ChevronDown, Activity, UserCheck, CheckCircle } from 'lucide-react';
+import { RefreshCw, PiggyBank, AlertTriangle, Inbox, Download, DollarSign, AlertCircle, Users, X, Calendar, Activity, UserCheck } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
+import MultiSelect from '../../components/ui/MultiSelect';
 import * as XLSX from 'xlsx';
 import { formatDate } from '../../utils/excelUtils';
 import { comoPorcentaje } from '../../utils/porcentaje';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
-
-const FilterSelect = ({ icon: Icon, value, onChange, children, width = 'lg:w-44', ariaLabel }) => (
-    <div className={`relative w-full ${width}`}>
-        <div className={`flex items-center gap-2 px-3 py-2 rounded-xl border transition-colors ${value ? 'bg-brand-primary/10 border-brand-primary/40' : 'bg-emerald-50 border-emerald-200'}`}>
-            <Icon className={`h-4 w-4 flex-shrink-0 ${value ? 'text-brand-primary' : 'text-emerald-600'}`} />
-            <select
-                aria-label={ariaLabel}
-                value={value}
-                onChange={onChange}
-                className="flex-1 bg-transparent text-sm font-semibold text-gray-700 appearance-none outline-none cursor-pointer truncate"
-            >
-                {children}
-            </select>
-            <ChevronDown className="h-4 w-4 text-gray-400 flex-shrink-0 pointer-events-none" />
-        </div>
-    </div>
-);
-
-const ClientSelect = ({ clients, value, onChange, width = 'lg:w-56' }) => {
-    const [open, setOpen] = useState(false);
-    const [search, setSearch] = useState('');
-    const ref = useRef(null);
-
-    useEffect(() => {
-        const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, []);
-
-    const filtered = clients.filter(c => {
-        const term = search.toLowerCase();
-        return `${c.name} ${c.cedula || ''} ${c.id || ''}`.toLowerCase().includes(term);
-    });
-
-    const selected = clients.find(c => c.id === value);
-
-    return (
-        <div className={`relative w-full ${width}`} ref={ref}>
-            <button
-                type="button"
-                onClick={() => { setOpen(o => !o); setSearch(''); }}
-                className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl border transition-colors text-left ${value ? 'bg-brand-primary/10 border-brand-primary/40' : 'bg-emerald-50 border-emerald-200'}`}
-            >
-                <Users className={`h-4 w-4 flex-shrink-0 ${value ? 'text-brand-primary' : 'text-emerald-600'}`} />
-                <span className={`flex-1 text-sm font-semibold truncate ${value ? 'text-gray-800' : 'text-gray-500'}`}>
-                    {selected ? selected.name : 'Socio: Todos'}
-                </span>
-                {selected && (
-                    <span className="text-[10px] font-bold text-brand-primary/70 bg-brand-primary/10 px-1.5 py-0.5 rounded-full flex-shrink-0">
-                        {selected.id}
-                    </span>
-                )}
-                <ChevronDown className={`h-4 w-4 text-gray-400 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-            </button>
-
-            {open && (
-                <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-gray-100 rounded-2xl shadow-2xl z-[60] overflow-hidden">
-                    <div className="p-3 border-b border-gray-100">
-                        <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-                            <Search className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
-                            <input
-                                autoFocus
-                                aria-label="Buscar socio por nombre o cédula"
-                                type="text"
-                                placeholder="Buscar por nombre o cédula..."
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                                className="flex-1 bg-transparent text-sm outline-none text-gray-700 placeholder:text-gray-400"
-                            />
-                            {search && (
-                                <button onClick={() => setSearch('')} className="text-gray-400 hover:text-gray-600">
-                                    <X className="h-3.5 w-3.5" />
-                                </button>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="max-h-64 overflow-y-auto">
-                        <button
-                            type="button"
-                            onClick={() => { onChange(''); setOpen(false); }}
-                            className={`w-full text-left px-4 py-2.5 flex items-center justify-between text-sm border-b border-gray-50 transition-colors ${!value ? 'bg-brand-primary/10 text-brand-primary font-bold' : 'text-gray-500 hover:bg-gray-50 font-medium'}`}
-                        >
-                            Todos los socios
-                            {!value && <CheckCircle className="h-3.5 w-3.5 text-brand-primary flex-shrink-0" />}
-                        </button>
-                        {filtered.length === 0 ? (
-                            <p className="text-center text-sm text-gray-400 py-5">Sin resultados</p>
-                        ) : filtered.map(c => (
-                            <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => { onChange(c.id); setOpen(false); setSearch(''); }}
-                                className={`w-full text-left px-4 py-2.5 flex items-center gap-3 transition-colors border-b border-gray-50 last:border-0 ${c.id === value ? 'bg-brand-primary/10' : 'hover:bg-gray-50'}`}
-                            >
-                                <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-black ${c.id === value ? 'bg-brand-primary text-white' : 'bg-gray-100 text-gray-500'}`}>
-                                    {(c.name || '?')[0].toUpperCase()}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className={`text-sm font-bold truncate ${c.id === value ? 'text-brand-primary' : 'text-gray-800'}`}>{c.name}</p>
-                                    <p className="text-[10px] text-gray-400 font-mono">{c.id}{c.cedula ? ` · C.C. ${c.cedula}` : ''}</p>
-                                </div>
-                                {c.id === value && <CheckCircle className="h-4 w-4 text-brand-primary flex-shrink-0" />}
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="px-4 py-2 bg-gray-50 border-t border-gray-100">
-                        <p className="text-[10px] text-gray-400 font-semibold">{filtered.length} socio{filtered.length !== 1 ? 's' : ''} encontrado{filtered.length !== 1 ? 's' : ''}</p>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-};
 
 const StatCard = ({ title, value, description, icon: Icon, color, customBg, isDark = false, textColor, onClick }) => (
     <Card
@@ -439,11 +325,16 @@ const SavingsListPage = () => {
     const [error, setError] = useState(null);
     // status/penalty aceptan un valor inicial desde la URL (?status=, ?penalty=SI) para que
     // enlaces externos (p. ej. las tarjetas del Panel Ejecutivo) aterricen ya filtrados.
-    const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || ''); // Estado de transaccion filter
-    const [clientFilter, setClientFilter] = useState(''); // Exact client filter
-    const [statusClientFilter, setStatusClientFilter] = useState(''); // Estatus (Activo/Desactivado)
-    const [yearFilter, setYearFilter] = useState(''); // Año pago filter
-    const [filterPenalty, setFilterPenalty] = useState(searchParams.get('penalty') || ''); // SI/NO filter
+    // Todos los filtros son de selección múltiple: un arreglo de valores, vacío = sin filtro (components/ui/MultiSelect).
+    // Desde la URL llega un valor o varios separados por coma (?status=Abono,Aporte%20Inicial).
+    const deUrl = (clave) => (searchParams.get(clave) || '').split(',').map((v) => v.trim()).filter(Boolean);
+    const [statusFilter, setStatusFilter] = useState(() => deUrl('status')); // Estado de transacción
+    const [clientFilter, setClientFilter] = useState([]); // Socios (customerId)
+    const [statusClientFilter, setStatusClientFilter] = useState([]); // Estatus (Activo/Desactivado)
+    const [yearFilter, setYearFilter] = useState([]); // Año de pago
+    const [filterPenalty, setFilterPenalty] = useState(() => deUrl('penalty')); // SI / NO
+    const hayFiltros = statusFilter.length + clientFilter.length + statusClientFilter.length + yearFilter.length + filterPenalty.length > 0;
+    const limpiarFiltros = () => { setStatusFilter([]); setYearFilter([]); setStatusClientFilter([]); setClientFilter([]); setFilterPenalty([]); };
     const [totalFromServer, setTotalFromServer] = useState(0);
     const [dashboardStats, setDashboardStats] = useState(null);
     const [soportesInfo, setSoportesInfo] = useState({}); // { savingId: { exists: true, name: '...' } }
@@ -490,34 +381,24 @@ const SavingsListPage = () => {
     const filteredSavings = useMemo(() => {
         let results = savings;
 
-        // Apply Estatus Filter
-        if (statusClientFilter) {
-            const term = statusClientFilter.toLowerCase();
-            results = results.filter(s =>
-                s.clientEstatus && s.clientEstatus.toLowerCase() === term
-            );
+        // Cada filtro deja pasar la fila si coincide con CUALQUIERA de los valores marcados.
+        if (statusClientFilter.length) {
+            const marcados = statusClientFilter.map((v) => v.toLowerCase());
+            results = results.filter(s => s.clientEstatus && marcados.includes(s.clientEstatus.toLowerCase()));
         }
-
-        // Apply Exact Client Filter
-        if (clientFilter) {
-            results = results.filter(s => s.clientCustomerId === clientFilter);
+        if (clientFilter.length) {
+            results = results.filter(s => clientFilter.includes(s.clientCustomerId));
         }
-
-        // Apply Year Filter
-        if (yearFilter) {
-            results = results.filter(s => s.year && s.year.toString() === yearFilter);
+        if (yearFilter.length) {
+            results = results.filter(s => s.year && yearFilter.includes(s.year.toString()));
         }
-
-        // Apply Status Filter
-        if (statusFilter) {
-            results = results.filter(s => s.status === statusFilter);
+        if (statusFilter.length) {
+            results = results.filter(s => statusFilter.includes(s.status));
         }
-
-        // Apply Penalty Filter
-        if (filterPenalty) {
+        if (filterPenalty.length) {
             results = results.filter(s => {
                 const hasPenalty = (parseFloat(s.valorAPenalizar) || 0) > 0;
-                return filterPenalty === 'SI' ? hasPenalty : !hasPenalty;
+                return filterPenalty.includes(hasPenalty ? 'SI' : 'NO');
             });
         }
 
@@ -744,33 +625,20 @@ const SavingsListPage = () => {
                     />
                 </div>
                 <div className="flex flex-col sm:flex-row items-center gap-2 w-full lg:w-auto flex-wrap">
-                    <FilterSelect icon={Calendar} value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} width="lg:w-32" ariaLabel="Filtrar por año">
-                        <option value="">Año: Todos</option>
-                        {uniqueYearsDropdown.map(year => (
-                            <option key={year} value={year}>{year}</option>
-                        ))}
-                    </FilterSelect>
+                    <MultiSelect label="Año" icon={Calendar} width="lg:w-36" selected={yearFilter} onChange={setYearFilter}
+                        options={uniqueYearsDropdown.map(y => ({ value: y, label: y }))} />
 
-                    <FilterSelect icon={UserCheck} value={statusClientFilter} onChange={(e) => setStatusClientFilter(e.target.value)} width="lg:w-44" ariaLabel="Filtrar por estatus de socio">
-                        <option value="">Estatus: Todos</option>
-                        <option value="Activo">Activo</option>
-                        <option value="Desactivado">Desactivado</option>
-                    </FilterSelect>
+                    <MultiSelect label="Estatus" icon={UserCheck} width="lg:w-48" selected={statusClientFilter} onChange={setStatusClientFilter}
+                        options={[{ value: 'Activo', label: 'Activo' }, { value: 'Desactivado', label: 'Desactivado' }]} />
 
-                    <ClientSelect clients={uniqueClientsDropdown} value={clientFilter} onChange={setClientFilter} width="lg:w-56" />
+                    <MultiSelect label="Socio" icon={Users} width="lg:w-60" searchable selected={clientFilter} onChange={setClientFilter}
+                        options={uniqueClientsDropdown.map(c => ({ value: c.id, label: c.name, hint: `${c.id}${c.cedula ? ` · C.C. ${c.cedula}` : ''}` }))} />
 
-                    <FilterSelect icon={Activity} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} width="lg:w-44" ariaLabel="Filtrar por estado del ahorro">
-                        <option value="">Estado: Todos</option>
-                        {uniqueStatusDropdown.map(st => (
-                            <option key={st} value={st}>{st}</option>
-                        ))}
-                    </FilterSelect>
+                    <MultiSelect label="Estado" icon={Activity} width="lg:w-52" selected={statusFilter} onChange={setStatusFilter}
+                        options={uniqueStatusDropdown.map(st => ({ value: st, label: st }))} />
 
-                    <FilterSelect icon={AlertCircle} value={filterPenalty} onChange={(e) => setFilterPenalty(e.target.value)} width="lg:w-40" ariaLabel="Filtrar por detrimento">
-                        <option value="">Detrimento: Todos</option>
-                        <option value="SI">Con Detrimento</option>
-                        <option value="NO">Sin Detrimento</option>
-                    </FilterSelect>
+                    <MultiSelect label="Detrimento" icon={AlertCircle} width="lg:w-48" selected={filterPenalty} onChange={setFilterPenalty}
+                        options={[{ value: 'SI', label: 'Con Detrimento' }, { value: 'NO', label: 'Sin Detrimento' }]} />
 
                     <div className="flex items-center gap-2 shrink-0">
                         <Button variant="secondary" onClick={handleExport} title="Exportar a Excel" className="px-3">
@@ -794,8 +662,8 @@ const SavingsListPage = () => {
                     <p className="text-gray-500 text-sm">
                         {'No hay ahorros registrados que coincidan con los filtros seleccionados.'}
                     </p>
-                    {(statusFilter || yearFilter || statusClientFilter || clientFilter || filterPenalty) && (
-                        <Button variant="ghost" onClick={() => { setStatusFilter(''); setYearFilter(''); setStatusClientFilter(''); setClientFilter(''); setFilterPenalty(''); }} className="mt-4 text-brand-primary hover:text-brand-dark">Limpiar todos los filtros</Button>
+                    {hayFiltros && (
+                        <Button variant="ghost" onClick={limpiarFiltros} className="mt-4 text-brand-primary hover:text-brand-dark">Limpiar todos los filtros</Button>
                     )}
                 </CardContent></Card>
             ) : (
@@ -830,13 +698,13 @@ const SavingsListPage = () => {
                     {/* Total counter */}
                     <div className="flex justify-between items-center text-sm text-gray-500 pt-1">
                         <p>
-                            {(statusFilter || clientFilter || statusClientFilter || yearFilter || filterPenalty)
+                            {hayFiltros
                                 ? (<>Mostrando <span className="font-semibold text-gray-900">{filteredSavings.length}</span> de <span className="font-semibold text-gray-900">{totalFromServer}</span> registros filtrados</>)
                                 : (<>Total: <span className="font-semibold text-gray-900">{totalFromServer}</span> registros</>)
                             }
                         </p>
-                        {(statusFilter || clientFilter || statusClientFilter || yearFilter || filterPenalty) && (
-                            <button onClick={() => { setStatusFilter(''); setYearFilter(''); setStatusClientFilter(''); setClientFilter(''); setFilterPenalty(''); }} className="text-brand-primary hover:text-brand-dark text-xs underline">Limpiar filtros</button>
+                        {hayFiltros && (
+                            <button onClick={limpiarFiltros} className="text-brand-primary hover:text-brand-dark text-xs underline">Limpiar filtros</button>
                         )}
                     </div>
                 </>

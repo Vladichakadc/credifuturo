@@ -24,7 +24,11 @@ import { cn } from '../../utils/cn';
 export const INICIALES = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 /** La cabecera de iniciales, alineada con las tiras de abajo. */
-export function CabeceraTira({ mesFoco, className = '' }) {
+/** Meses en foco: un arreglo (`mesesFoco`, selección múltiple) o un solo mes (`mesFoco`, la matriz de cuotas). */
+const focoDe = (mesesFoco, mesFoco) => mesesFoco ?? (mesFoco ? [mesFoco] : []);
+
+export function CabeceraTira({ mesFoco = null, mesesFoco = null, className = '' }) {
+    const foco = focoDe(mesesFoco, mesFoco);
     return (
         <div className={cn('grid grid-cols-12 gap-1 px-1', className)}>
             {INICIALES.map((m, i) => (
@@ -32,8 +36,8 @@ export function CabeceraTira({ mesFoco, className = '' }) {
                     key={i}
                     className={cn(
                         'text-center text-[10px] font-bold uppercase tabular-nums',
-                        mesFoco === i + 1 ? 'text-brand-dark' : 'text-gray-400',
-                        mesFoco && mesFoco !== i + 1 && 'opacity-40',
+                        foco.includes(i + 1) ? 'text-brand-dark' : 'text-gray-400',
+                        foco.length > 0 && !foco.includes(i + 1) && 'opacity-40',
                     )}
                 >
                     {m}
@@ -52,8 +56,9 @@ export function CabeceraTira({ mesFoco, className = '' }) {
  */
 export default function TiraMeses({
     titulo, subtitulo, cifra, cifraEtiqueta, pie,
-    celdas, mesFoco = null, onCelda, insignia,
+    celdas, mesFoco = null, mesesFoco = null, onCelda, insignia,
 }) {
+    const foco = focoDe(mesesFoco, mesFoco);
     return (
         <div className="rounded-xl border border-ui-border bg-white p-3 shadow-sm">
             <div className="flex items-start justify-between gap-3">
@@ -87,8 +92,8 @@ export default function TiraMeses({
                             'flex h-11 items-center justify-center rounded-md border font-mono text-[10px] font-bold tabular-nums transition-transform',
                             c.clases,
                             c.activa ? 'cursor-pointer active:scale-95' : 'cursor-default',
-                            mesFoco && mesFoco !== i + 1 && 'opacity-30',
-                            mesFoco === i + 1 && 'ring-2 ring-brand-gold ring-offset-1',
+                            foco.length > 0 && !foco.includes(i + 1) && 'opacity-30',
+                            foco.includes(i + 1) && 'ring-2 ring-brand-gold ring-offset-1',
                         )}
                     >
                         {c.contenido}

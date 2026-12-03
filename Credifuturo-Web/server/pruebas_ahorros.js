@@ -197,6 +197,32 @@ const ANUAL = 'Devolución Ahorros Anuales';                 // devuelve solo ah
     comprobar('tres registros simultáneos nunca comparten Id_VM', new Set(ids).size === ids.length && ids.length >= 1, `${JSON.stringify(carrera.map(r => r.http + ':' + (r.externalId || r.error)))}`);
     comprobar('el que choca recibe 409 pidiendo reintentar, no un error opaco', carrera.every(r => r.http === 201 || (r.http === 409 && /duplicado/i.test(r.error || ''))));
 
+    // ── 11. Filtros de selección múltiple en el servidor ───────────────────────────
+    console.log('\n11. La matriz suma varios años y la evolución suma varios socios');
+    await f(ana.id, 'AM-25A', 'Abono', 700, { date: '2025-03-05', year: 2025, anioAbonado: 2025, mesAbonado: 3, monthInt: 3 });
+    await f(ana.id, 'AM-24A', 'Abono', 300, { date: '2024-03-05', year: 2024, anioAbonado: 2024, mesAbonado: 3, monthInt: 3 });
+    const celdaMarzo = async (q) => {
+        const r = await get(`/savings/matriz?anio=${q}`);
+        const fila = r.data.find(x => x.clientId === ana.id);
+        return { abonos: fila.meses[2].abonos, r };
+    };
+    const a25 = await celdaMarzo('2025'), a24 = await celdaMarzo('2024'), dos = await celdaMarzo('2024,2025'), todos = await celdaMarzo('todos');
+    comprobar('un año solo da su casilla (2025: 700; 2024: 300)', a25.abonos === 700 && a24.abonos === 300, `${a25.abonos} ${a24.abonos}`);
+    comprobar('dos años marcados suman sus casillas: 1.000', dos.abonos === 1000, String(dos.abonos));
+    comprobar('«todos» incluye esos dos', todos.abonos >= 1000);
+    comprobar('responde qué años se pidieron', JSON.stringify(dos.r.aniosSeleccionados) === '[2024,2025]' && todos.r.aniosSeleccionados.length === 0 && a25.r.anio === 2025 && dos.r.anio === null, JSON.stringify([dos.r.aniosSeleccionados, a25.r.anio, dos.r.anio]));
+    comprobar('con años ya terminados se exigen los doce meses', dos.r.mesLimite === 12 && a25.r.mesLimite === 12);
+
+    const evo = async (ids, h = H) => get(`/savings-evolution${ids ? `?clientId=${ids}` : ''}`, h);
+    const total = (r) => (r.serieMensual || []).reduce((t, x) => t + num(x.neto), 0);
+    const soloAna = await evo(`${ana.id}`), soloBeto = await evo(`${beto.id}`), ambos = await evo(`${ana.id},${beto.id}`);
+    comprobar('la evolución de dos socios es la SUMA de las de cada uno', Math.abs(total(ambos) - (total(soloAna) + total(soloBeto))) < 1, `${total(ambos)} vs ${total(soloAna)}+${total(soloBeto)}`);
+    comprobar('y dice qué socios sumó', JSON.stringify(ambos.clientIds) === JSON.stringify([ana.id, beto.id]));
+    const propia = await evo(`${ana.id}`, HUser);
+    comprobar('un socio puede pedir la suya', propia.http === 200);
+    const ajena = await evo(`${ana.id},${beto.id}`, HUser);
+    comprobar('pero no una lista que incluya a otro: 403 (basta un id ajeno)', ajena.http === 403, String(ajena.http));
+
     console.log(`\n${fallos ? '✗' : '✓'} ${ok} comprobaciones correctas · ${fallos} fallidas`);
     try { fs.unlinkSync(RUTA); } catch { /* la base temporal puede estar en uso */ }
     process.exit(fallos ? 1 : 0);
