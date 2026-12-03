@@ -27,7 +27,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData }) => {
     const totalVolume = totalSavings + debt;
 
     const pieData = [
-        { name: 'Capital Ahorrado', value: totalSavings, color: '#10b981' }, 
+        { name: 'Total Ahorrado', value: totalSavings, color: '#10b981' }, 
         { name: 'Cartera Activa', value: debt, color: '#ef4444' }      
     ].filter(d => d.value > 0);
 

@@ -223,6 +223,16 @@ const ANUAL = 'Devolución Ahorros Anuales';                 // devuelve solo ah
     const ajena = await evo(`${ana.id},${beto.id}`, HUser);
     comprobar('pero no una lista que incluya a otro: 403 (basta un id ajeno)', ajena.http === 403, String(ajena.http));
 
+    // ── 12. «Ahorro por año»: una sola cuenta en el Panel Principal y en el Ejecutivo ──────────
+    console.log('\n12. «Ahorro por año» es la misma cifra en las dos pantallas y no lo resta una devolución');
+    const panel = await get('/dashboard-stats'), ejec = await get('/executive-stats');
+    const serie = (a) => JSON.stringify((a || []).map(x => [x.anio, x.total]));
+    comprobar('Panel Principal y Panel Ejecutivo dan la misma serie', serie(panel.ahorroPorAnio) === serie(ejec.series?.ahorroPorAnio), `${serie(panel.ahorroPorAnio)} vs ${serie(ejec.series?.ahorroPorAnio)}`);
+    const antes12 = serie(panel.ahorroPorAnio);
+    await enviar('POST', '/savings', { clientId: beto.id, status: ANUAL, amount: 100, descuento: true, date: '2026-11-10', month: 'Noviembre' });
+    const despues12 = await get('/executive-stats');
+    comprobar('una devolución más NO cambia el ahorro del año (lo consignado no baja porque salió dinero)', serie((await get('/dashboard-stats')).ahorroPorAnio) === antes12 && serie(despues12.series?.ahorroPorAnio) === antes12);
+
     console.log(`\n${fallos ? '✗' : '✓'} ${ok} comprobaciones correctas · ${fallos} fallidas`);
     try { fs.unlinkSync(RUTA); } catch { /* la base temporal puede estar en uso */ }
     process.exit(fallos ? 1 : 0);
