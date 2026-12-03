@@ -9,6 +9,7 @@ const { validatePassword, generateTempPassword } = require('../services/password
 const { hoyISOFondo } = require('../services/fechaFondo');
 const tasaSocio = require('../services/tasaSocio');
 const { deudaDelSocio } = require('../services/deuda');
+const { ahorroPorAnioDelFondo } = require('../services/ahorroPorAnio');
 const ahorros = require('../services/ahorros');
 const { logSecurityEvent, getClientIp } = require('../services/securityLogger');
 const { getLastActivity } = require('../services/sessionActivity');
@@ -5306,30 +5307,8 @@ router.get('/dashboard-stats', async (req, res) => {
         // Nota: incluye a TODOS los socios, activos y desactivados. Lo que ahorró
         // en su momento quien después se retiró sigue siendo ahorro que el fondo
         // recibió ese año, y descontarlo cambiaría la historia hacia atrás.
-        const ahorroFilas = await Saving.findAll({
-            attributes: ['year', 'anioAbonado', 'type', 'status', 'amount', 'valorAhorrado'],
-            raw: true,
-        });
-        const esConceptoAhorro = (status) => {
-            const e = normalizarEstado(status);
-            return e.includes('evoluc') || e.includes('istribuc') || e.includes('escuent') || e.includes('enaliz');
-        };
-        const ahorroAnioMap = {};
-        ahorroFilas.forEach(r => {
-            const bruto = parseFloat(r.amount) || 0;
-            // Un movimiento negativo lo mueve el fondo, no el socio: no es ahorro.
-            if (bruto <= 0) return;
-            if (esConceptoAhorro(r.status)) return;
-            const y = Number(r.anioAbonado || r.year || 0);
-            if (!y) return;
-            if (!ahorroAnioMap[y]) ahorroAnioMap[y] = { anio: y, mensual: 0, aportes: 0, total: 0 };
-            const neto = parseFloat(r.valorAhorrado) > 0 ? parseFloat(r.valorAhorrado) : bruto;
-            const val = Math.round(neto);
-            if (r.type === 'Aporte Inicial') ahorroAnioMap[y].aportes += val;
-            else ahorroAnioMap[y].mensual += val;
-            ahorroAnioMap[y].total += val;
-        });
-        const ahorroPorAnio = Object.values(ahorroAnioMap).sort((a, b) => a.anio - b.anio);
+        // La cuenta vive en services/ahorroPorAnio.js, compartida con el Panel Ejecutivo: antes eran dos definiciones.
+        const ahorroPorAnio = await ahorroPorAnioDelFondo();
 
         // Total neto real del fondo: suma de TODOS los movimientos (incluyendo
         // devoluciones negativas y descuentos) solo para socios Activos.
@@ -6948,9 +6927,9 @@ router.get('/executive-stats', async (req, res) => {
             // Penetración de crédito
             q(`SELECT (SELECT COUNT(DISTINCT clientId) FROM LoanPayments WHERE estado='Pendiente') conCredito,
                       (SELECT COUNT(*) FROM Clients WHERE estatus='Activo' AND role='user') activos`),
-            // Ahorro mensual por año (mes acreditado — mesAbonado/anioAbonado)
-            q(`SELECT anioAbonado anio, ROUND(SUM(amount)) total FROM Savings
-               WHERE type='Mensual' AND anioAbonado != '' GROUP BY anioAbonado ORDER BY anio`),
+            // Ahorro por año: la MISMA cuenta que el Panel Principal (services/ahorroPorAnio.js). Antes sumaba `amount`
+            // con los negativos dentro y sin los aportes, así que una devolución le restaba ahorro a un año ahorrado.
+            ahorroPorAnioDelFondo(),
             // Colocación de créditos por año
             q(`SELECT anio_desembolso anio, COUNT(*) creditos,
                       ROUND(SUM(COALESCE(valor_prestado, monto))) total
