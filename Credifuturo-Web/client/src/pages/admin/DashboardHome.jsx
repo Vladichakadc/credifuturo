@@ -17,6 +17,7 @@ import logo from '../../assets/logo.jpg';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import FinancialChart from '../../components/admin/FinancialChart';
 import BandaFondo from '../../components/admin/BandaFondo';
+import { COLOR_CONCEPTO } from '../../utils/graficos';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { notifyUpdate } from '../../utils/sync';
@@ -1218,7 +1219,7 @@ const DashboardHome = () => {
                                 : `Socios ${statusFilter}`
                         }
                         icon={Users}
-                        color="text-blue-500"
+                        color="text-gray-500"
                         onClick={() => handleCardClick('/admin/clients/list')}
                     />
                     <StatCard
@@ -1226,7 +1227,7 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.totalSavings || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description="Abonos acumulados · socios activos"
                         icon={PiggyBank}
-                        color="text-green-500"
+                        color={COLOR_CONCEPTO.ahorro.texto}
                         onClick={() => handleCardClick('/admin/savings/list', { type: 'Mensual' })}
                     />
                     <StatCard
@@ -1234,7 +1235,7 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.totalInitialContributions || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description="Capital inicial de socios activos"
                         icon={Database}
-                        color="text-amber-500"
+                        color={COLOR_CONCEPTO.aporte.texto}
                         onClick={() => handleCardClick('/admin/contributions/initial-list')}
                     />
                     <StatCard
@@ -1242,7 +1243,7 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.totalAhorradoGeneral || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description="Ahorros + aportes consolidados"
                         icon={PiggyBank}
-                        color="text-emerald-700"
+                        color={COLOR_CONCEPTO.ahorro.texto}
                         onClick={() => handleCardClick('/admin/savings/list')}
                     />
                     <StatCard
@@ -1250,8 +1251,8 @@ const DashboardHome = () => {
                         value={loading ? '...' : (stats?.totalPenaltyDays || 0)}
                         description="Mora en ahorros · año en curso"
                         icon={AlertCircle}
-                        color="text-rose-500"
-                        textColor={stats?.totalPenaltyDays > 0 ? 'text-rose-600' : 'text-gray-900'}
+                        color={COLOR_CONCEPTO.mora.texto}
+                        textColor={stats?.totalPenaltyDays > 0 ? COLOR_CONCEPTO.mora.texto : 'text-gray-900'}
                         onClick={() => handleCardClick('/admin/savings/list', { status: 'Penalizacion' })}
                     />
                     {/* Los tres modales de detalle (recargos, mora EP, socios en mora)
@@ -1266,9 +1267,9 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.totalPenaltyValue || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description="Cobros por retraso · año actual"
                         icon={DollarSign}
-                        color="text-amber-500"
+                        color={COLOR_CONCEPTO.mora.texto}
                         onClick={isAdmin ? () => setShowPenaltyModal(true) : undefined}
-                        customBg="linear-gradient(135deg, #FEFDE8 0%, #FEF9C3 100%)"
+                        customBg="linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)"
                     />
                 </div>
             </div>
@@ -1285,7 +1286,7 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.totalPrestamos || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description={`${stats?.totalPrestamosCount || 0} préstamos entregados`}
                         icon={DollarSign}
-                        color="text-emerald-500"
+                        color={COLOR_CONCEPTO.prestamo.texto}
                         onClick={() => handleCardClick('/admin/disbursed-loans/list')}
                     />
                     <StatCard
@@ -1293,7 +1294,7 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.carteraDia || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description={`${stats?.carteraDiaCount || 0} cuotas vigentes`}
                         icon={TrendingUp}
-                        color="text-emerald-600"
+                        color={COLOR_CONCEPTO.prestamo.texto}
                         onClick={() => handleCardClick('/admin/payments/list', { estadoPrestamo: 'Vigente' })}
                     />
                     <StatCard
@@ -1301,7 +1302,7 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.totalCuotasPagadas || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description={`${stats?.recaudoCuotasCount || 0} pagos completados`}
                         icon={CheckCircle}
-                        color="text-blue-600"
+                        color={COLOR_CONCEPTO.prestamo.texto}
                         onClick={() => handleCardClick('/admin/payments/list')}
                     />
                     <StatCard
@@ -1309,7 +1310,7 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.moraCarteraEP || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description="Cuotas con vencimiento superado"
                         icon={AlertTriangle}
-                        color="text-red-500"
+                        color={COLOR_CONCEPTO.mora.texto}
                         customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)"
                         onClick={isAdmin ? () => setShowMoraEPModal(true) : undefined}
                     />
@@ -1321,14 +1322,14 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.totalPrestamosMasIntereses || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description="Capital + intereses del portafolio"
                         icon={Activity}
-                        color="text-gray-500"
+                        color={COLOR_CONCEPTO.prestamo.texto}
                     />
                     <StatCard
                         title="Intereses Proyectados"
                         value={loading ? '...' : `$${Number(stats?.totalIntereses || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description="Intereses agendados del portafolio"
                         icon={BarChart3}
-                        color="text-gray-500"
+                        color={COLOR_CONCEPTO.ganancia.texto}
                         onClick={() => handleCardClick('/admin/payments/list')}
                     />
                     <StatCard
@@ -1336,7 +1337,7 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Number(stats?.totalInteresesPagados || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description="Ingreso por cartera crediticia"
                         icon={TrendingUp}
-                        color="text-brand-primary"
+                        color={COLOR_CONCEPTO.ganancia.texto}
                         onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pago' })}
                     />
                     <StatCard
@@ -1344,7 +1345,7 @@ const DashboardHome = () => {
                         value={loading ? '...' : `$${Math.max(0, (stats?.totalIntereses || 0) - (stats?.totalInteresesPagados || 0)).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
                         description="Por recaudar al cierre del año"
                         icon={Clock}
-                        color="text-gray-500"
+                        color={COLOR_CONCEPTO.ganancia.texto}
                         customBg="linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%)"
                         onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pendiente' })}
                     />
