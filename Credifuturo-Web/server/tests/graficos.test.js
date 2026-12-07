@@ -85,3 +85,21 @@ test('hay un color por concepto y no se repiten', async () => {
     assert.equal(new Set(hex).size, hex.length);
     assert.ok(['ahorro', 'aporte', 'prestamo', 'mora', 'nu', 'ganancia'].every((k) => COLOR_CONCEPTO[k]));
 });
+
+test('variacionPct: null sin base, nunca infinito', async () => {
+    const { variacionPct } = await cargar();
+    assert.equal(variacionPct(120, 100), 20);
+    assert.equal(variacionPct(80, 100), -20);
+    assert.equal(variacionPct(50, 0), null);
+    assert.equal(variacionPct(50, undefined), null);
+});
+
+test('semaforoMora: umbrales 5 % y 10 %', async () => {
+    const { semaforoMora } = await cargar();
+    assert.equal(semaforoMora(0), 'ok');
+    assert.equal(semaforoMora(4.99), 'ok');
+    assert.equal(semaforoMora(5), 'atencion');
+    assert.equal(semaforoMora(9.99), 'atencion');
+    assert.equal(semaforoMora(10), 'alerta');
+    assert.equal(semaforoMora(NaN), 'sin-dato');
+});

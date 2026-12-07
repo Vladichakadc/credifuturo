@@ -16,6 +16,7 @@ import nuBg from '../../assets/nu-bg.png';
 import logo from '../../assets/logo.jpg';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import FinancialChart from '../../components/admin/FinancialChart';
+import BandaFondo from '../../components/admin/BandaFondo';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { notifyUpdate } from '../../utils/sync';
@@ -1157,6 +1158,7 @@ const DashboardHome = () => {
                 <span className="text-[11px] font-black uppercase tracking-widest text-gray-400">Estado general del fondo</span>
                 <div className="flex-1 h-px bg-gray-200" />
             </div>
+            <BandaFondo stats={stats} execStats={execStats} />
             {/* Este bloque es EXACTAMENTE el mismo componente que pinta la página
                 "Inteligencia Financiera" — alerta operativa, banda de KPIs,
                 comparador interanual, "Resultados del Año" y diagnóstico. Estaba

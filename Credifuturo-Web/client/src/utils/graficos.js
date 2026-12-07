@@ -62,3 +62,16 @@ export function textoCorte(hoyISO) {
     const [, m, d] = String(hoyISO).split('-').map(Number);
     return `1 de enero al ${d} de ${meses[m - 1]}`;
 }
+
+/** Variación porcentual; null (no 0, no infinito) cuando no hay base con qué comparar. */
+export function variacionPct(actual, previo) {
+    const p = Number(previo);
+    if (!Number.isFinite(p) || p <= 0) return null;
+    return ((Number(actual) - p) / p) * 100;
+}
+
+/** Semáforo de la cartera vencida sobre la cartera activa: <5 % normal, <10 % atención, desde ahí alerta. */
+export function semaforoMora(pct) {
+    if (!Number.isFinite(pct)) return 'sin-dato';
+    return pct < 5 ? 'ok' : pct < 10 ? 'atencion' : 'alerta';
+}
