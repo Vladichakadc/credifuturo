@@ -1,0 +1,87 @@
+/**
+ * Pruebas de client/src/utils/graficos.js: ejes con números redondos, tendencia contra el mismo tramo del año
+ * anterior y el color fijo por concepto. Módulo ESM del cliente, importado dinámicamente.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const RUTA = path.join(__dirname, '..', '..', 'client', 'src', 'utils', 'graficos.js');
+const cargar = () => import(pathToFileURL(RUTA).href);
+
+test('los ejes salen en números redondos y el tope alcanza el máximo', async () => {
+    const { ticksBonitos } = await cargar();
+    for (const max of [1, 37, 900, 2950000, 3000000, 12345678, 5, 0.4]) {
+        const { ticks, tope } = ticksBonitos(max);
+        assert.ok(tope >= max, `el tope ${tope} cubre ${max}`);
+        assert.equal(ticks[0], 0, 'parte de cero');
+        assert.ok(ticks.length <= 7, `no más de 7 marcas (${ticks.length})`);
+        const paso = ticks[1] - ticks[0];
+        ticks.forEach((t, i) => assert.ok(Math.abs(t - i * paso) < 1e-6, 'marcas equidistantes'));
+        const mantisa = paso / 10 ** Math.floor(Math.log10(paso));
+        assert.ok([1, 2, 2.5, 5].some((v) => Math.abs(mantisa - v) < 1e-9), `paso ${paso} es 1, 2, 2,5 o 5 por una potencia de diez`);
+    }
+});
+
+test('el caso que se veía mal: 2,95 M daba marcas de $2,3M y $750k', async () => {
+    const { ticksBonitos } = await cargar();
+    const { ticks, tope } = ticksBonitos(2950000);
+    assert.deepEqual(ticks, [0, 1000000, 2000000, 3000000]);
+    assert.equal(tope, 3000000);
+});
+
+test('sin datos o con un máximo inválido no revienta', async () => {
+    const { ticksBonitos } = await cargar();
+    for (const v of [0, -5, NaN, undefined, null]) {
+        const { ticks, tope } = ticksBonitos(v);
+        assert.ok(ticks.length >= 2 && tope > 0);
+    }
+});
+
+const fila = (date, amount) => ({ date, amount });
+
+test('la tendencia compara el MISMO tramo: enero → hoy en ambos años', async () => {
+    const { tendenciaMismoCorte } = await cargar();
+    // Ahorra 100 al mes en 2025 y en 2026; hoy es 7 de agosto de 2026.
+    const filas = [];
+    for (let m = 1; m <= 12; m++) filas.push(fila(`2025-${String(m).padStart(2, '0')}-05`, 100));
+    for (let m = 1; m <= 8; m++) filas.push(fila(`2026-${String(m).padStart(2, '0')}-05`, 100));
+    const t = tendenciaMismoCorte(filas, '2026-08-07');
+    assert.equal(t.actual, 800);
+    assert.equal(t.previo, 800, 'el 2025 solo cuenta hasta el 7 de agosto: 8 meses, no 12');
+    assert.equal(t.pct, 0, 'ahorrando igual no hay caída: el error de calendario daría -33 %');
+});
+
+test('un movimiento posterior al corte del año anterior no cuenta', async () => {
+    const { tendenciaMismoCorte } = await cargar();
+    const t = tendenciaMismoCorte([fila('2025-08-07', 50), fila('2025-08-08', 999), fila('2026-08-07', 100)], '2026-08-07');
+    assert.equal(t.previo, 50);
+    assert.equal(t.actual, 100);
+    assert.equal(t.pct, 100);
+});
+
+test('sin nada comparable en el año anterior no hay porcentaje', async () => {
+    const { tendenciaMismoCorte } = await cargar();
+    assert.equal(tendenciaMismoCorte([fila('2026-03-05', 100)], '2026-08-07').pct, null);
+    assert.equal(tendenciaMismoCorte([], '2026-08-07').pct, null);
+    assert.equal(tendenciaMismoCorte(null, '2026-08-07').actual, 0);
+});
+
+test('las devoluciones (importes negativos) restan', async () => {
+    const { tendenciaMismoCorte } = await cargar();
+    const t = tendenciaMismoCorte([fila('2026-02-05', 300), fila('2026-03-05', -100), fila('2025-02-05', 100)], '2026-08-07');
+    assert.equal(t.actual, 200);
+});
+
+test('el texto del tramo', async () => {
+    const { textoCorte } = await cargar();
+    assert.equal(textoCorte('2026-12-07'), '1 de enero al 7 de diciembre');
+});
+
+test('hay un color por concepto y no se repiten', async () => {
+    const { COLOR_CONCEPTO } = await cargar();
+    const hex = Object.values(COLOR_CONCEPTO).map((c) => c.hex);
+    assert.equal(new Set(hex).size, hex.length);
+    assert.ok(['ahorro', 'aporte', 'prestamo', 'mora', 'nu', 'ganancia'].every((k) => COLOR_CONCEPTO[k]));
+});
