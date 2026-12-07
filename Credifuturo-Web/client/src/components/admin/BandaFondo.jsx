@@ -48,7 +48,9 @@ export default function BandaFondo({ stats, execStats }) {
     const patrimonio = Number(stats?.totalAhorradoGeneral) || 0;
     const caja = Number(stats?.saldoEnBanco) || 0;
     const cartera = Number(stats?.carteraActiva) || 0;
-    const mora = Number(stats?.carteraMora) || 0;
+    // Cartera vencida = cuotas de préstamos con vencimiento superado (`moraCarteraEP`, la misma de la tarjeta «Mora de Cartera»).
+    // NO es `carteraMora`: esa es la penalización acumulada por ahorros no pagados, otro concepto con nombre parecido.
+    const mora = Number(stats?.moraCarteraEP) || 0;
     const moraPct = cartera > 0 ? (mora / cartera) * 100 : (mora > 0 ? 100 : 0);
     const sem = semaforoMora(moraPct);
     const proy = computeFundProjection({ exec: execStats, stats, anioActual: anio });
