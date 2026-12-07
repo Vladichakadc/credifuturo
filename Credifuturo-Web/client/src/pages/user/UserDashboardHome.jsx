@@ -5,7 +5,8 @@ import { PiggyBank, CreditCard, DollarSign, User, Activity, Wallet } from 'lucid
 import { useUi } from '../../context/UiContext';
 import { Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
 import { TrendingUp, ShieldCheck, ActivitySquare, AlertCircle } from 'lucide-react';
-import { COLOR_CONCEPTO, ticksBonitos, tendenciaMismoCorte, textoCorte } from '../../utils/graficos';
+import { COLOR_CONCEPTO, ticksBonitos, tendenciaMismoCorte, textoCorte, acumuladoMensual } from '../../utils/graficos';
+import AhorroAcumulado from '../../components/user/AhorroAcumulado';
 import { hoyISO } from '../../utils/fechas';
 
 const pesos = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
@@ -241,6 +242,7 @@ const UserDashboardHome = () => {
     const [savingsData, setSavingsData] = useState([]);
     const [detailedSavings, setDetailedSavings] = useState({ mensuales: 0, aportes: 0 });
     const [tendencia, setTendencia] = useState(null);
+    const [acumulado, setAcumulado] = useState(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -281,6 +283,8 @@ const UserDashboardHome = () => {
                 
                 setSavingsData(chartData);
                 // Solo el ahorro mensual: el aporte inicial se paga una vez y haría saltar la comparación.
+                // Línea de ahorro acumulado: TODAS las filas del socio (aportes iniciales incluidos), la misma base del «Total Ahorrado».
+                setAcumulado(acumuladoMensual(allSavings.map((r) => ({ date: r.date, amount: r.amount })), hoyISO()));
                 setTendencia(tendenciaMismoCorte(savingsArr.map((r) => ({ date: r.date, amount: r.amount })), hoyISO()));
 
             } catch (err) {
@@ -389,6 +393,8 @@ const UserDashboardHome = () => {
                     </div>
                 </CardContent>
             </Card>
+
+            <AhorroAcumulado acumulado={acumulado} />
 
             <BusinessIntelligenceDashboard balance={balance} savingsData={savingsData} tendencia={tendencia} />
         </div>

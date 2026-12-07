@@ -136,3 +136,57 @@ test('los colores de marca son los de tailwind', async () => {
     assert.equal(COLOR_MARCA.primario, '#166534');
     assert.equal(COLOR_MARCA.profundo, '#052e16');
 });
+
+const cuotaP = (n, estado, valor, interes, extra = {}) => ({ id: n, itemQuantity: n, estado, valorCuotaVariable: valor, valorInteresesAmortizados: interes, mesPago: 'Enero', fechaPagoMax: '2026-01-10', ...extra });
+
+test('amortización: cada cuota es capital + intereses y separa pagadas de pendientes', async () => {
+    const { amortizacionDePrestamo } = await cargar();
+    const r = amortizacionDePrestamo([cuotaP(2, 'Pendiente', 260000, 10000), cuotaP(1, 'Pago', 264000, 14000)]);
+    assert.deepEqual(r.barras.map((b) => b.n), [1, 2]);
+    assert.equal(r.barras[0].capital, 250000);
+    assert.equal(r.barras[0].capitalPagado, 250000);
+    assert.equal(r.barras[1].capitalPendiente, 250000);
+    assert.equal(r.pagadas, 1);
+    assert.equal(r.total, 2);
+    assert.equal(r.capitalPendiente, 250000);
+    assert.equal(r.interesPendiente, 10000);
+});
+
+test('amortización: una cuota prepagada cuenta como pagada y el interés no pasa de la cuota', async () => {
+    const { amortizacionDePrestamo } = await cargar();
+    const r = amortizacionDePrestamo([cuotaP(1, 'Pendiente', 100000, 900000, { esPrepago: true }), cuotaP(2, 'Pendiente', 100000, -5)]);
+    assert.equal(r.barras[0].pagada, true);
+    assert.equal(r.barras[0].interes, 100000);
+    assert.equal(r.barras[0].capital, 0);
+    assert.equal(r.barras[1].interes, 0);
+    assert.equal(r.pagadas, 1);
+});
+
+test('amortización: la etiqueta lleva mes y año, o la cuota si no se pueden leer', async () => {
+    const { amortizacionDePrestamo } = await cargar();
+    const r = amortizacionDePrestamo([cuotaP(1, 'Pago', 1, 0, { mesPago: 'Septiembre', fechaPagoMax: '2026-09-10' }), cuotaP(2, 'Pago', 1, 0, { mesPago: null, fechaPagoMax: null })]);
+    assert.equal(r.barras[0].etiqueta, 'Sep 26');
+    assert.equal(r.barras[1].etiqueta, 'C2');
+    assert.equal(amortizacionDePrestamo(null).total, 0);
+});
+
+test('acumulado: suma mes a mes por fecha de llegada y no deja huecos', async () => {
+    const { acumuladoMensual } = await cargar();
+    const r = acumuladoMensual([{ date: '2026-01-05', amount: 100 }, { date: '2026-01-20', amount: 50 }, { date: '2026-04-05', amount: 200 }], '2026-05-10');
+    assert.deepEqual(r.serie.map((s) => s.label), ['Ene 26', 'Feb 26', 'Mar 26', 'Abr 26', 'May 26']);
+    assert.deepEqual(r.serie.map((s) => s.acum), [150, 150, 150, 350, 350]);
+    assert.equal(r.total, 350);
+});
+
+test('acumulado: una devolución baja la línea y las fechas ilegibles se ignoran', async () => {
+    const { acumuladoMensual } = await cargar();
+    const r = acumuladoMensual([{ date: '2026-01-05', amount: 300 }, { date: '2026-02-05', amount: -100 }, { date: null, amount: 999 }, { date: '2026-02-09', amount: 'x' }], '2026-02-20');
+    assert.deepEqual(r.serie.map((s) => s.acum), [300, 200]);
+});
+
+test('acumulado: cruza el año y sin movimientos no hay serie', async () => {
+    const { acumuladoMensual } = await cargar();
+    const r = acumuladoMensual([{ date: '2025-11-05', amount: 10 }], '2026-02-01');
+    assert.deepEqual(r.serie.map((s) => s.label), ['Nov 25', 'Dic 25', 'Ene 26', 'Feb 26']);
+    assert.equal(acumuladoMensual([], '2026-02-01').serie.length, 0);
+});

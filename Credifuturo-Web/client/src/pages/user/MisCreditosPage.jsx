@@ -13,6 +13,7 @@ import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
 import { formatDate } from '../../utils/excelUtils';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, Cell, PieChart, Pie } from 'recharts';
+import AmortizacionCredito from '../../components/user/AmortizacionCredito';
 import EstadoPrestamosSection from '../../components/EstadoPrestamosSection';
 
 const fmtCOP = v => `$${Number(v || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -654,6 +655,8 @@ const MisCreditosPage = () => {
                                 </Card>
                             </div>
                         )}
+
+                        <AmortizacionCredito payments={payments} />
 
                         {/* Tabla */}
                         {filteredLoans.length === 0 ? (

@@ -101,3 +101,65 @@ export function cascada(pasos) {
     barras.push({ clave: 'total', etiqueta: 'Ganancia total', base: 0, valor: Math.max(0, total), delta: total, acum: total, negativo: false, total: true });
     return { barras, total };
 }
+
+/**
+ * Cómo se paga UN crédito, cuota por cuota: cada cuota es capital + intereses, y está pagada o pendiente.
+ * `cuotas`: las filas de `/my/payments` de ese préstamo. Capital = valor de la cuota − sus intereses (la cuota
+ * programada, no lo que se pagó: un abono extra reescribe saldos pero no cambia lo que dice la cuota). El interés
+ * nunca pasa del valor de la cuota ni baja de cero. Pagada = `Pago` o prepagada (neteada en un retanqueo).
+ * Devuelve `{barras, pagadas, total, capitalPendiente, interesPendiente}`.
+ */
+export function amortizacionDePrestamo(cuotas) {
+    const MES = { enero: 'Ene', febrero: 'Feb', marzo: 'Mar', abril: 'Abr', mayo: 'May', junio: 'Jun', julio: 'Jul', agosto: 'Ago', septiembre: 'Sep', octubre: 'Oct', noviembre: 'Nov', diciembre: 'Dic' };
+    const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+    const orden = [...(cuotas || [])].sort((a, b) => (num(a.itemQuantity) - num(b.itemQuantity)) || (num(a.id) - num(b.id)));
+    let capitalPendiente = 0, interesPendiente = 0, pagadas = 0;
+    const barras = orden.map((c, i) => {
+        const valor = Math.max(0, num(c.valorCuotaVariable));
+        const interes = Math.min(valor, Math.max(0, num(c.valorInteresesAmortizados)));
+        const capital = valor - interes;
+        const pagada = String(c.estado ?? '').trim().toLowerCase() === 'pago' || c.esPrepago === true || c.esPrepago === 1;
+        if (pagada) pagadas++; else { capitalPendiente += capital; interesPendiente += interes; }
+        const mes = MES[String(c.mesPago ?? '').trim().toLowerCase()];
+        const anio = String(c.fechaPagoMax ?? '').slice(0, 4);
+        return {
+            n: num(c.itemQuantity) || i + 1,
+            etiqueta: mes && /^\d{4}$/.test(anio) ? `${mes} ${anio.slice(2)}` : `C${num(c.itemQuantity) || i + 1}`,
+            capital, interes, valor, pagada,
+            capitalPagado: pagada ? capital : 0, capitalPendiente: pagada ? 0 : capital,
+            interesPagado: pagada ? interes : 0, interesPendiente: pagada ? 0 : interes,
+        };
+    });
+    return { barras, pagadas, total: barras.length, capitalPendiente: Math.round(capitalPendiente), interesPendiente: Math.round(interesPendiente) };
+}
+
+/**
+ * Lo ahorrado, acumulado mes a mes, desde el primer movimiento hasta el mes de hoy (los meses sin movimiento repiten
+ * el acumulado: una línea sin huecos). `filas`: `{date:'YYYY-MM-DD', amount}` — se agrupa por la FECHA en que el dinero
+ * llegó, no por el período que abona (un socio que paga todo el año en enero ya tiene ese dinero en enero). Las
+ * devoluciones (importes negativos) bajan la línea. Todo se lee como texto, sin objetos Date.
+ * Devuelve `{serie:[{key,label,flujo,acum}], total}`; sin movimientos, serie vacía.
+ */
+export function acumuladoMensual(filas, hoyISO) {
+    const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const porMes = new Map();
+    for (const r of filas || []) {
+        const m = /^(\d{4})-(\d{2})/.exec(String(r?.date ?? ''));
+        const v = Number(r?.amount);
+        if (!m || !Number.isFinite(v)) continue;
+        const k = Number(m[1]) * 12 + (Number(m[2]) - 1);
+        porMes.set(k, (porMes.get(k) || 0) + v);
+    }
+    if (!porMes.size) return { serie: [], total: 0 };
+    const hoyK = Number(String(hoyISO).slice(0, 4)) * 12 + (Number(String(hoyISO).slice(5, 7)) - 1);
+    const desde = Math.min(...porMes.keys());
+    const hasta = Math.max(hoyK, ...porMes.keys());
+    const serie = [];
+    let acum = 0;
+    for (let k = desde; k <= hasta; k++) {
+        const flujo = porMes.get(k) || 0;
+        acum += flujo;
+        serie.push({ key: k, label: `${MES[k % 12]} ${String(Math.floor(k / 12)).slice(2)}`, flujo, acum });
+    }
+    return { serie, total: acum };
+}
