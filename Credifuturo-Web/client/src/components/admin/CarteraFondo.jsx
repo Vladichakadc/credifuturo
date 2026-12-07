@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import api from '../../config/api';
 import { MESES, fmt, fmtCorto } from '../../utils/savingsSeries';
 import { COLOR_CONCEPTO, ticksBonitos } from '../../utils/graficos';
@@ -89,14 +89,17 @@ export default function CarteraFondo({ stats }) {
                     <>
                         <div className="h-48">
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={barras} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+                                <BarChart data={barras} margin={{ top: 18, right: 4, bottom: 0, left: 0 }}>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
                                     <XAxis dataKey="etiqueta" tick={{ fontSize: 11 }} tickLine={false} />
                                     <YAxis ticks={ticks} domain={[0, tope]} tickFormatter={fmtCorto} tick={{ fontSize: 11 }} width={48} tickLine={false} axisLine={false} />
                                     <Tooltip content={<TooltipRecaudo />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
                                     <Bar dataKey="capital" stackId="a" isAnimationActive={false} fill={COLOR_CAPITAL}
                                         shape={(p) => <rect x={p.x} y={p.y} width={p.width} height={p.height} fill={p.payload.vencido ? COLOR_VENCIDO : COLOR_CAPITAL} />} />
-                                    <Bar dataKey="interes" stackId="a" isAnimationActive={false} fill={COLOR_INTERES} />
+                                    <Bar dataKey="interes" stackId="a" isAnimationActive={false} fill={COLOR_INTERES}>
+                                        {/* Etiqueta = el TOTAL del mes, encima de la pila: se lee sin pasar el cursor. */}
+                                        <LabelList dataKey="total" position="top" formatter={fmtCorto} style={{ fontSize: 10, fontWeight: 700, fill: '#374151' }} />
+                                    </Bar>
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>

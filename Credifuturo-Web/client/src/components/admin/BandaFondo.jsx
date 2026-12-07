@@ -73,6 +73,11 @@ export default function BandaFondo({ stats, execStats }) {
                         </ResponsiveContainer>
                     </div>
                 )}
+                {puntos.length > 1 && (
+                    <div className="flex justify-between text-[10px] text-gray-400 font-semibold -mt-0.5">
+                        <span>{puntos[0].label}</span><span>{puntos[puntos.length - 1].label}</span>
+                    </div>
+                )}
             </Tile>
             <Tile titulo="Caja disponible" valor={fmtCorto(caja)} color={COLOR_CONCEPTO.nu.hex}
                 pie={patrimonio > 0 ? `${((caja / patrimonio) * 100).toFixed(0)} % del patrimonio está líquido · ${fmt(caja)}` : fmt(caja)} />

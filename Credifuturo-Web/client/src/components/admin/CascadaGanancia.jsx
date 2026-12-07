@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Bar, BarChart, Cell, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, Cell, CartesianGrid, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmt, fmtCorto } from '../../utils/savingsSeries';
 import { COLOR_CONCEPTO, COLOR_MARCA, cascada, ticksBonitos } from '../../utils/graficos';
 import { computeFundProjection } from '../../utils/fundProjection';
@@ -62,7 +62,7 @@ export default function CascadaGanancia({ stats, execStats }) {
                 <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                     <div className="md:col-span-3 h-52">
                         <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={datos.barras} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+                            <BarChart data={datos.barras} margin={{ top: 20, right: 4, bottom: 0, left: 0 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
                                 <XAxis dataKey="etiqueta" tick={{ fontSize: 10 }} tickLine={false} interval={0} />
                                 <YAxis ticks={ticks} domain={[0, topeEje]} tickFormatter={fmtCorto} tick={{ fontSize: 11 }} width={48} tickLine={false} axisLine={false} />
@@ -71,6 +71,8 @@ export default function CascadaGanancia({ stats, execStats }) {
                                 <Bar dataKey="base" stackId="c" fill="transparent" isAnimationActive={false} />
                                 <Bar dataKey="valor" stackId="c" isAnimationActive={false}>
                                     {datos.barras.map((b) => <Cell key={b.clave} fill={COLOR_PASO[b.clave] || COLOR_MARCA.primario} />)}
+                                    {/* Cada barra dice cuánto aporta (y la última, el total) sin pasar el cursor. */}
+                                    <LabelList dataKey="delta" position="top" formatter={fmtCorto} style={{ fontSize: 11, fontWeight: 800, fill: COLOR_MARCA.profundo }} />
                                 </Bar>
                             </BarChart>
                         </ResponsiveContainer>
