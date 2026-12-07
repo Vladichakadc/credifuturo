@@ -7043,6 +7043,43 @@ router.get('/executive-stats', async (req, res) => {
 // el admin edita un único saldo acumulado, sin histórico. Se expone solo el
 // cierre por año (AppSetting rentabilidadCajaNUCierre{año}) y se marca como
 // `sinSerieMensual` para que la UI no finja una precisión que no existe.
+// Cartera viva del fondo para el Panel Principal: capital en la calle y recaudo esperado mes a mes. SOLO admin
+// (no está en ninguna tabla de acceso, así que cae en el requireRole('admin') por defecto). Las definiciones
+// viven en services/carteraFondo.js; aquí solo se leen las filas y se resuelve el mes de cada cuota con
+// safeParseDateAdmin, porque las importadas traen `fechaPagoMax` como YYYY-DD-MM.
+router.get('/fund/cartera', async (req, res) => {
+    try {
+        const { ESTADOS_VIGENTES } = require('../services/deuda');
+        const { recaudoPorMes, capitalEnLaCalle } = require('../services/carteraFondo');
+        const { Op } = require('sequelize');
+        const vivos = await DisbursedLoan.findAll({ where: { estado: { [Op.in]: ESTADOS_VIGENTES } }, raw: true });
+        const ids = vivos.map(p => String(p.idVm ?? '').trim()).filter(Boolean);
+        const filas = ids.length ? await LoanPayment.findAll({ where: { idVm: { [Op.in]: ids } }, raw: true }) : [];
+        const porPrestamo = new Map(ids.map(id => [id, []]));
+        for (const f of filas) { const k = String(f.idVm ?? '').trim(); if (porPrestamo.has(k)) porPrestamo.get(k).push(f); }
+
+        const capital = capitalEnLaCalle(vivos.map(p => ({ valorPrestado: parseFloat(p.valorPrestado || p.monto || 0), cuotas: porPrestamo.get(String(p.idVm ?? '').trim()) || [] })));
+
+        const sinPagar = [];
+        for (const f of filas) {
+            if (!porPrestamo.has(String(f.idVm ?? '').trim())) continue;
+            if (String(f.estado ?? '').trim().toLowerCase() === 'pago' || f.esPrepago === true || f.esPrepago === 1) continue;
+            const fecha = safeParseDateAdmin(f.fechaPagoMax, f.mesPago);
+            const valor = Math.max(0, (parseFloat(f.valorCuotaVariable) || 0) - (parseFloat(f.valorCuotaPago) || 0));
+            sinPagar.push({
+                anio: fecha && !isNaN(fecha) ? fecha.getFullYear() : NaN,
+                mes: fecha && !isNaN(fecha) ? fecha.getMonth() + 1 : NaN,
+                valor,
+                interes: parseFloat(f.valorInteresesAmortizados) || 0,
+            });
+        }
+        res.json({ hoy: hoyISOFondo(), capitalEnLaCalle: capital, recaudo: recaudoPorMes(sinPagar, hoyISOFondo(), 6) });
+    } catch (e) {
+        console.error('[fund/cartera]', e);
+        res.status(500).json({ error: 'No se pudo calcular la cartera del fondo' });
+    }
+});
+
 router.get('/year-comparison', async (req, res) => {
     try {
         const sequelize = require('../config/database');
