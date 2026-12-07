@@ -18,6 +18,7 @@ import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import FinancialChart from '../../components/admin/FinancialChart';
 import BandaFondo from '../../components/admin/BandaFondo';
 import CarteraFondo from '../../components/admin/CarteraFondo';
+import CascadaGanancia from '../../components/admin/CascadaGanancia';
 import { COLOR_CONCEPTO } from '../../utils/graficos';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
 import { useVisibilidad } from '../../context/VisibilidadContext';
@@ -1162,6 +1163,7 @@ const DashboardHome = () => {
             </div>
             <BandaFondo stats={stats} execStats={execStats} />
             {isAdmin && <CarteraFondo stats={stats} />}
+            <CascadaGanancia stats={stats} execStats={execStats} />
             {/* Este bloque es EXACTAMENTE el mismo componente que pinta la página
                 "Inteligencia Financiera" — alerta operativa, banda de KPIs,
                 comparador interanual, "Resultados del Año" y diagnóstico. Estaba
