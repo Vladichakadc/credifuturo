@@ -3,8 +3,12 @@ import api from '../../config/api';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { PiggyBank, CreditCard, DollarSign, User, Activity, Wallet } from 'lucide-react';
 import { useUi } from '../../context/UiContext';
-import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
+import { Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList } from 'recharts';
 import { TrendingUp, ShieldCheck, ActivitySquare, AlertCircle } from 'lucide-react';
+import { COLOR_CONCEPTO, ticksBonitos, tendenciaMismoCorte, textoCorte } from '../../utils/graficos';
+import { hoyISO } from '../../utils/fechas';
+
+const pesos = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
 
 const StatCard = ({ title, value, description, icon: Icon, color, isDark = false, textColor }) => (
     <Card className="transition-all duration-200 overflow-hidden relative">
@@ -19,63 +23,61 @@ const StatCard = ({ title, value, description, icon: Icon, color, isDark = false
     </Card>
 );
 
-const BusinessIntelligenceDashboard = ({ balance, savingsData }) => {
+const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
     if (!balance || !savingsData) return null;
 
     const totalSavings = Number(balance.totalSavings || 0);
     const debt = Number(balance.debt || 0);
-    const totalVolume = totalSavings + debt;
+    // Ahorro neto de deuda: lo que le quedaría al socio si pagara todo lo que debe con lo que ahorró. Sumar ahorro y deuda
+    // (el «volumen») no responde ninguna pregunta: la deuda del socio no es parte de su capital.
+    const ahorroNeto = totalSavings - debt;
 
-    const pieData = [
-        { name: 'Total Ahorrado', value: totalSavings, color: '#10b981' }, 
-        { name: 'Cartera Activa', value: debt, color: '#ef4444' }      
-    ].filter(d => d.value > 0);
+    // Datos del gráfico anual: el año en curso se rotula «(a hoy)» porque su barra es parcial, y las marcas del eje salen redondas.
+    const anioHoy = String(new Date().getFullYear());
+    savingsData = savingsData.map((d) => ({ ...d, etiqueta: d.year === anioHoy ? `${d.year} (a hoy)` : d.year, parcial: d.year === anioHoy }));
+    const ticksAhorro = ticksBonitos(Math.max(0, ...savingsData.map((d) => d.ahorros)));
+
+    // Ahorro frente a deuda, en la MISMA escala que parte de cero: dos barras que se pueden comparar a simple vista.
+    const comparacion = [
+        { name: 'Tu ahorro', value: totalSavings, color: COLOR_CONCEPTO.ahorro.hex },
+        { name: 'Tu deuda', value: debt, color: COLOR_CONCEPTO.prestamo.hex },
+    ];
+    const { ticks: ticksComparacion, tope: topeComparacion } = ticksBonitos(Math.max(totalSavings, debt));
 
     // Cálculos de Inteligencia de Negocios
     const solvencyRatio = debt === 0 ? 100 : ((totalSavings / debt) * 100);
     const isSolid = totalSavings >= debt;
 
-    let growthText = "Sin datos suficientes";
+    // Tendencia: lo ahorrado en el año en curso frente al MISMO TRAMO del año anterior. Comparar el año a medias con el
+    // anterior completo medía el calendario: en agosto cualquiera aparecía con -40 %.
+    let growthText = 'Sin datos suficientes';
     let growthIcon = <ActivitySquare className="h-5 w-5 text-gray-400" />;
-    let growthColor = "text-gray-600";
-
-    if (savingsData.length >= 2) {
-        const sortedData = [...savingsData].sort((a, b) => b.year - a.year);
-        const lastYear = sortedData[0].ahorros;
-        const previousYear = sortedData[1].ahorros;
-        if (previousYear > 0) {
-            const growth = ((lastYear - previousYear) / previousYear) * 100;
-            if (growth > 0) {
-                growthText = `+${growth.toFixed(1)}% vs anterior`;
-                growthIcon = <TrendingUp className="h-5 w-5 text-emerald-500" />;
-                growthColor = "text-emerald-600";
-            } else {
-                growthText = `${growth.toFixed(1)}% vs anterior`;
-                growthIcon = <TrendingUp className="h-5 w-5 text-red-500 rotate-180" />;
-                growthColor = "text-red-600";
-            }
+    let growthColor = 'text-gray-600';
+    let growthNota = 'Todavía no hay un año anterior con qué comparar';
+    if (tendencia) {
+        const tramo = textoCorte(hoyISO());
+        if (tendencia.pct !== null) {
+            const sube = tendencia.pct >= 0;
+            growthText = `${sube ? '+' : ''}${tendencia.pct.toFixed(1).replace('.', ',')} %`;
+            growthIcon = <TrendingUp className={`h-5 w-5 ${sube ? 'text-emerald-500' : 'text-red-500 rotate-180'}`} />;
+            growthColor = sube ? 'text-emerald-600' : 'text-red-600';
+            growthNota = `Ahorro mensual de ${tendencia.anioActual} frente al mismo tramo de ${tendencia.anioPrevio} (${tramo})`;
+        } else if (tendencia.actual > 0) {
+            growthText = 'Primer año de ahorro';
+            growthIcon = <TrendingUp className="h-5 w-5 text-emerald-500" />;
+            growthNota = `Aún no hay ahorro de ${tendencia.anioPrevio} en el mismo tramo para comparar`;
         }
-    } else if (savingsData.length === 1) {
-        growthText = "Primer año de ahorro activo";
-        growthIcon = <TrendingUp className="h-5 w-5 text-emerald-500" />;
-        growthColor = "text-emerald-600";
     }
 
-    const CustomPieTooltip = ({ active, payload }) => {
-        if (active && payload && payload.length) {
-            const data = payload[0].payload;
-            const percentage = ((data.value / totalVolume) * 100).toFixed(1);
-            return (
-                <div className="bg-white p-3 border border-gray-200 shadow-lg rounded-lg">
-                    <p className="text-sm font-bold text-gray-800 mb-1">{data.name}</p>
-                    <p className="text-sm font-mono text-gray-900">
-                        Valor: <span className="font-bold flex-1 text-right" style={{ color: data.color }}>${Number(data.value).toLocaleString('es-CO')}</span>
-                    </p>
-                    <p className="text-xs text-gray-500 mt-1">Representa el {percentage}% del volumen financiero</p>
-                </div>
-            );
-        }
-        return null;
+    const TooltipComparacion = ({ active, payload }) => {
+        if (!active || !payload?.length) return null;
+        const d = payload[0].payload;
+        return (
+            <div className="bg-white p-3 border border-gray-200 shadow-lg rounded-lg">
+                <p className="text-sm font-bold text-gray-800 mb-1">{d.name}</p>
+                <p className="text-sm text-gray-900 tabular-nums"><span className="font-bold" style={{ color: d.color }}>{pesos(d.value)}</span></p>
+            </div>
+        );
     };
 
     const CustomBarTooltip = ({ active, payload, label }) => {
@@ -83,8 +85,9 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData }) => {
             return (
                 <div className="bg-white p-3 border border-gray-200 shadow-lg rounded-lg">
                     <p className="text-sm font-bold text-gray-800 mb-1">Año {label}</p>
-                    <p className="text-sm font-mono text-gray-900">
-                        Total Ahorrado: <span className="font-bold text-emerald-600">${Number(payload[0].value).toLocaleString('es-CO')}</span>
+                    {payload[0].payload.parcial && <p className="text-[11px] text-gray-500 mb-1">Año en curso, hasta hoy</p>}
+                    <p className="text-sm text-gray-900 tabular-nums">
+                        Ahorrado: <span className="font-bold text-emerald-600">${Number(payload[0].value).toLocaleString('es-CO')}</span>
                     </p>
                 </div>
             );
@@ -109,22 +112,22 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData }) => {
                             <DollarSign className="h-6 w-6 text-emerald-600" />
                         </div>
                         <div className="w-full">
-                            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Volumen Total</p>
-                            <p className="text-2xl font-bold text-gray-900 font-mono">${Number(totalVolume).toLocaleString('es-CO')}</p>
+                            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Tu ahorro neto de deuda</p>
+                            <p className={`text-2xl font-bold tabular-nums ${ahorroNeto < 0 ? 'text-red-600' : 'text-gray-900'}`}>{ahorroNeto < 0 ? '−' : ''}{pesos(Math.abs(ahorroNeto))}</p>
                             <div className="mt-2 space-y-1.5 border-t border-emerald-100 pt-2 w-full pr-4">
                                 <div className="flex items-center justify-between text-xs">
                                     <span className="text-gray-600 flex items-center gap-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                                        Activos (Ahorro)
+                                        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: COLOR_CONCEPTO.ahorro.hex }}></span>
+                                        Tu ahorro
                                     </span>
-                                    <span className="font-semibold text-emerald-700">${Number(totalSavings).toLocaleString('es-CO')}</span>
+                                    <span className={`font-semibold tabular-nums ${COLOR_CONCEPTO.ahorro.texto}`}>{pesos(totalSavings)}</span>
                                 </div>
                                 <div className="flex items-center justify-between text-xs">
                                     <span className="text-gray-600 flex items-center gap-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-red-500"></span>
-                                        Pasivos (Deuda)
+                                        <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: COLOR_CONCEPTO.prestamo.hex }}></span>
+                                        Lo que debes
                                     </span>
-                                    <span className="font-semibold text-red-700">${Number(debt).toLocaleString('es-CO')}</span>
+                                    <span className={`font-semibold tabular-nums ${COLOR_CONCEPTO.prestamo.texto}`}>{pesos(debt)}</span>
                                 </div>
                             </div>
                         </div>
@@ -135,7 +138,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData }) => {
                         </div>
                         <div>
                             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Índice de Solidez</p>
-                            <p className="text-2xl font-bold text-gray-900">{solvencyRatio > 999 ? '>999' : solvencyRatio.toFixed(1)}<span className="text-lg text-gray-500 ml-0.5">%</span></p>
+                            <p className="text-2xl font-bold text-gray-900 tabular-nums">{solvencyRatio > 999 ? '>999' : solvencyRatio.toFixed(1).replace('.', ',')}<span className="text-lg text-gray-500 ml-0.5">%</span></p>
                             <p className="text-xs text-gray-500 mt-1">{isSolid ? 'Cobertura total de deuda' : 'Deuda supera el ahorro'}</p>
                         </div>
                     </div>
@@ -146,7 +149,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData }) => {
                         <div>
                             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Tendencia de Ahorro</p>
                             <p className={`text-xl font-bold ${growthColor}`}>{growthText}</p>
-                            <p className="text-xs text-gray-500 mt-1.5">Variación interanual</p>
+                            <p className="text-xs text-gray-500 mt-1.5 leading-snug">{growthNota}</p>
                         </div>
                     </div>
                 </div>
@@ -154,56 +157,51 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData }) => {
                 {/* Charts Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-gray-100">
                     
-                    {/* Left Chart: Distribución */}
+                    {/* Left Chart: ahorro frente a deuda — dos barras en la misma escala, desde cero */}
                     <div className="p-6">
-                        <h3 className="text-sm font-semibold text-gray-700 mb-6 text-center">Distribución de Capital</h3>
-                        {totalVolume === 0 ? (
-                            <div className="h-[260px] flex items-center justify-center text-gray-400 text-sm">Sin datos financieros para graficar</div>
+                        <h3 className="text-sm font-semibold text-gray-700 text-center">Tu ahorro frente a tu deuda</h3>
+                        <p className="text-[11px] text-gray-500 text-center mb-4">$ COP · lo que tienes ahorrado y lo que aún debes</p>
+                        {totalSavings === 0 && debt === 0 ? (
+                            <div className="h-[220px] flex items-center justify-center text-gray-400 text-sm">Sin datos financieros para graficar</div>
                         ) : (
-                            <div className="h-[260px] w-full relative">
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <PieChart>
-                                        <Pie
-                                            data={pieData}
-                                            cx="50%"
-                                            cy="50%"
-                                            innerRadius={60}
-                                            outerRadius={95}
-                                            paddingAngle={4}
-                                            dataKey="value"
-                                            stroke="none"
-                                        >
-                                            {pieData.map((entry, index) => (
-                                                <Cell key={`cell-${index}`} fill={entry.color} />
-                                            ))}
-                                        </Pie>
-                                        <Tooltip content={<CustomPieTooltip />} />
-                                        <Legend 
-                                            verticalAlign="bottom" 
-                                            height={30} 
-                                            iconType="circle" 
-                                            wrapperStyle={{ fontSize: '12px', fontWeight: '500', color: '#4b5563' }}
-                                        />
-                                    </PieChart>
-                                </ResponsiveContainer>
-                                {/* Center metric */}
-                                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none mt-[-15px]">
-                                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Activos</span>
-                                    <span className="text-lg font-bold text-gray-800">{((totalSavings / totalVolume) * 100).toFixed(0)}%</span>
+                            <>
+                                <div className="h-[170px] w-full" role="img" aria-label={`Tu ahorro ${pesos(totalSavings)}; tu deuda ${pesos(debt)}`}>
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart data={comparacion} layout="vertical" margin={{ top: 5, right: 90, left: 10, bottom: 0 }}>
+                                            <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e5e7eb" />
+                                            <XAxis type="number" domain={[0, topeComparacion]} ticks={ticksComparacion} axisLine={false} tickLine={false}
+                                                tick={{ fill: '#9ca3af', fontSize: 11 }}
+                                                tickFormatter={(v) => v === 0 ? '$0' : v >= 1000000 ? `$${+(v / 1000000).toFixed(1)}M`.replace('.', ',') : `$${Math.round(v / 1000)}k`} />
+                                            <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} width={84} tick={{ fill: "#374151", fontSize: 12, fontWeight: 600 }} />
+                                            <Tooltip content={<TooltipComparacion />} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
+                                            <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={34} animationDuration={900}>
+                                                {comparacion.map((d) => <Cell key={d.name} fill={d.color} />)}
+                                                <LabelList dataKey="value" position="right" formatter={pesos} style={{ fill: '#374151', fontSize: 12, fontWeight: 700 }} />
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
                                 </div>
-                            </div>
+                                <p className="text-xs text-gray-600 text-center mt-3">
+                                    {debt === 0
+                                        ? 'No tienes deuda con el fondo: todo tu ahorro está libre.'
+                                        : isSolid
+                                            ? `Por cada $1 que debes tienes ${(totalSavings / debt).toFixed(1).replace('.', ',')} ahorrados.`
+                                            : `Tu deuda supera tu ahorro en ${pesos(debt - totalSavings)}.`}
+                                </p>
+                            </>
                         )}
                     </div>
 
                     {/* Right Chart: Histórico de Ahorro */}
                     <div className="p-6">
-                        <h3 className="text-sm font-semibold text-gray-700 mb-6 text-center">Evolución de Ahorros por Año</h3>
+                        <h3 className="text-sm font-semibold text-gray-700 text-center">Evolución de Ahorros por Año</h3>
+                        <p className="text-[11px] text-gray-500 text-center mb-4">$ COP · por año de pago; el año en curso va hasta hoy</p>
                         {savingsData.length === 0 ? (
                             <div className="h-[260px] flex items-center justify-center text-gray-400 text-sm">Sin historial de ahorros</div>
                         ) : (
                             <div className="h-[260px] w-full">
                                 <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={savingsData} margin={{ top: 25, right: 10, left: -20, bottom: 0 }}>
+                                    <BarChart data={savingsData} margin={{ top: 25, right: 10, left: 0, bottom: 0 }}>
                                         <defs>
                                             <linearGradient id="barGradBI" x1="0" y1="0" x2="0" y2="1">
                                                 <stop offset="0%" stopColor="#10b981" />
@@ -211,12 +209,15 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData }) => {
                                             </linearGradient>
                                         </defs>
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                                        <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 11, fontWeight: 600 }} dy={6} />
-                                        <YAxis 
-                                            axisLine={false} 
-                                            tickLine={false} 
+                                        <XAxis dataKey="etiqueta" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 11, fontWeight: 600 }} dy={6} />
+                                        <YAxis
+                                            axisLine={false}
+                                            tickLine={false}
+                                            width={48}
+                                            domain={[0, ticksAhorro.tope]}
+                                            ticks={ticksAhorro.ticks}
                                             tick={{ fill: '#9ca3af', fontSize: 11 }}
-                                            tickFormatter={(value) => `$${value >= 1000000 ? (value/1000000).toFixed(1) + 'M' : value >= 1000 ? (value/1000).toFixed(0) + 'k' : value}`}
+                                            tickFormatter={(v) => v === 0 ? '$0' : v >= 1000000 ? `$${+(v / 1000000).toFixed(1)}M`.replace('.', ',') : `$${Math.round(v / 1000)}k`}
                                         />
                                         <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'rgba(16, 185, 129, 0.05)' }} />
                                         <Bar dataKey="ahorros" fill="url(#barGradBI)" radius={[6, 6, 0, 0]} maxBarSize={45} animationDuration={1500} animationEasing="ease-out">
@@ -239,6 +240,7 @@ const UserDashboardHome = () => {
     const [balance, setBalance] = useState({ balance: 0, debt: 0, totalSavings: 0 });
     const [savingsData, setSavingsData] = useState([]);
     const [detailedSavings, setDetailedSavings] = useState({ mensuales: 0, aportes: 0 });
+    const [tendencia, setTendencia] = useState(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -278,6 +280,8 @@ const UserDashboardHome = () => {
                     }));
                 
                 setSavingsData(chartData);
+                // Solo el ahorro mensual: el aporte inicial se paga una vez y haría saltar la comparación.
+                setTendencia(tendenciaMismoCorte(savingsArr.map((r) => ({ date: r.date, amount: r.amount })), hoyISO()));
 
             } catch (err) {
                 console.error('Error fetching dashboard data:', err);
@@ -320,7 +324,7 @@ const UserDashboardHome = () => {
                     value={`$${Number(detailedSavings.aportes).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
                     description="Suma aportes iniciales"
                     icon={Wallet}
-                    color="text-blue-500"
+                    color="text-amber-500"
                 />
                 <StatCard
                     title="Ahorro Total"
@@ -334,7 +338,7 @@ const UserDashboardHome = () => {
                     value={`$${Number(balance.debt || 0).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
                     description="Suma cuotas pendientes"
                     icon={CreditCard}
-                    color="text-red-500"
+                    color="text-blue-600"
                 />
                 <StatCard
                     title="Estado Cuenta"
@@ -386,7 +390,7 @@ const UserDashboardHome = () => {
                 </CardContent>
             </Card>
 
-            <BusinessIntelligenceDashboard balance={balance} savingsData={savingsData} />
+            <BusinessIntelligenceDashboard balance={balance} savingsData={savingsData} tendencia={tendencia} />
         </div>
     );
 };

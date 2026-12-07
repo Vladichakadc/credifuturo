@@ -107,9 +107,9 @@ const MiPanelPage = () => {
                 const f = parseFecha(r.date);
                 return s + (f && f.getFullYear() === anio ? Number(r.amount || 0) : 0);
             }, 0);
-        const base = total - aportadoEsteAnio;
-        const pct = base > 0 ? (aportadoEsteAnio / base) * 100 : null;
-        return { total, totalAhorros, totalAportes, aportadoEsteAnio, pct };
+        // Antes aquí se calculaba un «+236 %» sobre el patrimonio de inicio de año. Era lo APORTADO dividido entre lo que
+        // había, no rendimiento: para un socio nuevo se disparaba y se leía como crecimiento de su ahorro. Ahora se dice lo que es.
+        return { total, totalAhorros, totalAportes, aportadoEsteAnio };
     }, [balance, savings, aportes, hoy]);
 
     // Barras de los últimos 12 meses (valorAhorrado neto acreditado por mes)
@@ -371,8 +371,7 @@ const MiPanelPage = () => {
                         {patrimonio.aportadoEsteAnio > 0 && (
                             <span className="flex items-center gap-1 font-semibold text-brand-light">
                                 <TrendingUp className="h-3.5 w-3.5" />
-                                +{fmt(patrimonio.aportadoEsteAnio)} en {hoy.getFullYear()}
-                                {patrimonio.pct != null && isFinite(patrimonio.pct) ? ` (+${patrimonio.pct.toFixed(1)}%)` : ''}
+                                Aportaste {fmt(patrimonio.aportadoEsteAnio)} en {hoy.getFullYear()}
                             </span>
                         )}
                     </div>
@@ -384,8 +383,8 @@ const MiPanelPage = () => {
                                 className="flex-1 flex flex-col items-center min-w-0"
                                 title={`${b.mesLabel} ${b.anio}: ${fmt(b.valor)}`}
                             >
-                                <span className={`text-[8px] font-bold leading-none mb-1 truncate max-w-full ${
-                                    i === sparkline.length - 1 ? 'text-brand-gold' : 'text-white/60'
+                                <span className={`text-[10px] font-bold leading-none mb-1 truncate max-w-full ${
+                                    i === sparkline.length - 1 ? 'text-brand-gold' : 'text-white/80'
                                 }`}>
                                     {fmtCorto(b.valor)}&nbsp;
                                 </span>
@@ -395,15 +394,15 @@ const MiPanelPage = () => {
                                         style={{ height: `${Math.max(b.pct, 4)}%` }}
                                     />
                                 </div>
-                                <span className={`text-[8px] font-bold leading-none mt-1 uppercase ${
-                                    i === sparkline.length - 1 ? 'text-brand-gold' : 'text-white/40'
+                                <span className={`text-[10px] font-bold leading-none mt-1 uppercase ${
+                                    i === sparkline.length - 1 ? 'text-brand-gold' : 'text-white/70'
                                 }`}>
                                     {b.mesLabel}
                                 </span>
                             </div>
                         ))}
                     </div>
-                    <p className="text-[10px] text-white/40 mt-1.5">
+                    <p className="text-[11px] text-white/60 mt-1.5">
                         Ahorro acreditado por mes ($ COP) · {sparkline[0]?.mesLabel} {sparkline[0]?.anio} – {sparkline[11]?.mesLabel} {sparkline[11]?.anio}
                     </p>
                     {proyeccion && proyeccion.mesesFaltantes > 0 && (
