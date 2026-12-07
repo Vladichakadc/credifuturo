@@ -209,6 +209,27 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
             ? `${mensualPct}% es ahorro mensual recurrente y ${aportesPct}% son aportes iniciales de socios nuevos.`
             : 'El 100% proviene del ahorro mensual recurrente de los socios — la señal más sana de disciplina de ahorro.';
     })();
+    // ── Año siguiente (2027): lo que YA existe, como cuarta referencia de cada tarjeta ──────────────────────────
+    // No es un resultado, es lo registrado o agendado. Solo se pinta si el servidor habla del año que toca
+    // (baseline + 2) y solo en las tarjetas que tienen un valor para ese año: el patrimonio es un saldo a una fecha
+    // y la mora se acredita por período, así que ahí no hay nada que mostrar y se dice en la nota de la sección.
+    const anioSig = baselineAnio + 2;
+    const sig = yearCmp?.siguienteAnio?.anio === anioSig ? yearCmp.siguienteAnio : null;
+    const fmtMonto = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
+    const siguienteAhorro = sig ? {
+        anio: anioSig, valor: ahorroPorAnioArr.find(a => Number(a.anio) === anioSig)?.total || 0,
+        etiqueta: 'ya acreditado', nota: 'ahorro de socios que ya pagaron por adelantado ese año',
+    } : null;
+    const siguientePrestamos = sig ? {
+        anio: anioSig, valor: sig.colocacion, etiqueta: 'ya desembolsado', nota: 'créditos con fecha de ese año',
+    } : null;
+    const siguienteIntereses = sig ? {
+        anio: anioSig, valor: sig.intereses.total, etiqueta: 'agendado',
+        nota: `${fmtMonto(sig.intereses.agendado)} por cobrar en cuotas que vencen ese año y ${fmtMonto(sig.intereses.cobrado)} ya cobrados por adelantado`,
+    } : null;
+    const siguienteNU = (sig && sig.nu !== null) ? {
+        anio: anioSig, valor: sig.nu, etiqueta: 'cierre guardado', nota: 'el cierre de ese año que el administrador ya registró',
+    } : null;
     // El numerador es la MISMA cifra que la tarjeta muestra en grande (la ganancia
     // acumulada del año, incluida la cuenta NU), para que el porcentaje y el monto
     // no puedan contar historias distintas.
@@ -1005,6 +1026,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                             {nombreMesCorte
                                 ? `Año en curso frente a ${baselineAnio}, medido hasta el ${nombreMesCorte} en ambos años`
                                 : `¿Cómo vamos comparado con ${baselineAnio}?`}
+                            {sig && ` · En gris, lo que ya está registrado o agendado para ${anioSig} (aún no es un resultado). El patrimonio y los cobros por pagos tardíos no tienen valor de ${anioSig}.`}
                         </p>
                     </div>
                 </div>
@@ -1019,6 +1041,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         actual={ahorroActualTotal}
                         fraccionAnio={fraccionAnio}
                         nota={ahorroComposicionNota}
+                        siguiente={siguienteAhorro}
                         onExpand={() => setExpandComp('ahorro')}
                     />
                     <YearProgressCard
@@ -1029,6 +1052,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         totalPrev={baselinePrestamos}
                         actual={colocacionActualYtd}
                         fraccionAnio={fraccionAnio}
+                        siguiente={siguientePrestamos}
                         onExpand={() => setExpandComp('prestamos')}
                     />
                     {/* El patrimonio es un SALDO a una fecha, no un acumulado del
@@ -1054,6 +1078,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         actual={interesesActualYtd}
                         proyeccion={proyeccionIntereses}
                         fraccionAnio={fraccionAnio}
+                        siguiente={siguienteIntereses}
                         nota={`Además hay ${'$'}${Number(Math.max(0, (stats.totalIntereses || 0) - (stats.totalInteresesPagados || 0))).toLocaleString('es-CO', { maximumFractionDigits: 0 })} en intereses por cobrar: cuotas que los socios aún no han pagado. Cuando se paguen, se sumarán a esta cifra.`}
                         onExpand={() => setExpandComp('intereses')}
                     />
@@ -1068,6 +1093,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         actual={stats.rentabilidadCajaNU || 0}
                         proyeccion={proyeccionCajaNU}
                         fraccionAnio={fraccionAnio}
+                        siguiente={siguienteNU}
                         nota="Saldo actualizado a mano por el administrador según el extracto más reciente — no tiene registro mensual, por eso el estimado de cierre es una extrapolación simple."
                         onExpand={() => setExpandComp('nu')}
                     />
@@ -1091,12 +1117,12 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 <ChartExpandModal isOpen={expandComp === 'ahorro'} onClose={() => setExpandComp(null)}
                     title={`Ahorro de los Socios — Análisis vs ${baselineAnio}`}
                     analysisResult={analyzeComparativeChart({ title: 'Ahorro de los Socios', historic: ritmoPrev(ahorroPrevTotal), current: ahorroActualTotal, progressPct: Math.min((ahorroActualTotal / (ritmoPrev(ahorroPrevTotal) || 1)) * 100, 150) })}>
-                    <YearProgressCard compact title="Ahorro de los Socios" subtitle="Ahorro mensual + aportes iniciales, por año" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={ahorroPrevTotal} actual={ahorroActualTotal} fraccionAnio={fraccionAnio} />
+                    <YearProgressCard compact title="Ahorro de los Socios" subtitle="Ahorro mensual + aportes iniciales, por año" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={ahorroPrevTotal} actual={ahorroActualTotal} fraccionAnio={fraccionAnio} siguiente={siguienteAhorro} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'prestamos'} onClose={() => setExpandComp(null)}
                     title={`Préstamos Entregados — Análisis vs ${baselineAnio}`}
                     analysisResult={analyzeComparativeChart({ title: 'Préstamos Entregados', historic: ritmoPrev(baselinePrestamos), current: colocacionActualYtd, progressPct: Math.min((colocacionActualYtd / (ritmoPrev(baselinePrestamos) || 1)) * 100, 150) })}>
-                    <YearProgressCard compact title="Préstamos Entregados" subtitle="Dinero colocado en créditos a los socios" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselinePrestamos} actual={colocacionActualYtd} fraccionAnio={fraccionAnio} />
+                    <YearProgressCard compact title="Préstamos Entregados" subtitle="Dinero colocado en créditos a los socios" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselinePrestamos} actual={colocacionActualYtd} fraccionAnio={fraccionAnio} siguiente={siguientePrestamos} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'patrimonio'} onClose={() => setExpandComp(null)}
                     title={`Patrimonio del Fondo — Análisis vs ${baselineAnio}`}
@@ -1106,12 +1132,12 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 <ChartExpandModal isOpen={expandComp === 'intereses'} onClose={() => setExpandComp(null)}
                     title={`Ganancias por Intereses — Análisis vs ${baselineAnio}`}
                     analysisResult={analyzeComparativeChart({ title: 'Ganancias por Intereses', historic: ritmoPrev(baselineIntereses), current: interesesActualYtd, projectedYearEnd: proyeccionIntereses, progressPct: Math.min((interesesActualYtd / (ritmoPrev(baselineIntereses) || 1)) * 100, 150) })}>
-                    <YearProgressCard compact title="Ganancias por Intereses" subtitle="Lo que pagan los socios por sus préstamos" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineIntereses} actual={interesesActualYtd} proyeccion={proyeccionIntereses} fraccionAnio={fraccionAnio} />
+                    <YearProgressCard compact title="Ganancias por Intereses" subtitle="Lo que pagan los socios por sus préstamos" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineIntereses} actual={interesesActualYtd} proyeccion={proyeccionIntereses} fraccionAnio={fraccionAnio} siguiente={siguienteIntereses} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'nu'} onClose={() => setExpandComp(null)}
                     title={`Rendimiento Cuenta NU — Análisis vs ${baselineAnio}`}
                     analysisResult={analyzeComparativeChart({ title: 'Rendimiento Cuenta NU', historic: ritmoPrev(baselineNU), current: stats.rentabilidadCajaNU || 0, projectedYearEnd: proyeccionCajaNU, progressPct: Math.min(((stats.rentabilidadCajaNU || 0) / (ritmoPrev(baselineNU) || 1)) * 100, 150) })}>
-                    <YearProgressCard compact title="Rendimiento Cuenta NU" subtitle="Interés que genera el dinero guardado en NU" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineNU} actual={stats.rentabilidadCajaNU || 0} proyeccion={proyeccionCajaNU} fraccionAnio={fraccionAnio} />
+                    <YearProgressCard compact title="Rendimiento Cuenta NU" subtitle="Interés que genera el dinero guardado en NU" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineNU} actual={stats.rentabilidadCajaNU || 0} proyeccion={proyeccionCajaNU} fraccionAnio={fraccionAnio} siguiente={siguienteNU} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'mora'} onClose={() => setExpandComp(null)}
                     title={`Cobros por Pagos Tardíos — Análisis vs ${baselineAnio}`}

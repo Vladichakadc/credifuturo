@@ -35,9 +35,13 @@ import { Maximize2, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 // verificados con scripts/validate_palette.js del skill de visualización.
 const AMBAR = '#d97706';
 const AMBAR_MORA = '#854d0e';
+// La barra del año SIGUIENTE (lo ya registrado o agendado) va en gris pizarra en los dos tonos: no es ni la
+// referencia (dorado) ni el año en curso (marca), es un tercer papel — «lo que ya está en el calendario» — y un
+// color neutro dice justo eso: todavía no es un resultado.
+const PIZARRA = '#64748b';
 const TONOS = {
-    verde: { anterior: AMBAR, actual: '#166534', proyeccion: '#166534aa' },
-    rojo: { anterior: AMBAR_MORA, actual: '#b91c1c', proyeccion: '#b91c1caa' },
+    verde: { anterior: AMBAR, actual: '#166534', proyeccion: '#166534aa', siguiente: PIZARRA },
+    rojo: { anterior: AMBAR_MORA, actual: '#b91c1c', proyeccion: '#b91c1caa', siguiente: PIZARRA },
 };
 
 const fmtCOP = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
@@ -90,6 +94,10 @@ const YearProgressCard = ({
     masEsMejor = true,
     nota,
     onExpand,
+    // Lo que YA existe del año siguiente: `{ anio, valor, etiqueta, nota }`. Una cuarta referencia, solo informativa:
+    // no entra en el avance ni en el veredicto, que miran el año en curso contra el anterior. Sin ella (undefined),
+    // la tarjeta es exactamente la de antes; un indicador sin valor para ese año —un saldo, el NU sin cierre— no la pasa.
+    siguiente,
     // Modo compacto: solo el gráfico de barras, sin cifra grande ni veredicto ni
     // texto — para insertarse en un contenedor de altura fija ajena (el modal de
     // ChartExpandModal reserva 300px exactos para su children y superpone su
@@ -132,10 +140,15 @@ const YearProgressCard = ({
                 nota: tipo === 'saldo' ? 'Saldo a la fecha' : `Acumulado con el ${Math.round((fraccionAnio || 0) * 100)}% del año transcurrido`,
             },
             ...(proyeccion ? [{ name: `${anioActual} (estimado al cierre)`, eje: `${anioActual} est.`, value: Number(proyeccion) || 0, rol: 'proyeccion', nota: 'Proyección prudente si se mantiene el ritmo' }] : []),
+            ...(siguiente ? [{
+                name: `${siguiente.anio} (${siguiente.etiqueta || 'ya registrado'})`, eje: `${siguiente.anio}`,
+                value: Number(siguiente.valor) || 0, rol: 'siguiente',
+                nota: siguiente.nota || 'Lo que ya está registrado o agendado para ese año; todavía no es un resultado',
+            }] : []),
         ];
 
         return { prev, act, avancePct, esperadoAhora, cambio, bueno, barras };
-    }, [totalPrev, actual, proyeccion, fraccionAnio, tipo, masEsMejor, anioPrev, anioActual]);
+    }, [totalPrev, actual, proyeccion, fraccionAnio, tipo, masEsMejor, anioPrev, anioActual, siguiente]);
 
     const Icono = m.cambio === null ? Minus : (m.bueno ? TrendingUp : TrendingDown);
     const colorVeredicto = m.cambio === null
@@ -303,6 +316,12 @@ const YearProgressCard = ({
             </dl>
 
             <p className="text-[11px] text-gray-600 font-semibold leading-snug">{frase}</p>
+            {siguiente && (
+                <p className="text-[11px] text-slate-600 font-semibold leading-snug">
+                    Para {siguiente.anio} ya hay {fmtCOP(siguiente.valor)} {siguiente.etiqueta || 'registrado'}
+                    {siguiente.nota ? ` — ${siguiente.nota}` : '.'}
+                </p>
+            )}
             {nota && <p className="text-[11px] text-gray-500 font-medium leading-snug">{nota}</p>}
         </div>
     );
