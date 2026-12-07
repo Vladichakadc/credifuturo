@@ -233,6 +233,25 @@ const ANUAL = 'Devolución Ahorros Anuales';                 // devuelve solo ah
     const despues12 = await get('/executive-stats');
     comprobar('una devolución más NO cambia el ahorro del año (lo consignado no baja porque salió dinero)', serie((await get('/dashboard-stats')).ahorroPorAnio) === antes12 && serie(despues12.series?.ahorroPorAnio) === antes12);
 
+    // ── 13. «Resultados del Año»: lo que ya existe del año siguiente ───────────────────────────
+    console.log('\n13. El año siguiente trae sus intereses agendados, sin contar lo ya cobrado ni lo de préstamos muertos');
+    const { DisbursedLoan, LoanPayment } = require('./models');
+    const anioSig = new Date().getFullYear() + 1;
+    await DisbursedLoan.create({ idVm: 'VM_S1', clientId: ana.id, estado: 'Vigente', fechaPrestamo: '2026-06-10', valorPrestado: 1000000, cuotas: 4, interesMensual: 0.014, itemQuantity: 1 });
+    await DisbursedLoan.create({ idVm: 'VM_S0', clientId: ana.id, estado: 'Cancelado', fechaPrestamo: '2025-06-10', valorPrestado: 500000, cuotas: 2, interesMensual: 0.014, itemQuantity: 1 });
+    const cuotaS = (idVm, n, estado, interes, fecha) => LoanPayment.create({ clientId: ana.id, idVm, itemQuantity: n, externalId: `${idVm}-P${n}`, estado, saldoInicial: 100000, saldoFinal: 90000,
+        valorCuotaPago: 0, valorCuotaVariable: 20000, valorInteresesAmortizados: interes, interesMensual: 0.014, mesPago: 'Enero', fechaPagoMax: fecha, cuotasPrestamo: 4 });
+    await cuotaS('VM_S1', 1, 'Pendiente', 14000, `${anioSig}-01-10`);
+    await cuotaS('VM_S1', 2, 'Pendiente', 10000, `${anioSig}-02-10`);
+    await cuotaS('VM_S1', 3, 'Pago', 7000, `${anioSig}-03-10`);           // cobrada por adelantado
+    await cuotaS('VM_S0', 1, 'Pendiente', 99999, `${anioSig}-01-10`);     // préstamo cancelado: no se va a cobrar
+    const yc = await get('/year-comparison');
+    comprobar('responde por el año siguiente', yc.siguienteAnio?.anio === anioSig, JSON.stringify(yc.siguienteAnio));
+    comprobar('agendado = cuotas sin pagar de préstamos vivos (14.000 + 10.000), sin el cancelado', yc.siguienteAnio?.intereses.agendado === 24000, JSON.stringify(yc.siguienteAnio?.intereses));
+    comprobar('cobrado por adelantado = 7.000 y el total los suma: 31.000', yc.siguienteAnio?.intereses.cobrado === 7000 && yc.siguienteAnio?.intereses.total === 31000);
+    comprobar('sin cierre de NU guardado para ese año: null, no cero', yc.siguienteAnio?.nu === null);
+    comprobar('sin créditos desembolsados ese año: colocación 0', yc.siguienteAnio?.colocacion === 0);
+
     console.log(`\n${fallos ? '✗' : '✓'} ${ok} comprobaciones correctas · ${fallos} fallidas`);
     try { fs.unlinkSync(RUTA); } catch { /* la base temporal puede estar en uso */ }
     process.exit(fallos ? 1 : 0);

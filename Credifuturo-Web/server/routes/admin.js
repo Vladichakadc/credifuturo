@@ -7064,7 +7064,7 @@ router.get('/year-comparison', async (req, res) => {
         // ambos años, que es lo que importa para que la comparación sea justa.
         const corteMD = `${String(mesCorte).padStart(2, '0')}-${String(diaCorte).padStart(2, '0')}`;
 
-        const [interesesMes, moraMes, ahorroMes, colocacionMes, interesesYtdRows, nuSettings] = await Promise.all([
+        const [interesesMes, moraMes, ahorroMes, colocacionMes, interesesYtdRows, nuSettings, interesesAgendadosRows] = await Promise.all([
             // Intereses efectivamente cobrados, por año y mes de vencimiento.
             q(`SELECT CAST(strftime('%Y', fecha_pago_max) AS INTEGER) anio,
                       CAST(strftime('%m', fecha_pago_max) AS INTEGER) mes,
@@ -7108,6 +7108,14 @@ router.get('/year-comparison', async (req, res) => {
                  AND strftime('%m-%d', fecha_pago_max) <= '${corteMD}'
                GROUP BY 1 ORDER BY 1`),
             AppSetting.findAll({ where: { key: { [Op.like]: 'rentabilidadCajaNU%' } } }),
+            // Intereses AGENDADOS: los de cuotas todavía sin pagar, por año de vencimiento. Solo de préstamos vivos
+            // (una cuota sin préstamo o de uno ya cancelado no se va a cobrar) y sin las cuotas ya cobradas.
+            q(`SELECT CAST(strftime('%Y', lp.fecha_pago_max) AS INTEGER) anio,
+                      ROUND(SUM(lp.valor_intereses_amortizados)) total
+               FROM LoanPayments lp
+               WHERE lp.estado NOT IN ('Pago','Abono') AND lp.fecha_pago_max IS NOT NULL
+                 AND lp.id_vm IN (SELECT id_vm FROM DisbursedLoans WHERE estado IN ('Vigente','Activo','Desembolsado'))
+               GROUP BY 1 ORDER BY 1`),
         ]);
 
         const FUENTES = { intereses: interesesMes, mora: moraMes, ahorro: ahorroMes, colocacion: colocacionMes };
@@ -7209,6 +7217,22 @@ router.get('/year-comparison', async (req, res) => {
             anios,
             series,
             nu: { sinSerieMensual: true, porAnio: Object.fromEntries(anios.map(a => [a, nuDeAnio(a)])) },
+            // Lo que YA existe del año siguiente, para las tarjetas de «Resultados del Año». No es un resultado: es lo
+            // que está registrado o agendado. Intereses = cobrados por adelantado + cuotas que vencen ese año; el
+            // ahorro lo calcula el cliente con la misma serie que usa su tarjeta; el NU solo si el admin ya guardó un
+            // cierre para ese año (null = no hay dato, no cero).
+            siguienteAnio: (() => {
+                const anio = anioActual + 1;
+                const suma = (rows) => rows.filter((r) => Number(r.anio) === anio).reduce((t, r) => t + (Number(r.total) || 0), 0);
+                const cobrado = suma(interesesMes);
+                const agendado = suma(interesesAgendadosRows);
+                return {
+                    anio,
+                    colocacion: suma(colocacionMes),
+                    intereses: { cobrado, agendado, total: cobrado + agendado },
+                    nu: nuMap.has(`rentabilidadCajaNUCierre${anio}`) ? nuMap.get(`rentabilidadCajaNUCierre${anio}`) : null,
+                };
+            })(),
         });
     } catch (err) {
         console.error('year-comparison error:', err);
