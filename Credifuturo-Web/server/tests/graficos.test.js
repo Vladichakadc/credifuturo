@@ -103,3 +103,36 @@ test('semaforoMora: umbrales 5 % y 10 %', async () => {
     assert.equal(semaforoMora(10), 'alerta');
     assert.equal(semaforoMora(NaN), 'sin-dato');
 });
+
+test('cascada: cada paso se apila sobre el anterior y cierra en el total', async () => {
+    const { cascada } = await cargar();
+    const { barras, total } = cascada([{ clave: 'a', etiqueta: 'A', valor: 100 }, { clave: 'b', etiqueta: 'B', valor: 50 }, { clave: 'c', etiqueta: 'C', valor: 25 }]);
+    assert.equal(total, 175);
+    assert.deepEqual(barras.map((b) => b.base), [0, 100, 150, 0]);
+    assert.deepEqual(barras.map((b) => b.valor), [100, 50, 25, 175]);
+    assert.equal(barras[3].total, true);
+});
+
+test('cascada: un componente negativo baja el acumulado y no cruza el eje', async () => {
+    const { cascada } = await cargar();
+    const { barras, total } = cascada([{ clave: 'a', etiqueta: 'A', valor: 100 }, { clave: 'b', etiqueta: 'B', valor: -30 }]);
+    assert.equal(total, 70);
+    assert.equal(barras[1].negativo, true);
+    assert.equal(barras[1].base, 70);
+    assert.equal(barras[1].valor, 30);
+    const q = cascada([{ clave: 'x', etiqueta: 'X', valor: -50 }]);
+    assert.equal(q.barras[1].valor, 0);
+    assert.ok(q.barras.every((b) => b.base >= 0 && b.valor >= 0));
+});
+
+test('cascada: valores no numéricos cuentan cero y sin pasos hay solo el total', async () => {
+    const { cascada } = await cargar();
+    assert.equal(cascada([{ clave: 'a', etiqueta: 'A', valor: 'x' }, { clave: 'b', etiqueta: 'B', valor: undefined }]).total, 0);
+    assert.equal(cascada([]).barras.length, 1);
+});
+
+test('los colores de marca son los de tailwind', async () => {
+    const { COLOR_MARCA } = await cargar();
+    assert.equal(COLOR_MARCA.primario, '#166534');
+    assert.equal(COLOR_MARCA.profundo, '#052e16');
+});

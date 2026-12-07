@@ -75,3 +75,29 @@ export function semaforoMora(pct) {
     if (!Number.isFinite(pct)) return 'sin-dato';
     return pct < 5 ? 'ok' : pct < 10 ? 'atencion' : 'alerta';
 }
+
+/** Colores corporativos de Credifuturo (tailwind.config.js → `brand`). Los gráficos nuevos los usan de marco: totales, títulos y metas. */
+export const COLOR_MARCA = { primario: '#166534', profundo: '#052e16', lima: '#84cc16', dorado: '#fbbf24' };
+
+/**
+ * Cascada (waterfall): cada componente se apila sobre el acumulado anterior y la última barra es el total.
+ * `pasos`: `[{clave, etiqueta, valor}]`. Devuelve `{barras, total}`; cada barra trae `base` (el hueco transparente
+ * que la levanta), `valor` (su altura) y `acum`. Un componente negativo BAJA la cascada (`valor` positivo con la
+ * base ya descontada, `negativo: true`); el acumulado nunca dibuja bajo cero, porque una barra que cruza el eje
+ * no se lee. Valores no numéricos cuentan 0.
+ */
+export function cascada(pasos) {
+    let acum = 0;
+    const barras = (pasos || []).map((p) => {
+        const v = Number(p.valor);
+        const valor = Number.isFinite(v) ? v : 0;
+        const antes = acum;
+        acum += valor;
+        const negativo = valor < 0;
+        const base = Math.max(0, Math.min(antes, acum));
+        return { clave: p.clave, etiqueta: p.etiqueta, base, valor: Math.abs(valor), delta: valor, acum, negativo, total: false };
+    });
+    const total = acum;
+    barras.push({ clave: 'total', etiqueta: 'Ganancia total', base: 0, valor: Math.max(0, total), delta: total, acum: total, negativo: false, total: true });
+    return { barras, total };
+}
