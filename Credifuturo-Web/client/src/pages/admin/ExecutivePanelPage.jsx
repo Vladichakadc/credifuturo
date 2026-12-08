@@ -1026,7 +1026,7 @@ const ExecutivePanelPage = () => {
                         <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
                             <TrendingUp className="h-4 w-4 text-brand-primary" />
                             Rentabilidad del Fondo
-                            <span className="text-[11px] font-semibold text-gray-400">ingresos reales, estimado de cierre y evolución anual</span>
+                            <span className="text-[11px] font-semibold text-gray-400">ingresos reales, lo ya registrado del año siguiente y evolución anual</span>
                         </h2>
                         <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
                             {/* ¿Cuánto está ganando el fondo? */}
@@ -1081,39 +1081,48 @@ const ExecutivePanelPage = () => {
                                 )}
                             </div>
 
-                            {/* Estimado al cierre del año — 3 escenarios basados en comportamiento real */}
-                            <div className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
-                                <SectionTitle icon={Gauge}>Estimado al cierre del año</SectionTitle>
-
-                                {/* Ancla YTD real: permite comparar directamente con el Panel Principal */}
-                                <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 mb-3">
-                                    <span className="text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
-                                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 flex-shrink-0" />
-                                        Ganancia real acumulada (YTD)
-                                    </span>
-                                    <span className="text-sm font-black text-emerald-700 tabular-nums">{fmt(derived.proyeccion.gananciaRealYtd)}</span>
-                                </div>
-
-                                <div className="space-y-2.5">
-                                    {[
-                                        { label: 'Intereses de préstamos', v: derived.proyeccion.intereses, color: '#166534' },
-                                        { label: 'Rendimiento cuenta NU', v: derived.proyeccion.nu, color: '#84cc16' },
-                                        { label: 'Recargos por mora', v: derived.proyeccion.penalidad, color: '#f59e0b' },
-                                    ].map(row => (
-                                        <div key={row.label} className="flex items-start gap-2">
-                                            <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-0.5" style={{ backgroundColor: row.color }} />
-                                            <span className="text-xs text-gray-600 font-medium flex-1 min-w-0 leading-tight break-words">{row.label}</span>
-                                            <p className="text-xs font-bold text-gray-800 tabular-nums flex-shrink-0 ml-2">{fmtCorto(row.v.conservador)}</p>
-                                        </div>
-                                    ))}
-                                    <div className="pt-2.5 mt-1.5 border-t border-gray-100">
-                                        <div className="flex items-start justify-between gap-2">
-                                            <p className="text-xs font-extrabold text-gray-900">Proyección cierre año</p>
-                                            <p className="text-sm font-black text-brand-primary tabular-nums flex-shrink-0">{fmt(derived.proyeccion.total.conservador)}</p>
+                            {/* Año siguiente — solo lo que YA está registrado o agendado. Reemplaza el
+                                «Estimado al cierre del año» (3 escenarios): una proyección no es un dato. */}
+                            {(() => {
+                                const anioSig = (stats?.baselines?.anio || anioActual - 1) + 2;
+                                const sig = yearCmp?.siguienteAnio?.anio === anioSig ? yearCmp.siguienteAnio : null;
+                                const nuReg = sig && sig.nu !== null && sig.nu !== undefined ? Number(sig.nu) : null;
+                                const interesesSig = sig ? Number(sig.intereses?.total) || 0 : 0;
+                                const filasSig = [
+                                    { label: 'Intereses de préstamos', color: '#166534', v: sig ? interesesSig : null,
+                                        detalle: sig ? `${fmt(sig.intereses.agendado)} por cobrar · ${fmt(sig.intereses.cobrado)} ya cobrados` : null, vacio: `Sin datos de ${anioSig}` },
+                                    { label: 'Rendimiento cuenta NU', color: '#7e22ce', v: nuReg, detalle: nuReg !== null ? 'Con el cierre que ya guardó el administrador' : null, vacio: 'Sin cierre guardado todavía' },
+                                    { label: 'Recargos por mora', color: '#dc2626', v: null, detalle: null, vacio: 'No se conoce de antemano' },
+                                ];
+                                return (
+                                    <div className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
+                                        <SectionTitle icon={Gauge}>{anioSig} · lo que ya está registrado</SectionTitle>
+                                        <div className="space-y-3">
+                                            {filasSig.map(row => (
+                                                <div key={row.label} className="flex items-start gap-2">
+                                                    <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1" style={{ backgroundColor: row.color }} />
+                                                    <div className="flex-1 min-w-0">
+                                                        <p className="text-xs text-gray-700 font-semibold leading-tight">{row.label}</p>
+                                                        {row.detalle && <p className="text-[10px] text-gray-400 font-semibold leading-snug">{row.detalle}</p>}
+                                                    </div>
+                                                    {row.v !== null
+                                                        ? <p className="text-xs font-bold text-slate-700 tabular-nums flex-shrink-0 ml-2">{fmt(row.v)}</p>
+                                                        : <p className="text-[11px] font-semibold text-gray-400 text-right flex-shrink-0 ml-2 max-w-[9rem]">{row.vacio}</p>}
+                                                </div>
+                                            ))}
+                                            <div className="pt-2.5 mt-1.5 border-t border-gray-100">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <p className="text-xs font-extrabold text-gray-900">Ya registrado</p>
+                                                    <p className="text-sm font-black text-slate-700 tabular-nums flex-shrink-0">{sig ? fmt(interesesSig + (nuReg || 0)) : '—'}</p>
+                                                </div>
+                                                <p className="text-[10px] text-gray-400 font-semibold mt-1 leading-snug">
+                                                    Suma solo lo registrado: sin recargos por mora{nuReg === null ? ' ni NU' : ''}. Aún no es un resultado.
+                                                </p>
+                                            </div>
                                         </div>
                                     </div>
-                                </div>
-                            </div>
+                                );
+                            })()}
 
                         </div>
                     </div>
@@ -1168,14 +1177,14 @@ const ExecutivePanelPage = () => {
                             subtitle="Lo que pagan los socios por sus préstamos"
                             anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
                             totalPrev={ind.baselineIntereses} actual={ind.interesesActualYtd}
-                            proyeccion={ind.proyeccionIntereses} fraccionAnio={ind.fraccionAnio}
+                            fraccionAnio={ind.fraccionAnio}
                         />
                         <YearProgressCard
                             title="Rendimiento Cuenta NU"
                             subtitle="Interés que genera el dinero guardado en NU"
                             anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
                             totalPrev={ind.baselineNU} actual={stats?.rentabilidadCajaNU || 0}
-                            proyeccion={ind.proyeccionNU} fraccionAnio={ind.fraccionAnio}
+                            fraccionAnio={ind.fraccionAnio}
                         />
                         {/* Mora: tono rojo y masEsMejor=false — aquí crecer es mala señal. */}
                         <YearProgressCard
@@ -1184,7 +1193,7 @@ const ExecutivePanelPage = () => {
                             tono="rojo" masEsMejor={false}
                             anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
                             totalPrev={ind.baselineMora} actual={ind.moraActualYtd}
-                            proyeccion={ind.proyeccionMora} fraccionAnio={ind.fraccionAnio}
+                            fraccionAnio={ind.fraccionAnio}
                         />
                     </div>
                 </div>
