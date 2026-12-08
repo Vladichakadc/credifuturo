@@ -501,4 +501,39 @@ function calcularAporteSocio(utilidadBruta, retencion) {
     return calcularDescuento(utilidadBruta, retencion);
 }
 
-module.exports = { MESES_ANIO, diaUTC, diasInclusive, fechaValorDe, pesoDeFecha, pesoDeMes, construirPeriodo, ponderarSocio, resolverBase, repartir, calcularRetencion, calcularDescuento, calcularAporteSocio, esPorSocio };
+/**
+ * ── El reparto completo, del lado del servidor ───────────────────────────────
+ *
+ * Es la MISMA aritmética que `construirReparto` de client/src/utils/reparto.js (la que usa la pantalla del gerente y la
+ * Junta), escrita otra vez aquí porque el servidor no puede importar el ESM del cliente. Existe para UNA cosa: que cada
+ * socio pueda ver SU parte sin que la respuesta lleve las cifras de los demás — para repartir con el redondeo exacto
+ * (mayores restos) hacen falta las bases de todos, así que el reparto se hace aquí y solo sale la fila del socio.
+ * `tests/utilidadesSocio.test.js` compara las dos implementaciones sobre datos aleatorios: si una cambia y la otra no,
+ * la prueba falla.
+ */
+function construirReparto(socios = [], { factorPermanencia = 1, monto = 0, retencion = null, descuentos = {} } = {}) {
+    const ganancia = Math.max(0, Math.round(Number(monto) || 0));
+    const { retenido, aRepartir } = calcularRetencion(ganancia, retencion);
+    const filas = socios.map((s) => {
+        const { base, premioPermanencia } = resolverBase(s, factorPermanencia);
+        return { ...s, base, premioPermanencia };
+    });
+    const cuotas = repartir(filas.map((f) => f.base), aRepartir);
+    const conReparto = filas.map((f, i) => {
+        const utilidadBruta = cuotas[i].utilidad;
+        const regla = descuentos?.[f.id] || descuentos?.[String(f.id)] || null;
+        const aporteGeneral = calcularAporteSocio(utilidadBruta, retencion);
+        const descuentoIndividual = calcularDescuento(utilidadBruta, regla);
+        const descuento = Math.min(utilidadBruta, aporteGeneral + descuentoIndividual);
+        return { ...f, participacion: cuotas[i].participacion, utilidadBruta, aporteGeneral, descuentoIndividual, descuento, descuentoRegla: regla, utilidad: utilidadBruta - descuento };
+    });
+    const totalRepartido = conReparto.reduce((t, f) => t + f.utilidad, 0);
+    const totalDescuentos = conReparto.reduce((t, f) => t + f.descuento, 0);
+    return {
+        filas: conReparto, ganancia, retenido, aRepartir, totalDescuentos, totalRepartido,
+        totalCapitalPonderado: filas.reduce((t, f) => t + (f.capitalPonderado || 0), 0),
+        cuadra: totalRepartido + retenido + totalDescuentos === ganancia,
+    };
+}
+
+module.exports = { MESES_ANIO, diaUTC, diasInclusive, fechaValorDe, pesoDeFecha, pesoDeMes, construirPeriodo, ponderarSocio, resolverBase, repartir, calcularRetencion, calcularDescuento, calcularAporteSocio, esPorSocio, construirReparto };

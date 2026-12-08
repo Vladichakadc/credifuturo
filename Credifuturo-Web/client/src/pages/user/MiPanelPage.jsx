@@ -5,6 +5,8 @@ import ProyeccionCupo from '../../components/user/ProyeccionCupo';
 import { calcVerdict } from '../../utils/loanCapacity';
 import { useUi } from '../../context/UiContext';
 import MiIdentidad from '../../components/user/MiIdentidad';
+import MisUtilidades from '../../components/user/MisUtilidades';
+import { useVisibilidad } from '../../context/VisibilidadContext';
 import CupoCredito from '../../components/user/CupoCredito';
 import DesgloseScore from '../../components/user/DesgloseScore';
 import {
@@ -56,6 +58,7 @@ const parseFecha = (f) => {
 
 const MiPanelPage = () => {
     const { toast } = useUi();
+    const { esVisible } = useVisibilidad();
     const [loading, setLoading] = useState(true);
     const [profile, setProfile] = useState(null);
     const [balance, setBalance] = useState(null);
@@ -625,6 +628,10 @@ const MiPanelPage = () => {
                     </div>
                 ))}
             </div>
+
+            {/* 6b · Tu parte de las utilidades — estimación al cierre, solo lo del propio socio. El comité decide cuándo se muestra (Cambios);
+                mientras esté oculta, el servidor tampoco entrega los datos. */}
+            {esVisible('miPanel.tuParteUtilidades') && <MisUtilidades />}
 
             {/* 7 · Acceso al panel del fondo con mini-indicadores */}
             <div className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
