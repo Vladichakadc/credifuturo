@@ -2008,7 +2008,18 @@ router.get('/savings/ranking', async (req, res) => {
 // La ganancia a repartir la manda el cliente en `?monto=`: es la «Ganancia total del fondo» del Panel de Administración
 // (utils/fundProjection.js), una fórmula que solo existe del lado del cliente. Con ese número solo se calcula la parte
 // del propio socio; no puede alterar la de nadie más. Sin monto, se devuelve la participación y no los pesos.
-router.get('/my/utilidades', verifyToken, requireFreshPassword, requireRole('user', 'admin'), async (req, res) => {
+// Esta ruta carga los ahorros de TODO el fondo para repartir (hacen falta las bases de todos para el redondeo exacto), así
+// que es la consulta más pesada que un socio puede disparar. Abrir «Mi Panel» hace una sola petición; un límite holgado no
+// estorba a nadie y acota a un cliente en bucle o a un token robado (CodeQL: js/missing-rate-limiting).
+const utilidadesLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos.' },
+});
+
+router.get('/my/utilidades', utilidadesLimiter, verifyToken, requireFreshPassword, requireRole('user', 'admin'), async (req, res) => {
     try {
         const reparto = require('../services/reparto');
         const AppSetting = require('../models/AppSetting');
