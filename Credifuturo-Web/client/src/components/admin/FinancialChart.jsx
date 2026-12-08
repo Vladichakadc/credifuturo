@@ -1076,7 +1076,6 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         anioActual={baselineAnio + 1}
                         totalPrev={baselineIntereses}
                         actual={interesesActualYtd}
-                        proyeccion={proyeccionIntereses}
                         fraccionAnio={fraccionAnio}
                         siguiente={siguienteIntereses}
                         nota={`Además hay ${'$'}${Number(Math.max(0, (stats.totalIntereses || 0) - (stats.totalInteresesPagados || 0))).toLocaleString('es-CO', { maximumFractionDigits: 0 })} en intereses por cobrar: cuotas que los socios aún no han pagado. Cuando se paguen, se sumarán a esta cifra.`}
@@ -1091,7 +1090,6 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         anioActual={baselineAnio + 1}
                         totalPrev={baselineNU}
                         actual={stats.rentabilidadCajaNU || 0}
-                        proyeccion={proyeccionCajaNU}
                         fraccionAnio={fraccionAnio}
                         siguiente={siguienteNU}
                         nota="Saldo actualizado a mano por el administrador según el extracto más reciente — no tiene registro mensual, por eso el estimado de cierre es una extrapolación simple."
@@ -1107,7 +1105,6 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         anioActual={baselineAnio + 1}
                         totalPrev={baselineMora}
                         actual={moraActualYtd}
-                        proyeccion={proyeccionPenalidad}
                         fraccionAnio={fraccionAnio}
                         onExpand={() => setExpandComp('mora')}
                     />
@@ -1132,17 +1129,17 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 <ChartExpandModal isOpen={expandComp === 'intereses'} onClose={() => setExpandComp(null)}
                     title={`Ganancias por Intereses — Análisis vs ${baselineAnio}`}
                     analysisResult={analyzeComparativeChart({ title: 'Ganancias por Intereses', historic: ritmoPrev(baselineIntereses), current: interesesActualYtd, projectedYearEnd: proyeccionIntereses, progressPct: Math.min((interesesActualYtd / (ritmoPrev(baselineIntereses) || 1)) * 100, 150) })}>
-                    <YearProgressCard compact title="Ganancias por Intereses" subtitle="Lo que pagan los socios por sus préstamos" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineIntereses} actual={interesesActualYtd} proyeccion={proyeccionIntereses} fraccionAnio={fraccionAnio} siguiente={siguienteIntereses} />
+                    <YearProgressCard compact title="Ganancias por Intereses" subtitle="Lo que pagan los socios por sus préstamos" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineIntereses} actual={interesesActualYtd} fraccionAnio={fraccionAnio} siguiente={siguienteIntereses} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'nu'} onClose={() => setExpandComp(null)}
                     title={`Rendimiento Cuenta NU — Análisis vs ${baselineAnio}`}
                     analysisResult={analyzeComparativeChart({ title: 'Rendimiento Cuenta NU', historic: ritmoPrev(baselineNU), current: stats.rentabilidadCajaNU || 0, projectedYearEnd: proyeccionCajaNU, progressPct: Math.min(((stats.rentabilidadCajaNU || 0) / (ritmoPrev(baselineNU) || 1)) * 100, 150) })}>
-                    <YearProgressCard compact title="Rendimiento Cuenta NU" subtitle="Interés que genera el dinero guardado en NU" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineNU} actual={stats.rentabilidadCajaNU || 0} proyeccion={proyeccionCajaNU} fraccionAnio={fraccionAnio} siguiente={siguienteNU} />
+                    <YearProgressCard compact title="Rendimiento Cuenta NU" subtitle="Interés que genera el dinero guardado en NU" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineNU} actual={stats.rentabilidadCajaNU || 0} fraccionAnio={fraccionAnio} siguiente={siguienteNU} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'mora'} onClose={() => setExpandComp(null)}
                     title={`Cobros por Pagos Tardíos — Análisis vs ${baselineAnio}`}
                     analysisResult={analyzeComparativeChart({ title: 'Cobros por Pagos Tardíos', historic: ritmoPrev(baselineMora), current: moraActualYtd, projectedYearEnd: proyeccionPenalidad, progressPct: Math.min((moraActualYtd / (ritmoPrev(baselineMora) || 1)) * 100, 150), masEsMejor: false })}>
-                    <YearProgressCard compact title="Cobros por Pagos Tardíos" subtitle="Recargo aplicado a socios con cuotas vencidas" tono="rojo" masEsMejor={false} anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineMora} actual={moraActualYtd} proyeccion={proyeccionPenalidad} fraccionAnio={fraccionAnio} />
+                    <YearProgressCard compact title="Cobros por Pagos Tardíos" subtitle="Recargo aplicado a socios con cuotas vencidas" tono="rojo" masEsMejor={false} anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineMora} actual={moraActualYtd} fraccionAnio={fraccionAnio} />
                 </ChartExpandModal>
 
                 {/* ── Diagnóstico Financiero — 3 Insight Cards ─────────────────── */}

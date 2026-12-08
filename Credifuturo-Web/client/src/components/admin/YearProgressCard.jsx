@@ -40,8 +40,8 @@ const AMBAR_MORA = '#854d0e';
 // color neutro dice justo eso: todavía no es un resultado.
 const PIZARRA = '#64748b';
 const TONOS = {
-    verde: { anterior: AMBAR, actual: '#166534', proyeccion: '#166534aa', siguiente: PIZARRA },
-    rojo: { anterior: AMBAR_MORA, actual: '#b91c1c', proyeccion: '#b91c1caa', siguiente: PIZARRA },
+    verde: { anterior: AMBAR, actual: '#166534', siguiente: PIZARRA },
+    rojo: { anterior: AMBAR_MORA, actual: '#b91c1c', siguiente: PIZARRA },
 };
 
 const fmtCOP = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
@@ -87,7 +87,6 @@ const YearProgressCard = ({
     anioActual,
     totalPrev,          // resultado COMPLETO del año anterior
     actual,             // acumulado del año en curso (o saldo actual si tipo='saldo')
-    proyeccion,         // estimado al cierre del año en curso (opcional)
     fraccionAnio,       // fracción de calendario transcurrida (0–1)
     tipo = 'flujo',     // 'flujo' | 'saldo'
     tono = 'verde',     // 'verde' | 'rojo'
@@ -139,7 +138,6 @@ const YearProgressCard = ({
                 name: `${anioActual} (hasta hoy)`, eje: `${anioActual} hoy`, value: act, rol: 'actual',
                 nota: tipo === 'saldo' ? 'Saldo a la fecha' : `Acumulado con el ${Math.round((fraccionAnio || 0) * 100)}% del año transcurrido`,
             },
-            ...(proyeccion ? [{ name: `${anioActual} (estimado al cierre)`, eje: `${anioActual} est.`, value: Number(proyeccion) || 0, rol: 'proyeccion', nota: 'Proyección prudente si se mantiene el ritmo' }] : []),
             ...(siguiente ? [{
                 name: `${siguiente.anio} (${siguiente.etiqueta || 'ya registrado'})`, eje: `${siguiente.anio}`,
                 value: Number(siguiente.valor) || 0, rol: 'siguiente',
@@ -148,7 +146,7 @@ const YearProgressCard = ({
         ];
 
         return { prev, act, avancePct, esperadoAhora, cambio, bueno, barras };
-    }, [totalPrev, actual, proyeccion, fraccionAnio, tipo, masEsMejor, anioPrev, anioActual, siguiente]);
+    }, [totalPrev, actual, fraccionAnio, tipo, masEsMejor, anioPrev, anioActual, siguiente]);
 
     const Icono = m.cambio === null ? Minus : (m.bueno ? TrendingUp : TrendingDown);
     const colorVeredicto = m.cambio === null
