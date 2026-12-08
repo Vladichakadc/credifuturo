@@ -7866,6 +7866,77 @@ router.put('/loan-requests/:id/vote', verifyToken, requireFreshPassword, async (
     }
 });
 
+// El gerente aprueba por sí solo, sin esperar los votos de la Junta. Es la misma decisión
+// que ya podía tomar al desembolsar sobre el cupo ("Aprobar como Gerente"), pero desde
+// Aprobación de Préstamos: la solicitud queda `approved`, pasa al Historial y sigue el flujo
+// normal (Desembolsar → mark-disbursed). Los votos que la Junta ya emitió NO se borran —
+// quedan como registro —, y el voto del gerente se guarda como aprobado con una nota que
+// dice que fue una aprobación directa, para que nadie la confunda con una decisión unánime.
+const aprobarGerenteLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Demasiadas aprobaciones seguidas. Espere unos minutos.' },
+});
+router.put('/loan-requests/:id/aprobar-gerente', aprobarGerenteLimiter, verifyToken, requireFreshPassword, requireRole('admin'), async (req, res) => {
+    try {
+        const LoanRequest = require('../models/LoanRequest');
+        const LoanBoardVote = require('../models/LoanBoardVote');
+        const request = await LoanRequest.findByPk(req.params.id, { include: [{ model: Client, as: 'Client' }] });
+        if (!request) return res.status(404).json({ error: 'Solicitud no encontrada.' });
+        if (request.status !== 'pending') {
+            return res.status(409).json({ error: 'Esta solicitud ya tiene una decisión final; no se puede aprobar de nuevo.' });
+        }
+
+        const nota = String(req.body?.note || '').trim().slice(0, 500);
+        const notaVoto = `Aprobación directa del gerente, sin esperar a la Junta.${nota ? ' ' + nota : ''}`;
+        const [voto, creado] = await LoanBoardVote.findOrCreate({
+            where: { loanRequestId: request.id, voterClientId: req.user.id },
+            defaults: { decision: 'approved', note: notaVoto }
+        });
+        if (!creado) await voto.update({ decision: 'approved', note: notaVoto });
+
+        const votos = await LoanBoardVote.findAll({ where: { loanRequestId: request.id } });
+        const juntaIds = await getJuntaClientIds();
+        const sinVotar = juntaIds.filter(id => !votos.some(v => v.voterClientId === id)).length;
+        const rechazos = votos.filter(v => v.decision === 'rejected').length;
+
+        await request.update({ status: 'approved', reviewedAt: new Date() });
+
+        logSecurityEvent('GERENTE_APRUEBA_SOLICITUD_SIN_JUNTA', {
+            actorId: req.user.id, loanRequestId: request.id, clientId: request.clientId,
+            amount: Number(request.amount), sinVotar, rechazos, ip: getClientIp(req)
+        });
+
+        // Avisos: son best-effort, la decisión ya quedó guardada.
+        try {
+            const { createNotification, notifyMany } = require('../services/NotificationService');
+            const { sendLoanApprovalNotification } = require('../services/EmailService');
+            sendLoanApprovalNotification(request.Client, request).catch(err =>
+                console.error('[EmailService] Error enviando notificación de aprobación de préstamo:', err.message));
+            const monto = `$${Math.round(Number(request.amount)).toLocaleString('es-CO')}`;
+            await createNotification({
+                clientId: request.clientId, type: 'loan_request_approved', title: 'Tu préstamo fue aprobado',
+                message: `El gerente aprobó tu solicitud de ${monto} a ${request.installments} cuota(s).`,
+                link: '/dashboard/loan-capacity-beta'
+            });
+            const titulo = 'Decisión final: préstamo aprobado por el gerente';
+            const mensaje = `${request.Client?.name || 'El socio'} ${request.Client?.surname1 || ''}: solicitud de ${monto} aprobada directamente por el gerente (${sinVotar} voto(s) de la Junta sin emitir${rechazos ? `, ${rechazos} en contra` : ''}).`.trim();
+            const juntaNoAdmin = await Client.findAll({ where: { cedula: Array.from(JUNTA_CEDULAS) }, attributes: ['id'] });
+            await notifyMany(juntaNoAdmin.map(c => c.id), { type: 'loan_request_decided', title: titulo, message: mensaje, link: '/dashboard/junta-prestamos' });
+        } catch (e) {
+            console.warn('[aprobar-gerente] avisos no enviados:', e.message);
+        }
+
+        const actualizada = await LoanRequest.findByPk(request.id, { include: [{ model: Client, as: 'Client' }] });
+        res.json({ ok: true, data: actualizada, sinVotar, rechazos });
+    } catch (err) {
+        console.error('loan-requests aprobar-gerente error:', err);
+        res.status(500).json({ error: 'No se pudo registrar la aprobación.' });
+    }
+});
+
 // Vincular una solicitud aprobada con el desembolso ya creado (cierre del flujo aprobar → desembolsar)
 router.put('/loan-requests/:id/mark-disbursed', verifyToken, requireRole('admin'), async (req, res) => {
     try {

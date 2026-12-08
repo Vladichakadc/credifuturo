@@ -9,7 +9,7 @@ import EditarSolicitud from '../../components/EditarSolicitud';
 import { Button } from '../../components/ui/Button';
 import {
     ClipboardCheck, Loader2, Clock, Users, Calendar,
-    Vote, Calculator, Inbox, History, Banknote
+    Vote, Calculator, Inbox, History, Banknote, ShieldCheck
 } from 'lucide-react';
 
 const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
@@ -30,6 +30,8 @@ const LoanApprovalsPage = () => {
     const [selectedId, setSelectedId] = useState(null);
     const [analysis, setAnalysis] = useState(null);
     const [loadingAnalysis, setLoadingAnalysis] = useState(false);
+    const [aprobando, setAprobando] = useState(false);
+    const [notaGerente, setNotaGerente] = useState('');
 
     const fetchRequests = async (keepSelection = true) => {
         setLoading(true);
@@ -65,6 +67,27 @@ const LoanApprovalsPage = () => {
         const c = r?.Client;
         if (!c) return 'Socio';
         return `${c.name || ''} ${c.surname1 || ''} ${c.surname2 || ''}`.trim() || c.cedula || 'Socio';
+    };
+
+    // El gerente decide solo: la solicitud pasa al Historial como aprobada y sigue el flujo
+    // normal (Desembolsar). Los votos ya emitidos se conservan como registro.
+    const aprobarComoGerente = async () => {
+        const votos = selected?.BoardVotes || [];
+        const enContra = votos.filter(v => v.decision === 'rejected').length;
+        const aviso = `¿Aprobar ${fmt(selected.amount)} para ${nombreSocio(selected)} como gerente, sin esperar a la Junta?` +
+            (enContra ? `\n\nAtención: ${enContra} miembro(s) de la Junta ya votaron en contra.` : '');
+        if (!window.confirm(aviso)) return;
+        setAprobando(true);
+        try {
+            await api.put(`/admin/loan-requests/${selected.id}/aprobar-gerente`, { note: notaGerente.trim() || undefined });
+            setNotaGerente('');
+            toast.success('Solicitud aprobada. Ya está en el Historial, lista para desembolsar.');
+            fetchRequests(false);
+        } catch (err) {
+            toast.error(err.response?.data?.error || 'No se pudo registrar la aprobación.');
+        } finally {
+            setAprobando(false);
+        }
     };
 
     return (
@@ -355,6 +378,28 @@ const LoanApprovalsPage = () => {
                             />
 
                             <LoanBoardVotingPanel request={selected} onVoted={() => fetchRequests(false)} />
+
+                            {selected.status === 'pending' && (
+                                <div className="bg-white rounded-2xl border border-amber-200 shadow-sm p-5 space-y-3">
+                                    <div className="flex items-start gap-2.5">
+                                        <ShieldCheck className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                                        <div>
+                                            <h3 className="text-sm font-black text-gray-800">Aprobar como Gerente</h3>
+                                            <p className="text-xs text-gray-500 leading-snug mt-0.5">
+                                                Aprueba la solicitud sin esperar los votos de la Junta ({(selected.BoardVotes || []).length}/3 han votado). Pasa al Historial como aprobada y desde allí se desembolsa. Los votos ya emitidos se conservan y la aprobación queda auditada.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <textarea value={notaGerente} onChange={e => setNotaGerente(e.target.value)} rows={2} maxLength={500}
+                                        placeholder="Nota opcional (motivo de la aprobación directa)"
+                                        className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:border-amber-500 focus:outline-none resize-none" />
+                                    <button onClick={aprobarComoGerente} disabled={aprobando}
+                                        className="w-full flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold text-sm py-2.5 rounded-xl transition-colors">
+                                        {aprobando ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                                        Aprobar como Gerente
+                                    </button>
+                                </div>
+                            )}
                             <p className="text-[10px] text-gray-400 leading-relaxed px-1">
                                 El banco/cuenta de arriba son los que el socio indicó al pedir el préstamo — verifícalos con él antes de desembolsar. El registro formal (id_VM) se crea después, por separado, desde "Nuevo Desembolso" en Gestión de Préstamos, una vez la solicitud quede aprobada por los 3.
                             </p>
