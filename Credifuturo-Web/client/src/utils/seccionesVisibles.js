@@ -53,6 +53,15 @@ export const SECCIONES = [
         ruta: '/admin/executive',
     },
     {
+        id: 'miPanel.tuParteUtilidades',
+        titulo: 'Tu parte de las utilidades',
+        ubicacion: 'Mi Panel (cada socio)',
+        detalle: 'Cuánto le correspondería a ESE socio de las utilidades del año, cómo se forma (el peso de su dinero mes a mes) y qué descuento o aporte se le aplica. Solo ve lo suyo: ninguna cifra de los demás sale del servidor.',
+        motivo: 'Es una estimación al cierre del año sobre resultados parciales, no una cifra aprobada ni distribuida: hasta que la asamblea decida el reparto no es definitiva. Empieza oculta y el comité decide cuándo mostrarla. El servidor también la retiene mientras esté oculta.',
+        visiblePorDefecto: false,
+        ruta: '/dashboard',
+    },
+    {
         id: 'miPosicion.parteEstimada',
         titulo: 'Tarjeta "Mi parte estimada"',
         ubicacion: 'Panel Ejecutivo · Mi posición en el fondo',

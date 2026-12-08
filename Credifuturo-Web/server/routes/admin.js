@@ -1800,6 +1800,137 @@ router.get('/my/savings/matriz', verifyToken, requireFreshPassword, requireRole(
 // pantalla necesita para recomponer el reparto con cualquier parámetro sin
 // volver a pedir nada. El DETALLE movimiento a movimiento solo del propio socio
 // —y de todos, para el gerente y la Junta, que son quienes lo auditan—.
+// Los socios activos con su capital ponderado del período — la base del reparto de utilidades. La usan DOS rutas y por eso
+// vive aquí y no dentro de una: `GET /savings/ranking` (la pantalla del gerente y la Junta, que ve a todos) y
+// `GET /my/utilidades` (el socio, que ve SOLO lo suyo). Si el cálculo viviera copiado en las dos, la cifra que ve el socio
+// y la que ve la Junta acabarían siendo distintas. `puedeVerTodo` solo decide quién recibe el detalle movimiento a movimiento.
+async function cargarSociosParaReparto({ anio, anioActual, hoy, userId, puedeVerTodo }) {
+    const { Op } = require('sequelize');
+    const reparto = require('../services/reparto');
+    const periodo = reparto.construirPeriodo(anio, hoy);
+
+    const clients = await Client.findAll({
+        where: { estatus: 'Activo' },
+        attributes: ['id', 'customerId', 'name', 'surname1', 'surname2', 'cedula', 'fechaIngreso'],
+    });
+    const ids = clients.map(c => c.id);
+
+    // Todo el histórico: el capital de apertura del período se construye
+    // sumando lo anterior a él, así que no se puede filtrar por año. Y sin
+    // filtrar por `type`, porque el aporte inicial también es capital.
+    const movimientos = await Saving.findAll({
+        where: { clientId: { [Op.in]: ids } },
+        attributes: ['id', 'clientId', 'date', 'mesAbonado', 'anioAbonado', 'amount',
+            'valorAhorrado', 'status', 'type'],
+        order: [['date', 'ASC'], ['id', 'ASC']],
+    });
+
+    // valorAhorrado es el neto acreditado y amount el bruto recibido; se
+    // prefiere el neto y se cae al bruto cuando no está, que es el mismo
+    // criterio de la Matriz de Ahorros — las dos pantallas deben cuadrar.
+    const porSocio = new Map(ids.map(id => [id, []]));
+    const diagnostico = { pago: 0, periodo: 0, sin: 0, total: 0, aportesIniciales: 0 };
+    for (const m of movimientos) {
+        const lista = porSocio.get(m.clientId);
+        if (!lista) continue;
+        const neto = parseFloat(m.valorAhorrado > 0 ? m.valorAhorrado : m.amount) || 0;
+        const esAporteInicial = String(m.type || '') === 'Aporte Inicial';
+        if (esAporteInicial) diagnostico.aportesIniciales += 1;
+        lista.push({
+            id: m.id,
+            valor: neto,
+            date: m.date,
+            mesAbonado: m.mesAbonado,
+            anioAbonado: m.anioAbonado,
+            status: m.status,
+            esAporteInicial,
+            esConcepto: esMovimientoDeConcepto(m.status, m.amount),
+            // El vocabulario de estados vive aquí, no en el servicio: la
+            // regla de la Junta —la distribución solo cuenta si el socio no
+            // retiró— necesita distinguir un retiro que el socio pidió de un
+            // descuento que el fondo cobró, y esa distinción es de texto.
+            esDistribucion: normalizarEstado(m.status).includes('istribuc') && neto > 0,
+            esDevolucion: normalizarEstado(m.status).includes('evoluc'),
+        });
+        diagnostico.total += 1;
+        diagnostico[reparto.fechaValorDe({ date: m.date, mesAbonado: m.mesAbonado, anioAbonado: m.anioAbonado }).origen] += 1;
+    }
+
+    const anomalias = [];
+    const socios = clients.map(c => {
+        const agg = reparto.ponderarSocio(porSocio.get(c.id) || [], periodo);
+
+        if (agg.capitalAperturaCrudo < 0) {
+            anomalias.push({
+                clientId: c.id,
+                fullName: `${c.name} ${c.surname1} ${c.surname2 || ''}`.trim(),
+                tipo: 'capital_apertura_negativo',
+                detalle: `Las devoluciones registradas superan lo ahorrado antes de ${anio} por $${Math.round(Math.abs(agg.capitalAperturaCrudo)).toLocaleString('es-CO')}. El capital de apertura se protege en cero, pero conviene revisar los movimientos de este socio antes de repartir.`,
+            });
+        }
+
+        const propio = userId === c.id;
+        return {
+            id: c.id,
+            customerId: c.customerId,
+            cedula: c.cedula,
+            fullName: `${c.name} ${c.surname1} ${c.surname2 || ''}`.trim(),
+            fechaIngreso: c.fechaIngreso,
+            esYo: propio,
+            capitalApertura: Math.round(agg.capitalApertura),
+            capitalCierre: Math.round(agg.capitalCierre),
+            // El capital sin ponderar viaja junto al ponderado a propósito:
+            // la pantalla los muestra lado a lado porque una cifra ponderada
+            // sola no se puede juzgar, y la distancia entre las dos es el peso.
+            capitalBase: Math.round(agg.capitalBase),
+            capitalPonderado: Math.round(agg.capitalPonderado),
+            pesoEfectivo: Number(agg.pesoEfectivo.toFixed(6)),
+            aperturaPermanente: Math.round(agg.aperturaPermanente),
+            // Lo que consignó el socio y lo que movió el fondo van por
+            // separado: sumarlos daba una cifra que no cuadraba con la
+            // Matriz de Ahorros ni con lo que el socio recordaba haber
+            // ahorrado. Es la misma separación que la matriz hace entre
+            // `abonos` y `neto`.
+            ahorroPeriodo: Math.round(agg.ahorroPeriodo),
+            fondoPeriodo: Math.round(agg.fondoPeriodo),
+            huboRetiro: agg.huboRetiro,
+            distribucionNoContada: Math.round(agg.distribucionNoContada),
+            // El peso de cada mes, que es lo que la pantalla muestra y lo que
+            // permite al socio reconstruir su propia cifra con una calculadora.
+            porMes: agg.porMes.map(f => ({
+                mes: f.mes,
+                peso: Number(f.peso.toFixed(6)),
+                ahorro: Math.round(f.ahorro),
+                fondo: Math.round(f.fondo),
+                ponderado: Math.round(f.ponderado),
+                n: f.n,
+            })),
+            movimientos: (puedeVerTodo || propio)
+                ? agg.detalle.map(d => ({
+                    id: d.id, fecha: d.fecha, valor: Math.round(d.valor),
+                    mes: d.mes, peso: d.peso === null ? 0 : Number(d.peso.toFixed(6)),
+                    ponderado: Math.round(d.ponderado),
+                    origenFecha: d.origenFecha, previo: !!d.previo, futuro: !!d.futuro,
+                    dentroPeriodo: d.dentroPeriodo, status: d.status,
+                    esAporteInicial: d.esAporteInicial, esConcepto: d.esConcepto,
+                    esDistribucion: d.esDistribucion, noCuenta: !!d.noCuenta,
+                    mesAbonado: d.mesAbonado, anioAbonado: d.anioAbonado,
+                }))
+                : null,
+        };
+    });
+
+    // Los años sobre los que tiene sentido repartir: aquellos en los que hubo
+    // movimiento, más el año en curso.
+    const aniosSet = new Set([anioActual]);
+    for (const m of movimientos) {
+        const f = reparto.fechaValorDe({ date: m.date, mesAbonado: m.mesAbonado, anioAbonado: m.anioAbonado }).fecha;
+        if (f) aniosSet.add(f.getUTCFullYear());
+    }
+    const anios = [...aniosSet].sort((a, b) => b - a);
+    return { periodo, socios, diagnostico, anomalias, anios };
+}
+
 router.get('/savings/ranking', async (req, res) => {
     try {
         const { Op } = require('sequelize');
@@ -1810,129 +1941,8 @@ router.get('/savings/ranking', async (req, res) => {
         const anioActual = Number(hoy.slice(0, 4));
         const anioPedido = parseInt(req.query.anio, 10);
         const anio = (anioPedido >= 2000 && anioPedido <= 2100) ? anioPedido : anioActual;
-        const periodo = reparto.construirPeriodo(anio, hoy);
-
         const puedeVerTodo = isJuntaMember(req.user);
-
-        const clients = await Client.findAll({
-            where: { estatus: 'Activo' },
-            attributes: ['id', 'customerId', 'name', 'surname1', 'surname2', 'cedula', 'fechaIngreso'],
-        });
-        const ids = clients.map(c => c.id);
-
-        // Todo el histórico: el capital de apertura del período se construye
-        // sumando lo anterior a él, así que no se puede filtrar por año. Y sin
-        // filtrar por `type`, porque el aporte inicial también es capital.
-        const movimientos = await Saving.findAll({
-            where: { clientId: { [Op.in]: ids } },
-            attributes: ['id', 'clientId', 'date', 'mesAbonado', 'anioAbonado', 'amount',
-                'valorAhorrado', 'status', 'type'],
-            order: [['date', 'ASC'], ['id', 'ASC']],
-        });
-
-        // valorAhorrado es el neto acreditado y amount el bruto recibido; se
-        // prefiere el neto y se cae al bruto cuando no está, que es el mismo
-        // criterio de la Matriz de Ahorros — las dos pantallas deben cuadrar.
-        const porSocio = new Map(ids.map(id => [id, []]));
-        const diagnostico = { pago: 0, periodo: 0, sin: 0, total: 0, aportesIniciales: 0 };
-        for (const m of movimientos) {
-            const lista = porSocio.get(m.clientId);
-            if (!lista) continue;
-            const neto = parseFloat(m.valorAhorrado > 0 ? m.valorAhorrado : m.amount) || 0;
-            const esAporteInicial = String(m.type || '') === 'Aporte Inicial';
-            if (esAporteInicial) diagnostico.aportesIniciales += 1;
-            lista.push({
-                id: m.id,
-                valor: neto,
-                date: m.date,
-                mesAbonado: m.mesAbonado,
-                anioAbonado: m.anioAbonado,
-                status: m.status,
-                esAporteInicial,
-                esConcepto: esMovimientoDeConcepto(m.status, m.amount),
-                // El vocabulario de estados vive aquí, no en el servicio: la
-                // regla de la Junta —la distribución solo cuenta si el socio no
-                // retiró— necesita distinguir un retiro que el socio pidió de un
-                // descuento que el fondo cobró, y esa distinción es de texto.
-                esDistribucion: normalizarEstado(m.status).includes('istribuc') && neto > 0,
-                esDevolucion: normalizarEstado(m.status).includes('evoluc'),
-            });
-            diagnostico.total += 1;
-            diagnostico[reparto.fechaValorDe({ date: m.date, mesAbonado: m.mesAbonado, anioAbonado: m.anioAbonado }).origen] += 1;
-        }
-
-        const anomalias = [];
-        const socios = clients.map(c => {
-            const agg = reparto.ponderarSocio(porSocio.get(c.id) || [], periodo);
-
-            if (agg.capitalAperturaCrudo < 0) {
-                anomalias.push({
-                    clientId: c.id,
-                    fullName: `${c.name} ${c.surname1} ${c.surname2 || ''}`.trim(),
-                    tipo: 'capital_apertura_negativo',
-                    detalle: `Las devoluciones registradas superan lo ahorrado antes de ${anio} por $${Math.round(Math.abs(agg.capitalAperturaCrudo)).toLocaleString('es-CO')}. El capital de apertura se protege en cero, pero conviene revisar los movimientos de este socio antes de repartir.`,
-                });
-            }
-
-            const propio = req.user?.id === c.id;
-            return {
-                id: c.id,
-                customerId: c.customerId,
-                cedula: c.cedula,
-                fullName: `${c.name} ${c.surname1} ${c.surname2 || ''}`.trim(),
-                fechaIngreso: c.fechaIngreso,
-                esYo: propio,
-                capitalApertura: Math.round(agg.capitalApertura),
-                capitalCierre: Math.round(agg.capitalCierre),
-                // El capital sin ponderar viaja junto al ponderado a propósito:
-                // la pantalla los muestra lado a lado porque una cifra ponderada
-                // sola no se puede juzgar, y la distancia entre las dos es el peso.
-                capitalBase: Math.round(agg.capitalBase),
-                capitalPonderado: Math.round(agg.capitalPonderado),
-                pesoEfectivo: Number(agg.pesoEfectivo.toFixed(6)),
-                aperturaPermanente: Math.round(agg.aperturaPermanente),
-                // Lo que consignó el socio y lo que movió el fondo van por
-                // separado: sumarlos daba una cifra que no cuadraba con la
-                // Matriz de Ahorros ni con lo que el socio recordaba haber
-                // ahorrado. Es la misma separación que la matriz hace entre
-                // `abonos` y `neto`.
-                ahorroPeriodo: Math.round(agg.ahorroPeriodo),
-                fondoPeriodo: Math.round(agg.fondoPeriodo),
-                huboRetiro: agg.huboRetiro,
-                distribucionNoContada: Math.round(agg.distribucionNoContada),
-                // El peso de cada mes, que es lo que la pantalla muestra y lo que
-                // permite al socio reconstruir su propia cifra con una calculadora.
-                porMes: agg.porMes.map(f => ({
-                    mes: f.mes,
-                    peso: Number(f.peso.toFixed(6)),
-                    ahorro: Math.round(f.ahorro),
-                    fondo: Math.round(f.fondo),
-                    ponderado: Math.round(f.ponderado),
-                    n: f.n,
-                })),
-                movimientos: (puedeVerTodo || propio)
-                    ? agg.detalle.map(d => ({
-                        id: d.id, fecha: d.fecha, valor: Math.round(d.valor),
-                        mes: d.mes, peso: d.peso === null ? 0 : Number(d.peso.toFixed(6)),
-                        ponderado: Math.round(d.ponderado),
-                        origenFecha: d.origenFecha, previo: !!d.previo, futuro: !!d.futuro,
-                        dentroPeriodo: d.dentroPeriodo, status: d.status,
-                        esAporteInicial: d.esAporteInicial, esConcepto: d.esConcepto,
-                        esDistribucion: d.esDistribucion, noCuenta: !!d.noCuenta,
-                        mesAbonado: d.mesAbonado, anioAbonado: d.anioAbonado,
-                    }))
-                    : null,
-            };
-        });
-
-        // Los años sobre los que tiene sentido repartir: aquellos en los que hubo
-        // movimiento, más el año en curso.
-        const aniosSet = new Set([anioActual]);
-        for (const m of movimientos) {
-            const f = reparto.fechaValorDe({ date: m.date, mesAbonado: m.mesAbonado, anioAbonado: m.anioAbonado }).fecha;
-            if (f) aniosSet.add(f.getUTCFullYear());
-        }
-        const anios = [...aniosSet].sort((a, b) => b - a);
+        const { periodo, socios, diagnostico, anomalias, anios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId: req.user?.id, puedeVerTodo });
 
         const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
         const factorLeido = Number(filaFactor?.value);
@@ -1984,6 +1994,113 @@ router.get('/savings/ranking', async (req, res) => {
     } catch (err) {
         console.error('Error en /savings/ranking:', err);
         res.status(500).json({ ok: false, error: 'No se pudo calcular el reparto de utilidades.' });
+    }
+});
+
+// ── GET /my/utilidades — «Tu parte de las utilidades» ─────────────────────────
+//
+// Lo que le corresponde a ESTE socio del reparto, y nada de los demás. `GET /savings/ranking` devuelve la fila de cada
+// socio (la pantalla del gerente y la Junta las necesita todas), así que no puede servir al socio corriente: se la daría
+// a todos. Aquí el reparto se hace completo en el servidor — hacen falta las bases de todos para el redondeo exacto y
+// para el peso de cada uno — pero lo que SALE es la fila del que pregunta, el total del fondo (cifras agregadas) y SU
+// descuento si lo tiene. Ni nombres, ni cédulas, ni capital de otros, ni los descuentos de otros.
+//
+// La ganancia a repartir la manda el cliente en `?monto=`: es la «Ganancia total del fondo» del Panel de Administración
+// (utils/fundProjection.js), una fórmula que solo existe del lado del cliente. Con ese número solo se calcula la parte
+// del propio socio; no puede alterar la de nadie más. Sin monto, se devuelve la participación y no los pesos.
+// Esta ruta carga los ahorros de TODO el fondo para repartir (hacen falta las bases de todos para el redondeo exacto), así
+// que es la consulta más pesada que un socio puede disparar. Abrir «Mi Panel» hace una sola petición; un límite holgado no
+// estorba a nadie y acota a un cliente en bucle o a un token robado (CodeQL: js/missing-rate-limiting).
+const utilidadesLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos.' },
+});
+
+router.get('/my/utilidades', utilidadesLimiter, verifyToken, requireFreshPassword, requireRole('user', 'admin'), async (req, res) => {
+    try {
+        const reparto = require('../services/reparto');
+        const AppSetting = require('../models/AppSetting');
+        const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+        const anioActual = Number(hoy.slice(0, 4));
+        const anioPedido = parseInt(req.query.anio, 10);
+        const anio = (anioPedido >= 2000 && anioPedido <= 2100) ? anioPedido : anioActual;
+        const montoPedido = req.query.monto === undefined ? NaN : Number(req.query.monto);
+        const monto = Number.isFinite(montoPedido) && montoPedido >= 0 ? Math.round(montoPedido) : null;
+
+        const leerJson = async (clave, porDefecto) => {
+            try {
+                const fila = await AppSetting.findOne({ where: { key: clave } });
+                return fila?.value ? JSON.parse(fila.value) : porDefecto;
+            } catch { return porDefecto; }
+        };
+
+        // La decisión del comité manda en el SERVIDOR, no solo en la pantalla: el comité decidió que la estimación de la parte
+        // de cada socio empieza oculta («no es una cifra aprobada ni distribuida»), y si solo la escondiera la interfaz bastaría
+        // llamar a esta ruta a mano para verla. Solo se entrega si el comité la activó en «Cambios» (visibilidadSecciones);
+        // el gerente la recibe siempre para poder previsualizarla.
+        const visibilidad = await leerJson('visibilidadSecciones', {});
+        if (visibilidad['miPanel.tuParteUtilidades'] !== true && req.user.role !== 'admin') {
+            return res.json({ ok: true, oculto: true });
+        }
+
+        const { periodo, socios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId: req.user.id, puedeVerTodo: false });
+        const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
+        const factorLeido = Number(filaFactor?.value);
+        const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
+        const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+        const descuentos = await leerJson('reparto.descuentos', {});
+
+        const resultado = {
+            ok: true,
+            periodo: { anio, esAnioActual: anio === anioActual, cerrado: periodo.cerrado, corte: periodo.corte },
+            monto,
+            miParte: null,
+            fondo: null,
+            parametros: { factorPermanencia, retencion: { tipo: retencion?.tipo, valor: retencion?.valor, alcance: retencion?.alcance, destino: retencion?.destino || '' } },
+        };
+
+        const soyActivo = socios.some((s) => s.id === req.user.id);
+        if (!soyActivo) return res.json(resultado); // un socio retirado no participa del reparto
+
+        // Sin monto no hay pesos que repartir, pero la participación (qué fracción es del socio) sí se puede dar: se calcula
+        // con un monto nominal y los pesos salen en null, para que ninguna pantalla muestre un 0 que parezca un resultado.
+        const r = reparto.construirReparto(socios, { factorPermanencia, monto: monto ?? 1_000_000, retencion, descuentos });
+        const mi = r.filas.find((f) => f.id === req.user.id);
+        const pesos = (v) => (monto === null ? null : v);
+        resultado.miParte = {
+            participacion: mi.participacion,
+            utilidadBruta: pesos(mi.utilidadBruta),
+            aporteGeneral: pesos(mi.aporteGeneral),
+            descuentoIndividual: pesos(mi.descuentoIndividual),
+            descuento: pesos(mi.descuento),
+            descuentoMotivo: mi.descuentoRegla?.motivo || '',
+            utilidad: pesos(mi.utilidad),
+            premioPermanencia: Math.round(mi.premioPermanencia || 0),
+            capitalBase: mi.capitalBase,
+            capitalPonderado: mi.capitalPonderado,
+            pesoEfectivo: mi.pesoEfectivo,
+            ahorroPeriodo: mi.ahorroPeriodo,
+            fondoPeriodo: mi.fondoPeriodo,
+            huboRetiro: mi.huboRetiro,
+            distribucionNoContada: mi.distribucionNoContada,
+            porMes: mi.porMes,
+        };
+        // Solo agregados: lo que el socio necesita para situar su cifra (cuánto ganó el fondo, cuánto rindió el capital que
+        // trabajó, entre cuántos se reparte), nunca la lista de los demás.
+        resultado.fondo = {
+            ganancia: pesos(r.ganancia),
+            retenido: pesos(r.retenido),
+            aRepartir: pesos(r.aRepartir),
+            socios: r.filas.length,
+            rendimiento: monto !== null && r.totalCapitalPonderado > 0 ? r.ganancia / r.totalCapitalPonderado : null,
+        };
+        res.json(resultado);
+    } catch (err) {
+        console.error('Error en /my/utilidades:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo calcular tu parte de las utilidades.' });
     }
 });
 
