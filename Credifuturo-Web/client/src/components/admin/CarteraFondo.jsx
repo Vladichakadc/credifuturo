@@ -2,27 +2,29 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import api from '../../config/api';
 import { MESES, fmt, fmtCorto } from '../../utils/savingsSeries';
-import { COLOR_CONCEPTO, ticksBonitos } from '../../utils/graficos';
+import { COLOR_CONCEPTO, COLOR_MARCA, TEMA_GRAFICO, ticksBonitos } from '../../utils/graficos';
+import { BarraSegmentada, PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TablaDeDatos, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
 
-// Dos preguntas que la banda de cifras no contesta: ¿dónde está el dinero del fondo? y ¿cuánto se espera cobrar
-// los próximos meses? Las dos leen `GET /admin/fund/cartera` (definiciones en services/carteraFondo.js); la caja
-// viene de `stats.saldoEnBanco`, la misma cifra de la tarjeta «Caja Disponible».
+// Dos preguntas que la banda de cifras no contesta: ¿dónde está el dinero del fondo? y ¿cuánto se espera cobrar los
+// próximos meses? Las dos leen `GET /admin/fund/cartera` (definiciones en services/carteraFondo.js); la caja viene de
+// `stats.saldoEnBanco`, la misma cifra de la tarjeta «Caja Disponible».
+// Colores validados contra la superficie blanca con el validador de paletas: azul de préstamo + oro de marca (el tono
+// oscuro `oro`: el dorado claro de la marca no llega a 3:1 como relleno) + rojo de mora para lo vencido.
 const COLOR_CAPITAL = COLOR_CONCEPTO.prestamo.hex;
-const COLOR_INTERES = COLOR_CONCEPTO.ganancia.hex;
+const COLOR_INTERES = COLOR_MARCA.oro;
 const COLOR_VENCIDO = COLOR_CONCEPTO.mora.hex;
+const ORDEN = ['capital', 'interes'];
+
+const SegmentoCapital = crearSegmento({ serie: 'capital', orden: ORDEN, relleno: (d) => (d.vencido ? COLOR_VENCIDO : COLOR_CAPITAL) });
+const SegmentoInteres = crearSegmento({ serie: 'interes', orden: ORDEN, relleno: () => COLOR_INTERES });
 
 // A nivel de módulo: definido dentro del componente se remontaría en cada render.
 const TooltipRecaudo = ({ active, payload }) => {
     if (!active || !payload?.length) return null;
     const d = payload[0].payload;
-    return (
-        <div className="bg-white border border-gray-200 rounded-lg shadow-md px-3 py-2 text-xs">
-            <div className="font-black text-gray-700 mb-1">{d.etiqueta}</div>
-            <div className="flex justify-between gap-4"><span style={{ color: d.vencido ? COLOR_VENCIDO : COLOR_CAPITAL }}>Capital</span><b className="font-mono">{fmt(d.capital)}</b></div>
-            <div className="flex justify-between gap-4"><span style={{ color: COLOR_INTERES }}>Intereses</span><b className="font-mono">{fmt(d.interes)}</b></div>
-            <div className="flex justify-between gap-4 border-t border-gray-100 mt-1 pt-1"><span className="text-gray-500">Total · {d.n} cuota{d.n === 1 ? '' : 's'}</span><b className="font-mono">{fmt(d.total)}</b></div>
-        </div>
-    );
+    return <TooltipGrafico titulo={d.etiqueta}
+        filas={[{ color: d.vencido ? COLOR_VENCIDO : COLOR_CAPITAL, etiqueta: 'Capital', valor: fmt(d.capital) }, { color: COLOR_INTERES, etiqueta: 'Intereses', valor: fmt(d.interes) }]}
+        pie={{ etiqueta: `Total · ${d.n} cuota${d.n === 1 ? '' : 's'}`, valor: fmt(d.total) }} />;
 };
 
 export default function CarteraFondo({ stats }) {
@@ -34,8 +36,6 @@ export default function CarteraFondo({ stats }) {
 
     const caja = Math.max(0, Number(stats?.saldoEnBanco) || 0);
     const capital = Number(data?.capitalEnLaCalle?.capital) || 0;
-    const total = caja + capital;
-    const pctCaja = total > 0 ? (caja / total) * 100 : 0;
 
     const barras = useMemo(() => {
         if (!data?.recaudo) return [];
@@ -56,23 +56,21 @@ export default function CarteraFondo({ stats }) {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-3">
             <section className="lg:col-span-2 bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col gap-3 min-w-0" aria-label="Dónde está el dinero del fondo">
                 <div>
-                    <h3 className="text-sm font-black text-gray-800">Dónde está el dinero del fondo</h3>
-                    <p className="text-[11px] text-gray-500">Lo que está disponible en caja frente a lo que está prestado a los socios.</p>
+                    <h3 className="text-sm font-semibold text-gray-900">Dónde está el dinero del fondo</h3>
+                    <p className="text-[11px] text-gray-500">Lo disponible en caja frente a lo prestado a los socios. Pesos COP.</p>
                 </div>
                 {data ? (
                     <>
-                        <div className="flex h-8 rounded-lg overflow-hidden bg-gray-100" role="img" aria-label={`Caja ${pctCaja.toFixed(0)} por ciento, prestado ${(100 - pctCaja).toFixed(0)} por ciento`}>
-                            <div style={{ width: `${pctCaja}%`, background: COLOR_CONCEPTO.nu.hex }} className="flex items-center justify-center text-[11px] font-black text-white">{pctCaja >= 12 ? `${pctCaja.toFixed(0)} %` : ''}</div>
-                            <div style={{ width: `${100 - pctCaja}%`, background: COLOR_CAPITAL }} className="flex items-center justify-center text-[11px] font-black text-white">{100 - pctCaja >= 12 ? `${(100 - pctCaja).toFixed(0)} %` : ''}</div>
-                        </div>
-                        <dl className="grid grid-cols-2 gap-2 text-xs">
-                            <div><dt className="flex items-center gap-1 text-gray-500"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_CONCEPTO.nu.hex }} />En caja</dt><dd className="font-black font-mono tabular-nums text-gray-800">{fmt(caja)}</dd></div>
-                            <div><dt className="flex items-center gap-1 text-gray-500"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_CAPITAL }} />Prestado (capital)</dt><dd className="font-black font-mono tabular-nums text-gray-800">{fmt(capital)}</dd></div>
-                        </dl>
+                        <BarraSegmentada formato={fmt}
+                            ariaLabel={`Caja ${fmt(caja)} y prestado ${fmt(capital)}`}
+                            partes={[{ clave: 'caja', etiqueta: 'En caja', valor: caja, color: COLOR_CONCEPTO.nu.hex }, { clave: 'prestado', etiqueta: 'Prestado (capital)', valor: capital, color: COLOR_CAPITAL }]} />
                         <p className="text-[11px] text-gray-500 leading-snug">
                             El capital prestado es lo que los socios deben hoy, sin intereses. No incluye los intereses por cobrar ni el rendimiento de la cuenta NU.
                             {data.capitalEnLaCalle.estimados > 0 && ` ${data.capitalEnLaCalle.estimados} préstamo${data.capitalEnLaCalle.estimados === 1 ? '' : 's'} sin cuotas cargadas cuenta${data.capitalEnLaCalle.estimados === 1 ? '' : 'n'} por lo prestado.`}
                         </p>
+                        <TablaDeDatos
+                            columnas={[{ clave: 'parte', etiqueta: 'Parte' }, { clave: 'monto', etiqueta: 'Monto', alinear: 'der' }]}
+                            filas={[{ parte: 'En caja', monto: fmt(caja) }, { parte: 'Prestado (capital)', monto: fmt(capital) }]} />
                     </>
                 ) : <div className="h-24 rounded-lg bg-gray-100 animate-pulse" />}
             </section>
@@ -80,36 +78,38 @@ export default function CarteraFondo({ stats }) {
             <section className="lg:col-span-3 bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col gap-2 min-w-0" aria-label="Recaudo esperado">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                     <div>
-                        <h3 className="text-sm font-black text-gray-800">Recaudo esperado, próximos 6 meses</h3>
+                        <h3 className="text-sm font-semibold text-gray-900">Recaudo esperado, próximos 6 meses</h3>
                         <p className="text-[11px] text-gray-500">Cuotas sin pagar de préstamos vigentes, por mes de vencimiento. Pesos COP.</p>
                     </div>
-                    {data && <span className="text-xs font-black font-mono tabular-nums text-gray-800">{fmtCorto(totalEsperado)} <span className="font-sans font-semibold text-gray-500">en 6 meses</span></span>}
+                    {data && <span className="text-sm font-semibold text-gray-900">{fmtCorto(totalEsperado)} <span className="text-xs font-normal text-gray-500">en 6 meses</span></span>}
                 </div>
                 {data ? (
                     <>
                         <div className="h-48">
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={barras} margin={{ top: 18, right: 4, bottom: 0, left: 0 }}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                                    <XAxis dataKey="etiqueta" tick={{ fontSize: 11 }} tickLine={false} />
-                                    <YAxis ticks={ticks} domain={[0, tope]} tickFormatter={fmtCorto} tick={{ fontSize: 11 }} width={48} tickLine={false} axisLine={false} />
-                                    <Tooltip content={<TooltipRecaudo />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
-                                    <Bar dataKey="capital" stackId="a" isAnimationActive={false} fill={COLOR_CAPITAL}
-                                        shape={(p) => <rect x={p.x} y={p.y} width={p.width} height={p.height} fill={p.payload.vencido ? COLOR_VENCIDO : COLOR_CAPITAL} />} />
-                                    <Bar dataKey="interes" stackId="a" isAnimationActive={false} fill={COLOR_INTERES}>
+                                <BarChart data={barras} margin={{ top: 18, right: 4, bottom: 0, left: 0 }} barCategoryGap="30%">
+                                    <CartesianGrid {...PROPS_GRILLA} />
+                                    <XAxis dataKey="etiqueta" {...PROPS_EJE_X} />
+                                    <YAxis ticks={ticks} domain={[0, tope]} tickFormatter={fmtCorto} {...PROPS_EJE_Y} />
+                                    <Tooltip content={<TooltipRecaudo />} cursor={{ fill: 'rgba(15,23,42,0.04)' }} />
+                                    <Bar dataKey="capital" stackId="a" maxBarSize={24} isAnimationActive={false} shape={SegmentoCapital} />
+                                    <Bar dataKey="interes" stackId="a" maxBarSize={24} isAnimationActive={false} shape={SegmentoInteres}>
                                         {/* Etiqueta = el TOTAL del mes, encima de la pila: se lee sin pasar el cursor. */}
-                                        <LabelList dataKey="total" position="top" formatter={fmtCorto} style={{ fontSize: 10, fontWeight: 700, fill: '#374151' }} />
+                                        <LabelList dataKey="total" position="top" formatter={fmtCorto} style={{ fontSize: 10, fontWeight: 600, fill: TEMA_GRAFICO.tinta }} />
                                     </Bar>
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-600">
-                            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_CAPITAL }} />Capital</span>
-                            <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_INTERES }} />Intereses</span>
-                            {data.recaudo.vencido.total > 0 && <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_VENCIDO }} />Vencido: {fmt(data.recaudo.vencido.total)} en {data.recaudo.vencido.n} cuota{data.recaudo.vencido.n === 1 ? '' : 's'}, ya debió llegar</span>}
+                            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_CAPITAL }} />Capital</span>
+                            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_INTERES }} />Intereses</span>
+                            {data.recaudo.vencido.total > 0 && <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_VENCIDO }} />Vencido: {fmt(data.recaudo.vencido.total)} en {data.recaudo.vencido.n} cuota{data.recaudo.vencido.n === 1 ? '' : 's'}, ya debió llegar</span>}
                             {data.recaudo.masAdelante.total > 0 && <span>Más adelante: {fmt(data.recaudo.masAdelante.total)}</span>}
                             {data.recaudo.sinUbicar > 0 && <span className="text-amber-700">{data.recaudo.sinUbicar} cuota{data.recaudo.sinUbicar === 1 ? '' : 's'} con fecha ilegible no se cuenta{data.recaudo.sinUbicar === 1 ? '' : 'n'}</span>}
                         </div>
+                        <TablaDeDatos
+                            columnas={[{ clave: 'mes', etiqueta: 'Mes' }, { clave: 'capital', etiqueta: 'Capital', alinear: 'der' }, { clave: 'interes', etiqueta: 'Intereses', alinear: 'der' }, { clave: 'total', etiqueta: 'Total', alinear: 'der' }, { clave: 'n', etiqueta: 'Cuotas', alinear: 'der' }]}
+                            filas={barras.map(b => ({ mes: b.etiqueta, capital: fmt(b.capital), interes: fmt(b.interes), total: fmt(b.total), n: b.n }))} />
                     </>
                 ) : <div className="h-48 rounded-lg bg-gray-100 animate-pulse" />}
             </section>
