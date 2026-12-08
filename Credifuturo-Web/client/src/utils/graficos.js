@@ -77,7 +77,21 @@ export function semaforoMora(pct) {
 }
 
 /** Colores corporativos de Credifuturo (tailwind.config.js → `brand`). Los gráficos nuevos los usan de marco: totales, títulos y metas. */
-export const COLOR_MARCA = { primario: '#166534', profundo: '#052e16', lima: '#84cc16', dorado: '#fbbf24' };
+export const COLOR_MARCA = {
+    primario: '#166534', profundo: '#052e16', lima: '#84cc16',
+    // El dorado de la marca es para FONDOS y acentos: como relleno de una barra sobre blanco da 1,67:1 de contraste
+    // (el validador exige 3:1) y sale de la banda de luminosidad. Para MARCAS de datos se usa `oro`, su tono oscuro.
+    dorado: '#fbbf24', oro: '#d97706',
+};
+
+/** Tokens de superficie y tinta de los gráficos: una sola fuente para que ninguno se vea de otra familia. */
+export const TEMA_GRAFICO = {
+    superficie: '#ffffff',
+    grilla: '#eceef1',        // hairline sólido, un paso por encima de la superficie
+    ejeTexto: '#6b7280',      // tinta secundaria de los ejes
+    tinta: '#111827',         // tinta fuerte: valores y títulos (nunca el color de la serie)
+    cursor: '#cbd5e1',
+};
 
 /**
  * Cascada (waterfall): cada componente se apila sobre el acumulado anterior y la última barra es el total.

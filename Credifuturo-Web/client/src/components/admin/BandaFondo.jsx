@@ -1,39 +1,43 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Area, AreaChart, ResponsiveContainer } from 'recharts';
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { Area, AreaChart, ReferenceDot, ResponsiveContainer, XAxis, YAxis } from 'recharts';
+import { AlertOctagon, AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2 } from 'lucide-react';
 import api from '../../config/api';
 import { buildSerieMensual, fmt, fmtCorto } from '../../utils/savingsSeries';
-import { COLOR_CONCEPTO, semaforoMora, variacionPct } from '../../utils/graficos';
+import { COLOR_CONCEPTO, TEMA_GRAFICO, semaforoMora, variacionPct } from '../../utils/graficos';
 import { computeFundProjection } from '../../utils/fundProjection';
 import { hoyISO } from '../../utils/fechas';
+import { Medidor } from '../charts/ChartKit';
 
-// Las cuatro cifras con las que se abre el panel: cuánto hay, cuánto está disponible, cuánto se atrasa
-// y cuánto se ha ganado. Cada una usa la MISMA fuente que el resto de la pantalla (no recalcula nada),
-// y solo lleva mini-gráfico donde existe historial real: inventar una línea para una cifra puntual
-// sería dibujar una tendencia que no se midió.
-const Tile = ({ titulo, valor, pie, color, delta, children }) => (
-    <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col gap-1 min-w-0">
-        <span className="text-[11px] font-black uppercase tracking-wider text-gray-400">{titulo}</span>
-        <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="text-2xl font-black font-mono tabular-nums" style={{ color }}>{valor}</span>
-            {delta != null && (
-                <span className={`inline-flex items-center text-xs font-bold ${delta >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                    {delta >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-                    {Math.abs(delta).toFixed(1).replace('.', ',')} %
-                </span>
-            )}
+// Las cuatro cifras con las que se abre el panel: cuánto hay, cuánto está disponible, cuánto se atrasa y cuánto se ha
+// ganado. Cada una lee la MISMA fuente que el resto de la pantalla (no recalcula nada) y solo lleva mini-gráfico donde
+// hay historial real. Forma de «ficha de cifra» bancaria: etiqueta en minúscula de frase, valor grande en cifras
+// PROPORCIONALES (tabular solo en columnas), variación con signo y contra un período con nombre, y el color de la serie
+// en una marca junto al texto, nunca en el texto: el estado va con ícono + palabra, no solo con color.
+const ESTADO_MORA = {
+    ok: { texto: 'Normal', Icono: CheckCircle2, clase: 'text-emerald-700 bg-emerald-50' },
+    atencion: { texto: 'En observación', Icono: AlertTriangle, clase: 'text-amber-700 bg-amber-50' },
+    alerta: { texto: 'Alerta', Icono: AlertOctagon, clase: 'text-red-700 bg-red-50' },
+    'sin-dato': { texto: 'Sin dato', Icono: AlertTriangle, clase: 'text-gray-600 bg-gray-100' },
+};
+
+const Ficha = ({ etiqueta, marca, valor, pie, children, insignia }) => (
+    <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col gap-1.5 min-w-0">
+        <div className="flex items-center justify-between gap-2 min-h-[24px]">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+                <span className="h-2 w-2 rounded-sm shrink-0" style={{ background: marca }} />{etiqueta}
+            </span>
+            {insignia}
         </div>
+        <div className="text-[28px] leading-tight font-semibold tracking-tight text-gray-900">{valor}</div>
         {children}
-        <span className="text-[11px] text-gray-500 leading-snug">{pie}</span>
+        <div className="text-[11px] text-gray-500 leading-snug">{pie}</div>
     </div>
 );
-
-const SEMAFORO = { ok: '#16a34a', atencion: '#d97706', alerta: COLOR_CONCEPTO.mora.hex, 'sin-dato': '#9ca3af' };
 
 export default function BandaFondo({ stats, execStats }) {
     const [evol, setEvol] = useState(null);
     useEffect(() => {
-        api.get('/admin/savings-evolution').then(r => setEvol(r.data)).catch(() => { /* sin historial: el tile se queda sin mini-gráfico */ });
+        api.get('/admin/savings-evolution').then(r => setEvol(r.data)).catch(() => { /* sin historial: la ficha se queda sin mini-gráfico */ });
     }, []);
 
     const hoy = hoyISO();
@@ -44,6 +48,7 @@ export default function BandaFondo({ stats, execStats }) {
     // Últimos 13 puntos causados: el actual y el de hace 12 meses.
     const puntos = useMemo(() => (serie?.serie || []).filter(s => !s.esFuturo).slice(-13), [serie]);
     const vsHaceUnAnio = puntos.length === 13 ? variacionPct(puntos[12].acumCausado, puntos[0].acumCausado) : null;
+    const ultimo = puntos[puntos.length - 1];
 
     const patrimonio = Number(stats?.totalAhorradoGeneral) || 0;
     const caja = Number(stats?.saldoEnBanco) || 0;
@@ -52,45 +57,49 @@ export default function BandaFondo({ stats, execStats }) {
     // NO es `carteraMora`: esa es la penalización acumulada por ahorros no pagados, otro concepto con nombre parecido.
     const mora = Number(stats?.moraCarteraEP) || 0;
     const moraPct = cartera > 0 ? (mora / cartera) * 100 : (mora > 0 ? 100 : 0);
-    const sem = semaforoMora(moraPct);
-    const proy = computeFundProjection({ exec: execStats, stats, anioActual: anio });
+    const estado = ESTADO_MORA[semaforoMora(moraPct)];
     // Sin executive-stats la proyección es null: la ganancia real no se puede declarar todavía (se muestra «—», no 0).
+    const proy = computeFundProjection({ exec: execStats, stats, anioActual: anio });
     const ganancia = proy ? proy.gananciaRealYtd : null;
     const meta = Number(stats?.baselines?.metaGanancia) || 0;
-    const avance = meta > 0 && ganancia != null ? Math.min(100, (ganancia / meta) * 100) : null;
+    const avance = meta > 0 && ganancia != null ? Math.min(1, ganancia / meta) : null;
+    const signo = vsHaceUnAnio != null && vsHaceUnAnio >= 0;
 
     return (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-            <Tile titulo="Patrimonio de socios" valor={fmtCorto(patrimonio)} color={COLOR_CONCEPTO.ahorro.hex}
-                delta={vsHaceUnAnio}
-                pie={vsHaceUnAnio != null ? `${fmt(patrimonio)} · frente a hace 12 meses` : fmt(patrimonio)}>
+            <Ficha etiqueta="Patrimonio de socios" marca={COLOR_CONCEPTO.ahorro.hex} valor={fmtCorto(patrimonio)}
+                insignia={vsHaceUnAnio != null && (
+                    <span className={`inline-flex items-center gap-0.5 text-xs font-semibold ${signo ? 'text-emerald-700' : 'text-red-700'}`}>
+                        {signo ? <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {signo ? '+' : '−'}{Math.abs(vsHaceUnAnio).toFixed(1).replace('.', ',')} %
+                    </span>
+                )}
+                pie={<>{fmt(patrimonio)}{vsHaceUnAnio != null && ' · frente a hace 12 meses'}</>}>
                 {puntos.length > 1 && (
-                    <div className="h-10 -mx-1">
+                    <div className="h-12 -mx-1" aria-hidden="true">
                         <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={puntos} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
-                                <Area type="monotone" dataKey="acumCausado" stroke={COLOR_CONCEPTO.ahorro.hex} fill={COLOR_CONCEPTO.ahorro.hex} fillOpacity={0.15} strokeWidth={2} isAnimationActive={false} />
+                            <AreaChart data={puntos} margin={{ top: 6, right: 6, bottom: 2, left: 6 }}>
+                                <XAxis dataKey="label" hide /><YAxis hide domain={['dataMin', 'dataMax']} />
+                                <Area type="monotone" dataKey="acumCausado" stroke={COLOR_CONCEPTO.ahorro.hex} strokeWidth={2} strokeLinecap="round" fill={COLOR_CONCEPTO.ahorro.hex} fillOpacity={0.1} isAnimationActive={false} />
+                                <ReferenceDot x={ultimo.label} y={ultimo.acumCausado} r={4} fill={COLOR_CONCEPTO.ahorro.hex} stroke={TEMA_GRAFICO.superficie} strokeWidth={2} ifOverflow="visible" />
                             </AreaChart>
                         </ResponsiveContainer>
                     </div>
                 )}
-                {puntos.length > 1 && (
-                    <div className="flex justify-between text-[10px] text-gray-400 font-semibold -mt-0.5">
-                        <span>{puntos[0].label}</span><span>{puntos[puntos.length - 1].label}</span>
-                    </div>
-                )}
-            </Tile>
-            <Tile titulo="Caja disponible" valor={fmtCorto(caja)} color={COLOR_CONCEPTO.nu.hex}
+                {puntos.length > 1 && <div className="flex justify-between text-[10px] text-gray-400 font-medium -mt-1"><span>{puntos[0].label}</span><span>{ultimo.label}</span></div>}
+            </Ficha>
+
+            <Ficha etiqueta="Caja disponible" marca={COLOR_CONCEPTO.nu.hex} valor={fmtCorto(caja)}
                 pie={patrimonio > 0 ? `${((caja / patrimonio) * 100).toFixed(0)} % del patrimonio está líquido · ${fmt(caja)}` : fmt(caja)} />
-            <Tile titulo="Cartera vencida" valor={fmtCorto(mora)} color={SEMAFORO[sem]}
-                pie={`${moraPct.toFixed(1).replace('.', ',')} % de la cartera activa (${fmt(cartera)})${sem === 'alerta' ? ' · requiere gestión' : sem === 'atencion' ? ' · en observación' : ''}`} />
-            <Tile titulo={`Ganancia ${anio}`} valor={ganancia == null ? '—' : fmtCorto(ganancia)} color={COLOR_CONCEPTO.ganancia.hex}
-                pie={ganancia == null ? 'Calculando…' : avance != null ? `${avance.toFixed(0)} % de la meta de ${fmtCorto(meta)}` : 'Sin meta definida'}>
-                {avance != null && (
-                    <div className="h-2 rounded-full bg-gray-100 overflow-hidden" role="progressbar" aria-valuenow={Math.round(avance)} aria-valuemin={0} aria-valuemax={100}>
-                        <div className="h-full" style={{ width: `${avance}%`, background: COLOR_CONCEPTO.ganancia.hex }} />
-                    </div>
-                )}
-            </Tile>
+
+            <Ficha etiqueta="Cartera vencida" marca={COLOR_CONCEPTO.mora.hex} valor={fmtCorto(mora)}
+                insignia={<span className={`inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5 ${estado.clase}`}><estado.Icono className="h-3 w-3" aria-hidden="true" />{estado.texto}</span>}
+                pie={`${moraPct.toFixed(1).replace('.', ',')} % de la cartera activa (${fmt(cartera)})`} />
+
+            <Ficha etiqueta={`Ganancia ${anio}`} marca={COLOR_CONCEPTO.ganancia.hex} valor={ganancia == null ? '—' : fmtCorto(ganancia)}
+                pie={ganancia == null ? 'Calculando…' : avance != null ? `${Math.round(avance * 100)} % de la meta anual de ${fmtCorto(meta)}` : 'Sin meta definida'}>
+                {avance != null && <Medidor sinTexto etiqueta="Avance hacia la meta" ratio={avance} color={COLOR_CONCEPTO.ganancia.hex} />}
+            </Ficha>
         </div>
     );
 }
