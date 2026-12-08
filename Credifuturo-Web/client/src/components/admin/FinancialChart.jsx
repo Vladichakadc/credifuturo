@@ -262,9 +262,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     //    transcurrida) — el mismo criterio "manzana con manzana" que usa el resto
     //    del panel, nunca contra el año anterior completo. `masEsMejor=false`
     //    invierte el color en Mora, donde crecer es una mala señal, no un logro.
-    // 2. "% del estimado ya en caja": cuánto de la proyección de cierre ya está
-    //    cobrado — responde "¿qué tan lejos vamos de la meta del año?", una
-    //    pregunta distinta a la comparación con el año anterior.
+    // (La segunda lectura —«% del estimado ya en caja»— se retiró junto con la columna de proyección: esa columna ahora
+    // muestra lo ya registrado del año siguiente, que no tiene un «porcentaje cumplido».)
     const badgeRitmo = (actual, baseline, masEsMejor = true) => {
         const base = ritmoPrev(baseline);
         if (!(base > 0) || comparacionPrematura) return null;
@@ -273,15 +272,6 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
         return (
             <span className={`block text-[10px] font-bold mt-0.5 ${favorable ? 'text-emerald-600' : 'text-red-600'}`}>
                 {pct >= 0 ? '▲' : '▼'} {fmtVariacion(pct)} vs ritmo {baselineAnio}
-            </span>
-        );
-    };
-    const badgeAvance = (actual, estimado) => {
-        if (!(estimado > 0)) return null;
-        const pct = Math.min(999, (actual / estimado) * 100);
-        return (
-            <span className="block text-[10px] font-semibold text-gray-400 mt-0.5">
-                {pct.toFixed(0)}% del estimado ya en caja
             </span>
         );
     };
@@ -912,84 +902,110 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                 </div>
                             </div>
 
-                            <div className="w-full md:w-3/4 bg-white rounded-xl p-1 border border-gray-200 shadow-sm overflow-x-auto">
-                                <table className="w-full text-sm min-w-[600px] border-collapse">
-                                    <thead>
-                                        <tr className="bg-gray-100 text-gray-800 uppercase tracking-wider text-[11px]">
-                                            <th className="text-left font-extrabold p-3 rounded-tl-lg">Fuente de ingreso</th>
-                                            <th className="text-right font-extrabold p-3">{baselineAnio} completo</th>
-                                            <th className="text-right font-extrabold p-3">Lo que llevamos en {baselineAnio + 1}</th>
-                                            <th className="text-right font-extrabold p-3 text-brand-primary rounded-tr-lg">Estimado al cierre del año</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-100">
-                                        <tr className="hover:bg-gray-50 transition-colors">
-                                            <td className="p-3 text-gray-900 font-bold">
-                                                Intereses de préstamos
-                                                <p className="text-[10px] text-emerald-700 font-semibold">Lo que pagan los socios por sus préstamos</p>
-                                            </td>
-                                            <td className="p-3 text-right text-gray-500 font-bold bg-gray-50/50">${baselineIntereses.toLocaleString('es-CO', { maximumFractionDigits: 0 })}</td>
-                                            <td className="p-3 text-right font-black text-blue-700 border-l">
-                                                ${Math.round(interesesActualYtd).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-                                                {badgeRitmo(interesesActualYtd, baselineIntereses)}
-                                            </td>
-                                            <td className="p-3 text-right font-black border-l text-brand-primary">
-                                                ${Math.round(proyeccionIntereses).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-                                                {badgeAvance(interesesActualYtd, proyeccionIntereses)}
-                                            </td>
-                                        </tr>
-                                        <tr className="hover:bg-gray-50 transition-colors">
-                                            <td className="p-3 text-gray-900 font-bold">
-                                                Rendimiento cuenta NU
-                                                <p className="text-[10px] text-emerald-700 font-semibold">Intereses que genera el dinero guardado en NU</p>
-                                            </td>
-                                            <td className="p-3 text-right text-gray-500 font-bold bg-gray-50/50">${baselineNU.toLocaleString('es-CO', { maximumFractionDigits: 0 })}</td>
-                                            <td className="p-3 text-right font-black text-purple-700 border-l">
-                                                ${Math.round(stats.rentabilidadCajaNU || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-                                                {badgeRitmo(stats.rentabilidadCajaNU || 0, baselineNU)}
-                                            </td>
-                                            <td className="p-3 text-right font-black border-l text-brand-primary">
-                                                ${Math.round(proyeccionCajaNU).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-                                                {badgeAvance(stats.rentabilidadCajaNU || 0, proyeccionCajaNU)}
-                                            </td>
-                                        </tr>
-                                        <tr className="hover:bg-gray-50 transition-colors">
-                                            <td className="p-3 text-gray-900 font-bold">
-                                                Cobros por pagos tardíos
-                                                <p className="text-[10px] text-emerald-700 font-semibold">Recargo aplicado a socios con cuotas vencidas</p>
-                                            </td>
-                                            <td className="p-3 text-right text-gray-500 font-bold bg-gray-50/50">${baselineMora.toLocaleString('es-CO', { maximumFractionDigits: 0 })}</td>
-                                            <td className="p-3 text-right font-black text-red-600 border-l">
-                                                ${Math.round(moraActualYtd).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-                                                {badgeRitmo(moraActualYtd, baselineMora, false)}
-                                            </td>
-                                            <td className="p-3 text-right font-black border-l text-brand-primary">
-                                                ${Math.round(proyeccionPenalidad).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-                                                {badgeAvance(moraActualYtd, proyeccionPenalidad)}
-                                            </td>
-                                        </tr>
-                                        <tr className="bg-emerald-50 border-t-2 border-emerald-300">
-                                            <td className="p-3 text-emerald-900 font-black text-base uppercase tracking-wider">Ganancia total del fondo</td>
-                                            <td className="p-3 text-right text-gray-500 font-bold text-base">${gananciaReal2025.toLocaleString('es-CO', { maximumFractionDigits: 0 })}</td>
-                                            <td className="p-3 text-right font-black text-emerald-700 text-lg border-l">
-                                                ${Math.round(rentabilidadActual).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-                                                {badgeRitmo(rentabilidadActual, gananciaReal2025)}
-                                            </td>
-                                            <td className="p-3 text-right font-black text-lg border-l rounded-br-lg text-emerald-800">
-                                                ${Math.round(proyeccionTotal).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
-                                                {badgeAvance(rentabilidadActual, proyeccionTotal)}
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
+                            <div className="w-full md:w-3/4 bg-white rounded-xl p-1 border border-gray-200 shadow-sm">
+                                {(() => {
+                                    // La tercera columna ya no es una proyección: es lo que YA existe del año siguiente
+                                    // (cuotas que vencen ese año en préstamos vigentes + lo cobrado por adelantado, y el NU
+                                    // solo si el administrador guardó su cierre). Lo que no se puede saber de antemano
+                                    // —los recargos por mora— se dice «no se conoce», no se inventa un número.
+                                    const peso = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+                                    const sinSig = { vacio: `Sin datos de ${anioSig}` };
+                                    const nuFuturo = !sig ? sinSig
+                                        : sig.nu !== null ? { valor: sig.nu, detalle: 'Con el cierre que ya guardó el administrador' }
+                                            : { vacio: 'Sin cierre guardado todavía' };
+                                    const sumaFutura = sig ? Number(sig.intereses.total) + (sig.nu !== null ? Number(sig.nu) : 0) : null;
+                                    const filas = [
+                                        {
+                                            clave: 'intereses', titulo: 'Intereses de préstamos', sub: 'Lo que pagan los socios por sus préstamos',
+                                            prev: baselineIntereses, actual: interesesActualYtd, color: 'text-blue-700',
+                                            badge: badgeRitmo(interesesActualYtd, baselineIntereses),
+                                            futuro: sig ? { valor: sig.intereses.total, detalle: `${peso(sig.intereses.agendado)} por cobrar · ${peso(sig.intereses.cobrado)} ya cobrados` } : sinSig,
+                                        },
+                                        {
+                                            clave: 'nu', titulo: 'Rendimiento cuenta NU', sub: 'Intereses que genera el dinero guardado en NU',
+                                            prev: baselineNU, actual: stats.rentabilidadCajaNU || 0, color: 'text-purple-700',
+                                            badge: badgeRitmo(stats.rentabilidadCajaNU || 0, baselineNU), futuro: nuFuturo,
+                                        },
+                                        {
+                                            clave: 'mora', titulo: 'Cobros por pagos tardíos', sub: 'Recargo aplicado a socios con cuotas vencidas',
+                                            prev: baselineMora, actual: moraActualYtd, color: 'text-red-600',
+                                            badge: badgeRitmo(moraActualYtd, baselineMora, false), futuro: { vacio: 'No se conoce de antemano' },
+                                        },
+                                        {
+                                            clave: 'total', total: true, titulo: 'Ganancia total del fondo',
+                                            prev: gananciaReal2025, actual: rentabilidadActual, color: 'text-emerald-700',
+                                            badge: badgeRitmo(rentabilidadActual, gananciaReal2025),
+                                            futuro: sig ? { valor: sumaFutura, detalle: `Solo lo ya registrado: sin recargos por mora${sig.nu === null ? ' ni NU' : ''}` } : sinSig,
+                                        },
+                                    ];
+                                    // Lo registrado del año siguiente va en gris pizarra, el mismo color de su barra en las tarjetas
+                                    // de «Resultados del Año»: todavía no es un resultado.
+                                    const celdaFuturo = (f, grande) => (f.vacio
+                                        ? <span className="text-xs font-semibold text-gray-400">{f.vacio}</span>
+                                        : <>
+                                            <span className={`font-black text-slate-600 ${grande ? 'text-lg' : ''}`}>{peso(f.valor)}</span>
+                                            <span className="block text-[10px] font-semibold text-gray-400 mt-0.5 leading-snug">{f.detalle}</span>
+                                        </>);
+                                    return (
+                                        <>
+                                            {/* Tabla: de `sm` en adelante, donde cabe sin desplazarse de lado */}
+                                            <div className="hidden sm:block overflow-x-auto">
+                                                <table className="w-full text-sm min-w-[600px] border-collapse">
+                                                    <thead>
+                                                        <tr className="bg-gray-100 text-gray-800 uppercase tracking-wider text-[11px]">
+                                                            <th className="text-left font-extrabold p-3 rounded-tl-lg">Fuente de ingreso</th>
+                                                            <th className="text-right font-extrabold p-3">{baselineAnio} completo</th>
+                                                            <th className="text-right font-extrabold p-3">Lo que llevamos en {baselineAnio + 1}</th>
+                                                            <th className="text-right font-extrabold p-3 text-slate-600 rounded-tr-lg">{anioSig} · ya registrado</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-gray-100">
+                                                        {filas.map((f) => f.total ? (
+                                                            <tr key={f.clave} className="bg-emerald-50 border-t-2 border-emerald-300">
+                                                                <td className="p-3 text-emerald-900 font-black text-base uppercase tracking-wider">{f.titulo}</td>
+                                                                <td className="p-3 text-right text-gray-500 font-bold text-base">{peso(f.prev)}</td>
+                                                                <td className={`p-3 text-right font-black text-lg border-l ${f.color}`}>{peso(f.actual)}{f.badge}</td>
+                                                                <td className="p-3 text-right border-l rounded-br-lg">{celdaFuturo(f.futuro, true)}</td>
+                                                            </tr>
+                                                        ) : (
+                                                            <tr key={f.clave} className="hover:bg-gray-50 transition-colors">
+                                                                <td className="p-3 text-gray-900 font-bold">{f.titulo}<p className="text-[10px] text-emerald-700 font-semibold">{f.sub}</p></td>
+                                                                <td className="p-3 text-right text-gray-500 font-bold bg-gray-50/50">{peso(f.prev)}</td>
+                                                                <td className={`p-3 text-right font-black border-l ${f.color}`}>{peso(f.actual)}{f.badge}</td>
+                                                                <td className="p-3 text-right border-l">{celdaFuturo(f.futuro)}</td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                            {/* Teléfono: una tarjeta por fuente. La tabla de cuatro columnas medía 600 px y obligaba a
+                                                arrastrarla de lado, justo para llegar a la columna que se quería leer. */}
+                                            <div className="sm:hidden flex flex-col gap-2 p-1">
+                                                {filas.map((f) => (
+                                                    <div key={f.clave} className={`rounded-lg border p-3 ${f.total ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-gray-200'}`}>
+                                                        <p className={`font-black ${f.total ? 'text-emerald-900 uppercase tracking-wider text-sm' : 'text-gray-900 text-sm'}`}>{f.titulo}</p>
+                                                        {f.sub && <p className="text-[10px] text-emerald-700 font-semibold">{f.sub}</p>}
+                                                        <dl className="mt-2 flex flex-col gap-1.5 text-xs">
+                                                            <div className="flex items-baseline justify-between gap-3"><dt className="text-gray-500">{baselineAnio} completo</dt><dd className="font-bold text-gray-600">{peso(f.prev)}</dd></div>
+                                                            <div className="flex items-baseline justify-between gap-3"><dt className="text-gray-500">Llevamos en {baselineAnio + 1}</dt><dd className={`text-right font-black ${f.color}`}>{peso(f.actual)}{f.badge}</dd></div>
+                                                            <div className="flex items-baseline justify-between gap-3 border-t border-black/5 pt-1.5"><dt className="text-gray-500">{anioSig} · ya registrado</dt><dd className="text-right">{celdaFuturo(f.futuro)}</dd></div>
+                                                        </dl>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </>
+                                    );
+                                })()}
                                 <p className="text-[11px] text-gray-500 font-semibold px-3 py-2 leading-snug">
                                     La columna de {baselineAnio} es el año <strong>completo</strong> (12 meses); la del año
                                     en curso es lo acumulado hasta hoy, así que aún le faltan meses. El porcentaje bajo cada
                                     fila de <strong>"lo que llevamos"</strong> compara contra el <strong>ritmo</strong> de
                                     {' '}{baselineAnio} (su resultado completo prorrateado a lo que ha transcurrido del año) —
                                     nunca contra el año anterior completo, que siempre marcaría "por debajo" hasta diciembre.
-                                    El de <strong>"estimado al cierre"</strong> dice qué porcentaje de esa proyección ya está
-                                    cobrado. El <strong>rendimiento de la cuenta NU</strong> entra en el total.
+                                    La de <strong>{anioSig}</strong> muestra solo lo que <strong>ya está registrado o agendado</strong>
+                                    para ese año (aún no es un resultado): las cuotas que vencen entonces en préstamos vigentes más lo
+                                    cobrado por adelantado, y el rendimiento NU solo si ya se guardó su cierre. Los recargos por mora
+                                    no se conocen de antemano.
                                 </p>
                             </div>
                         </div>
