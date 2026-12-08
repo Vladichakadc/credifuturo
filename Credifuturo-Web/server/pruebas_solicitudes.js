@@ -194,6 +194,34 @@ const entrar = async (cedula, clave) => {
         comprobar('su solicitud no cambió', num((await s.reload()).amount) === 3000000);
     }
 
+    // ───────────────────────────────────────────────────────────────
+    console.log('\n8. El gerente aprueba sin esperar a la Junta');
+    {
+        const s = await crearSolicitud();
+        await LoanBoardVote.create({ loanRequestId: s.id, voterClientId: 2, decision: 'rejected' });
+        // La Junta (no admin) y el socio no pueden usar la ruta.
+        const rJ = await fetch(`${BASE}/admin/loan-requests/${s.id}/aprobar-gerente`, { method: 'PUT', headers: HJunta, body: '{}' });
+        comprobar('un miembro de la Junta NO admin recibe 403', rJ.status === 403, `HTTP ${rJ.status}`);
+        const HSocio = await entrar('52001234', CLAVE);
+        const rS = await fetch(`${BASE}/admin/loan-requests/${s.id}/aprobar-gerente`, { method: 'PUT', headers: HSocio, body: '{}' });
+        comprobar('el socio recibe 403', rS.status === 403, `HTTP ${rS.status}`);
+        comprobar('la solicitud sigue pendiente', (await s.reload()).status === 'pending');
+
+        const r = await fetch(`${BASE}/admin/loan-requests/${s.id}/aprobar-gerente`, { method: 'PUT', headers: H, body: JSON.stringify({ note: 'urgente' }) });
+        const j = await r.json();
+        comprobar('el gerente aprueba (200)', r.status === 200 && j.ok, `HTTP ${r.status}`);
+        comprobar('la solicitud queda approved con fecha de decisión', (await s.reload()).status === 'approved' && !!s.reviewedAt);
+        const votos = await LoanBoardVote.findAll({ where: { loanRequestId: s.id } });
+        comprobar('el voto en contra de la Junta se conserva', votos.some(v => v.voterClientId === 2 && v.decision === 'rejected'));
+        comprobar('el voto del gerente queda aprobado con nota de aprobación directa',
+            votos.some(v => v.voterClientId === 1 && v.decision === 'approved' && /directa/.test(v.note || '') && /urgente/.test(v.note)));
+        comprobar('informa los rechazos y los votos que faltaban (la Junta de la prueba tiene 2 miembros)', j.rechazos === 1 && j.sinVotar === 0, JSON.stringify({ r: j.rechazos, f: j.sinVotar }));
+        const hist = await fetch(`${BASE}/admin/loan-requests?status=approved`, { headers: H }).then(r => r.json());
+        comprobar('aparece en el Historial (aprobadas)', (hist.data || []).some(x => x.id === s.id));
+        const r2 = await fetch(`${BASE}/admin/loan-requests/${s.id}/aprobar-gerente`, { method: 'PUT', headers: H, body: '{}' });
+        comprobar('aprobarla otra vez da 409', r2.status === 409, `HTTP ${r2.status}`);
+    }
+
     console.log('\n──────────────────────────────────────────────');
     console.log(`${ok} comprobaciones correctas · ${fallos} fallidas`);
     console.log('──────────────────────────────────────────────\n');
