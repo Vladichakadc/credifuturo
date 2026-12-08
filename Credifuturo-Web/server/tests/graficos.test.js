@@ -190,3 +190,49 @@ test('acumulado: cruza el año y sin movimientos no hay serie', async () => {
     assert.deepEqual(r.serie.map((s) => s.label), ['Nov 25', 'Dic 25', 'Ene 26', 'Feb 26']);
     assert.equal(acumuladoMensual([], '2026-02-01').serie.length, 0);
 });
+
+test('cupo: deuda + disponible = cupo y los porcentajes suman 100', async () => {
+    const { repartoDelCupo } = await cargar();
+    const r = repartoDelCupo(3000000, 750000);
+    assert.equal(r.disponible, 2250000);
+    assert.equal(r.pctDeuda, 25);
+    assert.equal(r.pctDisponible, 75);
+    assert.equal(r.excedido, 0);
+});
+
+test('cupo: una deuda mayor que el cupo no dibuja más de 100 % y lo dice aparte', async () => {
+    const { repartoDelCupo } = await cargar();
+    const r = repartoDelCupo(1000000, 1400000);
+    assert.equal(r.disponible, 0);
+    assert.equal(r.pctDeuda, 100);
+    assert.equal(r.excedido, 400000);
+});
+
+test('cupo: sin ahorro no hay cupo ni barra, y la deuda se informa', async () => {
+    const { repartoDelCupo } = await cargar();
+    const r = repartoDelCupo(0, 500000);
+    assert.equal(r.sinCupo, true);
+    assert.equal(r.excedido, 500000);
+    assert.equal(repartoDelCupo(null, null).sinCupo, true);
+});
+
+const comp = (key, pts, max) => ({ key, label: key, pts, max, hint: '' });
+
+test('desglose del score: estado por componente y penalizaciones aparte', async () => {
+    const { desgloseScore } = await cargar();
+    const r = desgloseScore([comp('capacidad', 35, 35), comp('cumplimiento', 20, 35), comp('antiguedad', 2, 10), comp('penalizaciones', -4, 0)]);
+    assert.deepEqual(r.filas.map((f) => f.estado), ['pleno', 'parcial', 'bajo']);
+    assert.equal(desgloseScore([comp('x', 31.4, 35)]).filas[0].estado, 'alto');
+    assert.equal(r.penalizacion, -4);
+    assert.equal(r.maximo, 80);
+    assert.equal(r.filas.length, 3);
+});
+
+test('desglose del score: la oportunidad es el componente con más puntos por ganar', async () => {
+    const { desgloseScore } = await cargar();
+    const r = desgloseScore([comp('a', 35, 35), comp('b', 20, 35), comp('c', 2, 10)]);
+    assert.equal(r.oportunidad.key, 'b');
+    assert.equal(r.oportunidad.falta, 15);
+    assert.equal(desgloseScore([comp('a', 35, 35)]).oportunidad, null);
+    assert.equal(desgloseScore(null).filas.length, 0);
+});

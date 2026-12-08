@@ -163,3 +163,37 @@ export function acumuladoMensual(filas, hoyISO) {
     }
     return { serie, total: acum };
 }
+
+/**
+ * Cómo se reparte el cupo máximo (la regla 3× el ahorro) entre lo que ya se debe y lo que aún se puede pedir.
+ * `deuda + disponible = cupo` cuando la deuda cabe; si la deuda SUPERA el cupo no hay nada disponible y el sobrante
+ * se informa aparte (`excedido`), porque dibujar una barra de más de 100 % no se lee y ocultarlo sería mentir.
+ * Todo en pesos; los porcentajes son del cupo. Sin cupo (ahorro 0) no hay barra que dibujar: `sinCupo`.
+ */
+export function repartoDelCupo(cupo, deuda) {
+    const c = Math.max(0, Number(cupo) || 0);
+    const d = Math.max(0, Number(deuda) || 0);
+    if (c <= 0) return { sinCupo: true, cupo: 0, deuda: d, disponible: 0, excedido: d, pctDeuda: 0, pctDisponible: 0 };
+    const usado = Math.min(d, c);
+    const disponible = c - usado;
+    return { sinCupo: false, cupo: c, deuda: usado, disponible, excedido: Math.max(0, d - c), pctDeuda: (usado / c) * 100, pctDisponible: (disponible / c) * 100 };
+}
+
+/**
+ * Filas del desglose del score a partir de `calcScore().componentes` (`{key,label,pts,max,hint}`).
+ * Los componentes que suman tienen `max > 0`; las penalizaciones restan (`max: 0`, `pts <= 0`) y van aparte.
+ * `estado`: pleno (100 %), alto (≥ 80 %), parcial (≥ 50 %), bajo. `oportunidad` es el componente con más puntos por ganar, para
+ * decirle al socio QUÉ mover primero en vez de solo mostrarle una nota; null si no le falta nada.
+ */
+export function desgloseScore(componentes) {
+    const lista = Array.isArray(componentes) ? componentes : [];
+    const filas = lista.filter((c) => Number(c?.max) > 0).map((c) => {
+        const pts = Math.max(0, Number(c.pts) || 0);
+        const max = Number(c.max);
+        const ratio = Math.min(1, pts / max);
+        return { key: c.key, label: c.label, hint: c.hint, pts, max, ratio, falta: Math.max(0, max - pts), estado: ratio >= 0.999 ? 'pleno' : ratio >= 0.8 ? 'alto' : ratio >= 0.5 ? 'parcial' : 'bajo' };
+    });
+    const penalizacion = lista.filter((c) => !(Number(c?.max) > 0)).reduce((t, c) => t + Math.min(0, Number(c.pts) || 0), 0);
+    const conFalta = filas.filter((f) => f.falta > 0.05).sort((a, b) => b.falta - a.falta);
+    return { filas, penalizacion, oportunidad: conFalta[0] || null, maximo: filas.reduce((t, f) => t + f.max, 0) };
+}

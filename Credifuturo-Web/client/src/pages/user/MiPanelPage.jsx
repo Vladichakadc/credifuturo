@@ -5,6 +5,8 @@ import ProyeccionCupo from '../../components/user/ProyeccionCupo';
 import { calcVerdict } from '../../utils/loanCapacity';
 import { useUi } from '../../context/UiContext';
 import MiIdentidad from '../../components/user/MiIdentidad';
+import CupoCredito from '../../components/user/CupoCredito';
+import DesgloseScore from '../../components/user/DesgloseScore';
 import {
     PiggyBank,
     Wallet,
@@ -520,21 +522,7 @@ const MiPanelPage = () => {
                                 {fmt(Math.max(0, veredicto.capacidadDisponible))}
                                 <span className="text-xs font-bold text-gray-400 ml-1.5">disponibles</span>
                             </p>
-                            <div className="h-2 bg-gray-100 rounded-full overflow-hidden mt-3">
-                                <div
-                                    className="h-full rounded-full transition-all"
-                                    style={{
-                                        width: `${veredicto.montoMaxSinVotacion > 0
-                                            ? Math.min(100, Math.max(0, (veredicto.capacidadDisponible / veredicto.montoMaxSinVotacion) * 100))
-                                            : 0}%`,
-                                        background: 'linear-gradient(90deg, #166534, #84cc16)'
-                                    }}
-                                />
-                            </div>
-                            <div className="flex justify-between text-[11px] text-gray-500 mt-1.5">
-                                <span>Cupo 3× tu ahorro: <b className="text-gray-700">{fmt(veredicto.montoMaxSinVotacion)}</b></span>
-                                <span>Deuda: <b className="text-gray-700">{fmt(capacity?.totalDeudaPendiente || 0)}</b></span>
-                            </div>
+                            <CupoCredito cupo={veredicto.montoMaxSinVotacion} deuda={capacity?.totalDeudaPendiente} />
                             {capacity?.tasaAsignada > 0 && (
                                 <p className="text-[11px] text-gray-500 mt-2 pt-2 border-t border-gray-100 leading-snug">
                                     Tu tasa asignada: <b className="text-gray-700">{capacity.tasaAsignada}% mensual</b> — regla de devoluciones del fondo: menor si mantuviste tu ahorro el año anterior, mayor si lo retiraste.
@@ -586,6 +574,7 @@ const MiPanelPage = () => {
                                 <p className="text-xs text-gray-500 mt-1 leading-relaxed">{salud.resumen}</p>
                             </div>
                         </div>
+                        <DesgloseScore componentes={veredicto?.score?.componentes} />
                         <p className="text-[10px] text-gray-400 mt-3 pt-3 border-t border-gray-100">
                             Calificación del fondo: capacidad, cumplimiento, antigüedad, lealtad y constancia de ahorro.
                         </p>
