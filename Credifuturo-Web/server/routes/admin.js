@@ -197,6 +197,10 @@ const JUNTA_ROUTES = [
     // movimiento. No expone nada nuevo del socio: la identidad que devuelve es
     // la que la propia matriz ya muestra, y del soporte solo el nombre.
     { method: 'GET', path: '/savings/list' },
+    // Lo retenido del reparto, año por año, con su destino: la Junta ya ve el
+    // panel del reparto y esta es la cifra que tendría que poder citar en un
+    // acta. Solo lectura; registrarlo (POST) sigue siendo del gerente.
+    { method: 'GET', path: '/reparto/retenciones' },
 ];
 
 router.use((req, res, next) => {
@@ -2101,6 +2105,120 @@ router.get('/my/utilidades', utilidadesLimiter, verifyToken, requireFreshPasswor
     } catch (err) {
         console.error('Error en /my/utilidades:', err);
         res.status(500).json({ ok: false, error: 'No se pudo calcular tu parte de las utilidades.' });
+    }
+});
+
+// ─── Lo retenido del reparto de utilidades (tabla RetencionesReparto) ──────────
+// `reparto.retencion` en AppSettings es la regla de HOY y se sobrescribe; esta
+// tabla guarda una foto por año de lo que de verdad se retuvo y para qué destino.
+// POST lo escribe el gerente al guardar el reparto del año en curso (PanelJunta);
+// GET lo leen el gerente y la Junta para la tarjeta «Total retenido».
+// Las dos cargan los ahorros de todo el fondo o consultan la base, así que llevan
+// límite de frecuencia (CodeQL: js/missing-rate-limiting).
+const retencionesLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos.' },
+});
+
+const filaRetencionJson = (f) => ({
+    id: f.id,
+    anio: f.anio,
+    fechaRegistro: f.fechaRegistro,
+    tipo: f.tipo,
+    valor: Number(f.valor) || 0,
+    alcance: f.alcance,
+    ganancia: Math.round(Number(f.ganancia) || 0),
+    montoRetenido: Math.round(Number(f.montoRetenido) || 0),
+    aRepartir: Math.round(Number(f.aRepartir) || 0),
+    destino: f.destino || '',
+    registradoPor: f.registradoPor || '',
+    vigente: !!f.vigente,
+    reemplazadaEn: f.reemplazadaEn,
+    createdAt: f.createdAt,
+});
+
+router.get('/reparto/retenciones', retencionesLimiter, async (req, res) => {
+    try {
+        const RetencionReparto = require('../models/RetencionReparto');
+        const { totalizar } = require('../services/retenciones');
+        const filas = await RetencionReparto.findAll({ order: [['anio', 'DESC'], ['createdAt', 'DESC'], ['id', 'DESC']] });
+        const historial = filas.map(filaRetencionJson);
+        res.json({ ok: true, ...totalizar(historial), historial });
+    } catch (err) {
+        console.error('Error en GET /reparto/retenciones:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo leer lo retenido del reparto.' });
+    }
+});
+
+router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
+    try {
+        const reparto = require('../services/reparto');
+        const { fotoDeRetencion, esLaMisma } = require('../services/retenciones');
+        const RetencionReparto = require('../models/RetencionReparto');
+        const AppSetting = require('../models/AppSetting');
+        const sequelize = require('../config/database');
+
+        const hoy = hoyISOFondo();
+        const anioActual = Number(hoy.slice(0, 4));
+        const anio = parseInt(req.body?.anio, 10);
+        // Solo el año en curso: la ganancia que llega es la del año corriente (la
+        // pantalla la calcula así), y una foto de un año cerrado con esa cifra
+        // sería falsa. Para un año cerrado hace falta primero un cierre del reparto.
+        if (anio !== anioActual) {
+            return res.status(400).json({ ok: false, error: `Solo se registra la retención del año en curso (${anioActual}).` });
+        }
+        // Number(null) y Number('') valen 0: sin esta guarda, una pantalla que aún
+        // no calculó la ganancia dejaría registrada una retención sobre cero.
+        const crudo = req.body?.monto;
+        const montoPedido = (crudo === null || crudo === undefined || crudo === '') ? NaN : Number(crudo);
+        if (!Number.isFinite(montoPedido) || montoPedido < 0 || montoPedido > 1e13) {
+            return res.status(400).json({ ok: false, error: 'La ganancia a repartir no es válida.' });
+        }
+        const monto = Math.round(montoPedido);
+
+        const leerJson = async (clave, porDefecto) => {
+            try {
+                const fila = await AppSetting.findOne({ where: { key: clave } });
+                return fila?.value ? JSON.parse(fila.value) : porDefecto;
+            } catch { return porDefecto; }
+        };
+        const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+        const descuentos = await leerJson('reparto.descuentos', {});
+        const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
+        const factorLeido = Number(filaFactor?.value);
+        const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
+
+        // El monto retenido se calcula AQUÍ, con la misma aritmética del reparto,
+        // y no se acepta de la pantalla: así la cifra guardada es la que de verdad
+        // salió de las utilidades con la regla que quedó guardada.
+        const { socios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId: req.user.id, puedeVerTodo: false });
+        const resultado = reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos });
+        const foto = fotoDeRetencion(resultado, retencion);
+
+        const vigente = await RetencionReparto.findOne({ where: { anio, vigente: true }, order: [['id', 'DESC']] });
+        if (esLaMisma(foto, vigente ? filaRetencionJson(vigente) : null)) {
+            return res.json({ ok: true, creada: false, retencion: filaRetencionJson(vigente) });
+        }
+        // Sin retención y sin nada registrado antes, no hay nada que dejar en el acta.
+        if (!vigente && foto.valor <= 0) {
+            return res.json({ ok: true, creada: false, retencion: null });
+        }
+
+        const registradoPor = (req.user && req.user.cedula) || 'admin'; // mismo criterio que aplicadoPor/revertidoPor
+        const nueva = await sequelize.transaction(async (t) => {
+            await RetencionReparto.update(
+                { vigente: false, reemplazadaEn: new Date() },
+                { where: { anio, vigente: true }, transaction: t },
+            );
+            return RetencionReparto.create({ anio, fechaRegistro: hoy, ...foto, registradoPor }, { transaction: t });
+        });
+        res.status(201).json({ ok: true, creada: true, retencion: filaRetencionJson(nueva) });
+    } catch (err) {
+        console.error('Error en POST /reparto/retenciones:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo registrar lo retenido.' });
     }
 });
 

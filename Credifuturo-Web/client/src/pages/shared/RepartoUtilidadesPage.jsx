@@ -11,6 +11,7 @@ import GraficoReparto from '../../components/reparto/GraficoReparto';
 import SimuladorAbono from '../../components/reparto/SimuladorAbono';
 import PanelJunta from '../../components/reparto/PanelJunta';
 import Retencion from '../../components/reparto/Retencion';
+import RetenidoCard from '../../components/reparto/RetenidoCard';
 import DescuentoSocio from '../../components/reparto/DescuentoSocio';
 
 const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
@@ -75,6 +76,9 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     const [anio, setAnio] = useState(null);
     const [ganancia, setGanancia] = useState({ monto: 0, origen: '' });
     const [guardado, setGuardado] = useState({ factorPermanencia: 1 });
+    // Sube cada vez que el panel registra una retención, para que la tarjeta
+    // «Total retenido» vuelva a leer la tabla sin recargar la página.
+    const [retencionesVersion, setRetencionesVersion] = useState(0);
     // La retención y los descuentos se editan en vivo y se guardan aparte: la
     // Junta simula cuanto quiera, y el gerente es quien los deja escritos.
     const [retencion, setRetencion] = useState({ tipo: 'porcentaje', valor: 0, destino: '' });
@@ -365,6 +369,10 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                         <Retencion retencion={retencion} onCambio={setRetencion} editable
                             ganancia={reparto.ganancia} retenido={reparto.retenido} aRepartir={reparto.aRepartir}
                             reparto={reparto} />
+                        <div className="mt-3">
+                            <RetenidoCard anio={periodo.anio} refrescar={retencionesVersion}
+                                retenidoEnVivo={(reparto.retenido || 0) + (reparto.totalAporteGeneral || 0)} />
+                        </div>
                     </div>
                 )}
 
@@ -506,6 +514,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                     origenMonto={ganancia.origen}
                     puedeGuardar={esAdmin}
                     onGuardado={(nuevos) => setGuardado(nuevos)}
+                    onRetencionRegistrada={() => setRetencionesVersion((v) => v + 1)}
                     periodo={periodo}
                     diagnostico={datos.diagnostico}
                     anomalias={datos.anomalias}
