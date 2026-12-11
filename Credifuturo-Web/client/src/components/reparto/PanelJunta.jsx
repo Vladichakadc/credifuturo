@@ -21,7 +21,7 @@ const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
  * quiera —eso no toca nada— pero el valor que rige el reparto lo escribe una sola
  * persona, que es como estaba antes y no algo que corresponda ampliar de paso.
  */
-export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGuardado, periodo, diagnostico, anomalias, origenMonto, retencion, descuentos, reparto }) {
+export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGuardado, onRetencionRegistrada, periodo, diagnostico, anomalias, origenMonto, retencion, descuentos, reparto }) {
     const { toast } = useUi();
     const factorGuardado = guardado.factorPermanencia ?? 1;
     const [factor, setFactor] = useState(factorGuardado);
@@ -63,11 +63,27 @@ export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGu
                 api.put('/admin/settings/reparto.descuentos', { value: JSON.stringify(descuentos || {}) }),
             ]);
             toast.success('Reparto guardado. Lo que ven los socios ya usa estos valores.', 7000);
-            onGuardado?.({ factorPermanencia: factor });
         } catch (err) {
             toast.error(err.response?.data?.error || 'No se pudo guardar el reparto.');
+            setGuardando(false);
+            return;
+        }
+        // Lo retenido queda registrado con su destino en RetencionesReparto. Va
+        // después y aparte de guardar el reparto: si este registro falla, el
+        // reparto ya quedó guardado y no se debe decir lo contrario. Solo el año
+        // en curso, porque la ganancia de la pantalla es siempre la del año vigente.
+        try {
+            if (periodo?.esAnioActual) {
+                await api.post('/admin/reparto/retenciones', { anio: periodo.anio, monto });
+                onRetencionRegistrada?.();
+            }
+        } catch (err) {
+            toast.error(err.response?.data?.error || 'El reparto se guardó, pero no se pudo registrar lo retenido.');
         } finally {
             setGuardando(false);
+            // Al final, porque cambiar `guardado` vuelve a montar este panel (su
+            // key es el factor) y el registro de arriba tiene que haber salido antes.
+            onGuardado?.({ ...guardado, factorPermanencia: factor, retencion, descuentos });
         }
     };
 
