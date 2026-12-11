@@ -88,6 +88,7 @@ import FormSection from '../../components/ui/FormSection';
 import { Select } from '../../components/ui/Select';
 import PagosPanel from '../../components/admin/PagosPanel';
 import VistaPreviaPago from '../../components/admin/VistaPreviaPago';
+import { avisoValorEscrito } from '../../utils/valorCuota';
 import { clavesConPago, situacionDeCuota, diasDeMora, diasParaVencer } from '../../utils/pagosAnalitica';
 
 // Preferencias de pantalla (panel plegado, columnas). Se recuerdan por comodidad;
@@ -973,6 +974,20 @@ const PaymentsListPage = () => {
         0,
         (parseFloat(paymentForm.valorCuotaPago) || 0) - (parseFloat(paymentForm.valorCuotaVariable) || 0)
     );
+
+    // ── «Valor de la cuota» tocado a mano ────────────────────────────────────
+    // Escribir lo que el socio pagó como valor de la cuota hace desaparecer el abono (valor y pago
+    // iguales = ningún excedente) y deja el cronograma cortado. Se avisa en el momento, con la cifra
+    // que pide el cronograma y un botón para ponerla.
+    const avisoValorCuota = (isEditing && editingId)
+        ? avisoValorEscrito({
+            cuotasDelPrestamo: payments.filter((p) => p.idVm === paymentForm.idVm),
+            cuotaId: editingId,
+            valorGuardado: payments.find((p) => p.id === editingId)?.valorCuotaVariable,
+            valorEscrito: paymentForm.valorCuotaVariable,
+            pagado: paymentForm.valorCuotaPago,
+        })
+        : null;
 
     // ── Guardar una cuota cuyo abono ya está aplicado a capital ───────────────
     // Desmarcar el pago, o bajar su valor, exige deshacer antes el reajuste que
@@ -2585,6 +2600,19 @@ const PaymentsListPage = () => {
                                     value={paymentForm.valorCuotaVariable || ''}
                                     onChange={e => setPaymentForm(prev => ({ ...prev, valorCuotaVariable: e.target.value }))}
                                 />
+                                {avisoValorCuota && (
+                                    <div className="col-span-full rounded-xl border border-amber-300 bg-amber-50 p-3" role="alert">
+                                        <p className="text-xs font-bold text-amber-900">Ojo con el valor de la cuota</p>
+                                        <p className="mt-1 text-xs text-amber-800">{avisoValorCuota.texto}</p>
+                                        <button
+                                            type="button"
+                                            className="mt-2 rounded-lg border border-amber-600 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                                            onClick={() => setPaymentForm(prev => ({ ...prev, valorCuotaVariable: String(avisoValorCuota.valorCronograma) }))}
+                                        >
+                                            Dejar el valor en {formatCurrency(avisoValorCuota.valorCronograma)}
+                                        </button>
+                                    </div>
+                                )}
                             </FormSection>
 
                             <FormSection icon={Wallet} title="Pago" subtitle="Cuánto pagó el socio y cómo queda la cuota">
