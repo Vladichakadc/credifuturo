@@ -10,13 +10,16 @@ export const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'S
 
 export const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
 
+// Los cortes se miden sobre la cifra YA redondeada: $999.600 son 1.000 miles,
+// así que se escribe «$1,0M» y no «$1000k»; y lo que no llega a mil se redondea
+// al peso, para no pintar «$12.5» con punto decimal en una cifra en COP.
 export const fmtCorto = (n) => {
     const v = Number(n) || 0;
     const abs = Math.abs(v);
-    const sign = v < 0 ? '−' : '';
-    if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1).replace('.', ',')}M`;
-    if (abs >= 1_000) return `${sign}$${Math.round(abs / 1_000)}k`;
-    return `${sign}$${abs}`;
+    const sign = v < 0 && Math.round(abs) > 0 ? '−' : '';
+    if (abs >= 999_500) return `${sign}$${(abs / 1_000_000).toFixed(1).replace('.', ',')}M`;
+    if (abs >= 999.5) return `${sign}$${Math.round(abs / 1_000)}k`;
+    return `${sign}$${Math.round(abs)}`;
 };
 
 /**

@@ -2,14 +2,8 @@ import React, { useMemo } from 'react';
 import {
     ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, ReferenceLine, LabelList,
 } from 'recharts';
+import { fmt, fmtCorto } from '../../utils/savingsSeries';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
-const fmtCorto = (n) => {
-    const v = Math.abs(Number(n) || 0);
-    if (v >= 1_000_000) return `$${(n / 1_000_000).toFixed(1).replace('.', ',')}M`;
-    if (v >= 1_000) return `$${Math.round(n / 1_000)}k`;
-    return `$${Math.round(n)}`;
-};
 const pct = (x, d = 2) => `${((Number(x) || 0) * 100).toFixed(d).replace('.', ',')}%`;
 const primerNombre = (n) => String(n || '').split(' ').slice(0, 2).join(' ');
 
