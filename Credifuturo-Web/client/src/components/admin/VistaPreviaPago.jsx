@@ -109,7 +109,10 @@ const VistaPreviaPago = ({ idVm, cuotaId, valorCuotaPago, fechaPagoMax, politica
     if (datos.decision === 'nada') return null;
 
     const dosSalidas = datos.opciones && datos.opciones.puedeCubrir;
-    const elegida = intencion || datos.decision;
+    // Si el importe cambió y ya no se pueden cubrir cuotas, una intención 'cubrir-cuotas'
+    // vieja no vale: el servidor tratará el pago como abono, y la vista debe decir lo mismo.
+    const intencionVigente = intencion === 'cubrir-cuotas' && !dosSalidas && !datos.cubrir ? null : intencion;
+    const elegida = intencionVigente || datos.decision;
     const resumen = elegida === 'cubrir-cuotas' ? datos.cubrir : datos.abonar;
     const bloqueo = resumen && resumen.bloqueo;
 

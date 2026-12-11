@@ -467,3 +467,30 @@ test('simulación: los flujos corrientes del administrador no bloquean un prést
     }
     assert.ok(casos >= 700);
 });
+
+test('un corte tras una cuota pagada EXACTA no lo explica su pago: se sigue rechazando', () => {
+    const filas = cronograma({ principal: 5000000, cuotas: 10, tasa: 0.016 });
+    alDia(filas, 3);                                                      // cuotas 1-3 pagadas por su valor
+    filas[3].saldoInicial += 50000;                                       // la 4 arranca 50.000 más arriba de lo que termina la 3
+    const d = analizarCronograma(filas);
+    assert.equal(d.recalculable, false);
+    assert.equal(d.hallazgo.regla, 'encadenado');
+});
+
+test('un faltante de un ejercicio cerrado no se completa con dinero de hoy', () => {
+    const filas = cronograma({ principal: 4000000, cuotas: 12, tasa: 0.014 });
+    alDia(filas, 3);
+    pagarPorFormulario(filas, 4, valor(filas, 4) - 14143);                // se dio por pagada de menos…
+    filas.find((f) => f.itemQuantity === 4).fechaPagoMax = '2025-06-10';  // …en un año ya cerrado
+    for (const n of [5, 6]) pagarPorFormulario(filas, n, valor(filas, n));
+    pagarPorFormulario(filas, 7, valor(filas, 7) + 14143);
+    const cerrado = (c) => !Number.isFinite(parseInt(String(c.fechaPagoMax).slice(0, 4), 10)) || parseInt(String(c.fechaPagoMax).slice(0, 4), 10) >= 2026;
+
+    const conFiltro = planificarPagoAdelantado({ cuotas: filas, atrasoValido: cerrado });
+    assert.equal(conFiltro.ok, false, 'sin atrasos vigentes, el dinero de más es un abono a capital');
+    assert.equal(abonosSinAplicar(filas, { atrasoValido: cerrado }).some((x) => x.cubreAtrasos), false);
+
+    const sinFiltro = planificarPagoAdelantado({ cuotas: filas });
+    assert.equal(sinFiltro.ok, true);
+    assert.equal(sinFiltro.anteriores.length, 1, 'sin el filtro se seguía comportando como antes');
+});

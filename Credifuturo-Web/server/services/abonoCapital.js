@@ -123,6 +123,18 @@ function anioBogota(fecha = new Date()) {
 
 const anioDe = (cuota) => parseInt(String(cuota.fechaPagoMax || '').slice(0, 4), 10);
 
+/**
+ * ¿Un faltante en esta cuota todavía se puede completar con dinero de hoy?
+ * Los ejercicios cerrados ya repartieron sus intereses, y las cargas históricas
+ * traen cuotas «pagadas» de menos que nadie va a cobrar: si contaran como atrasos,
+ * el primer pago de más del socio se iría a «completarlas» en vez de abonar a capital.
+ * Una fecha ilegible no excluye (no se inventa un cierre).
+ */
+const atrasoDelPeriodo = (anio) => (cuota) => {
+    const a = anioDe(cuota);
+    return !Number.isFinite(a) || a >= anio;
+};
+
 const CLAVE_POLITICA = (idVm) => `abono.politica.${idVm}`;
 
 const politicaValida = (v) => (v === REDUCIR_PLAZO || v === REDUCIR_CUOTA ? v : null);
@@ -182,7 +194,20 @@ async function planificarPrestamo({ idVm, politica, anio = anioBogota(), cuotas 
     const filas = ordenarCuotas((cuotas || await LoanPayment.findAll({ where: { idVm } })).map(aPlano));
     if (filas.length === 0) return { idVm, aplicable: false, motivo: 'El préstamo no tiene cuotas registradas.' };
 
-    const sinAplicar = abonosSinAplicar(filas);
+    const atrasoValido = atrasoDelPeriodo(anio);
+    let sinAplicar = abonosSinAplicar(filas, { atrasoValido });
+    // Una cuota cuyo abono YA se aplicó sigue mostrando su pago de más; si una cuota
+    // anterior sigue debiendo, `cubreAtrasos` la volvería a marcar cada noche. Si hay
+    // un reajuste vigente que la consumió, no hay nada pendiente en ella.
+    if (sinAplicar.some((x) => x.cubreAtrasos)) {
+        const vigentes = await AbonoAplicado.findAll({ where: { idVm, revertidoEn: null, politica: { [Op.ne]: 'pago-adelantado' } } });
+        const consumidas = new Set();
+        for (const r of vigentes) {
+            if (r.loanPaymentId) consumidas.add(r.loanPaymentId);
+            for (const a of (resumenDe(r).abonos || [])) if (a && a.id) consumidas.add(a.id);
+        }
+        sinAplicar = sinAplicar.filter((x) => !(x.cubreAtrasos && consumidas.has(x.cuota.id)));
+    }
     if (sinAplicar.length === 0) {
         return { idVm, aplicable: false, yaAlDia: true, motivo: 'No hay abonos pendientes de aplicar en este préstamo.' };
     }
@@ -231,7 +256,7 @@ async function planificarPrestamo({ idVm, politica, anio = anioBogota(), cuotas 
     // cuota anterior en descubierto convertía ese dinero en un «abono» y le
     // inventaba al socio un saldo a favor que en realidad era el faltante.
     if (intencion !== 'abonar-capital') {
-        const reparto = planificarPagoAdelantado({ cuotas: filas });
+        const reparto = planificarPagoAdelantado({ cuotas: filas, atrasoValido });
         if (reparto.ok && (esPagoDeCuotasCompletas(reparto) || reparto.anteriores.length > 0)) {
             const n = reparto.resumen.cuotasSaldadas;
             const atrasadas = reparto.anteriores.map((a) => a.numero || a.cuota).join(', ');
@@ -529,7 +554,7 @@ async function planificarReparto({ idVm, anio = anioBogota(), cuotas = null }) {
     const filas = ordenarCuotas((cuotas || await LoanPayment.findAll({ where: { idVm } })).map(aPlano));
     if (filas.length === 0) return { idVm, aplicable: false, motivo: 'El préstamo no tiene cuotas registradas.' };
 
-    const plan = planificarPagoAdelantado({ cuotas: filas });
+    const plan = planificarPagoAdelantado({ cuotas: filas, atrasoValido: atrasoDelPeriodo(anio) });
     if (!plan.ok) {
         // Sin excedente que repartir, ¿es porque ya se aplicó a capital? Entonces
         // repartirlo contaría dos veces el mismo dinero, y lo que corresponde es
@@ -882,7 +907,12 @@ async function revertir(registroId, { revertidoPor = 'sistema', transaction: ext
         const prestamo = await DisbursedLoan.findOne({ where: { idVm: registro.idVm }, transaction: t });
         if (prestamo && String(prestamo.estado || '').trim() === 'Cancelado') {
             const porPagar = await LoanPayment.count({ where: { idVm: registro.idVm, estado: { [Op.ne]: 'Pago' } }, transaction: t });
-            if (porPagar > 0) await reabrirPrestamo(registro.idVm, anotado.estadoPrestamoAnterior, t);
+            // Un préstamo cancelado por refinanciación NO se reabre aquí: reabrirlo dejaría
+            // al socio con dos créditos vivos. Deshacer un retanqueo es otra operación.
+            const refinanciado = await LoanPayment.count({
+                where: { idVm: registro.idVm, observaciones: { [Op.like]: '%refinanciación %' } }, transaction: t,
+            });
+            if (porPagar > 0 && refinanciado === 0) await reabrirPrestamo(registro.idVm, anotado.estadoPrestamoAnterior, t);
         }
         await registro.update({ revertidoEn: new Date(), revertidoPor: String(revertidoPor) }, { transaction: t });
         if (!externa) await t.commit();

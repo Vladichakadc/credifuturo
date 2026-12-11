@@ -188,7 +188,10 @@ function analizarCronograma(cuotas) {
         if (excedente > 0 && Math.abs(Math.abs(desfase) - excedente) <= TOLERANCIA) continue;
         // Y el resto de cortes que nacen del propio pago de la cuota: uno que
         // supera la deuda (el formulario guarda 0), uno corto, uno parcial.
-        if (saldoExplicadoPorPago(filas[i])) { explicados.push({ cuota: etiquetaCuota(filas[i]), desfase: redondear(desfase) }); continue; }
+        // Solo un pago ATÍPICO (distinto del valor de la cuota) puede explicar un corte:
+        // en una cuota pagada exacta `saldoFinal = saldoInicial + interés − pagado` se cumple
+        // siempre, y daría por buena cualquier carga histórica con el siguiente saldo roto.
+        if (pagoAtipico(filas[i]) && saldoExplicadoPorPago(filas[i])) { explicados.push({ cuota: etiquetaCuota(filas[i]), desfase: redondear(desfase) }); continue; }
         encadenado = false;
         corte = { i, desfase };
         break;
@@ -613,11 +616,11 @@ const UMBRAL_REDONDEO = 1000;
  * cronograma entre esa cuota y la siguiente, de modo que el préstamo se
  * bloqueaba como una «carga histórica» y el resto no podía abonarse nunca.
  */
-function planificarPagoAdelantado({ cuotas, origenId = null }) {
+function planificarPagoAdelantado({ cuotas, origenId = null, atrasoValido = null }) {
     const filas = ordenarCuotas(cuotas);
     if (filas.length === 0) return { ok: false, motivo: 'El préstamo no tiene cuotas registradas.' };
 
-    const sinAplicar = abonosSinAplicar(filas);
+    const sinAplicar = abonosSinAplicar(filas, { atrasoValido });
     const elegido = origenId != null ? sinAplicar.find((x) => x.cuota.id === origenId) : sinAplicar[0];
     if (!elegido) return { ok: false, motivo: 'Ninguna cuota se pagó por encima de su valor.' };
 
@@ -631,6 +634,9 @@ function planificarPagoAdelantado({ cuotas, origenId = null }) {
     for (let i = 0; i < posicion; i++) {
         const c = filas[i];
         if (estaAnulada(c)) continue;
+        // Un faltante de un ejercicio ya cerrado (cargas históricas pagadas de menos) no se
+        // completa con dinero de hoy: se lo llevaría un abono genuino.
+        if (atrasoValido && !atrasoValido(c)) continue;
         const estado = String(c.estado);
         // Una cuota en mora causó intereses que este reparto no sabe liquidar.
         if (estado !== 'Pago' && estado !== 'Pendiente') continue;
@@ -758,7 +764,7 @@ function aplicarCambiosAFilas(filas, cambios) {
  * Es una marca que no se puede perder ni falsificar por accidente, y hace que
  * volver a pasar el barrido sea inofensivo.
  */
-function abonosSinAplicar(cuotas) {
+function abonosSinAplicar(cuotas, { atrasoValido = null } = {}) {
     const filas = ordenarCuotas(cuotas);
     const tasa = num(filas[0] && filas[0].interesMensual);
     const sinAplicar = [];
@@ -792,16 +798,17 @@ function abonosSinAplicar(cuotas) {
         // paga varias cuotas juntas y se anotan contra la última: ahí no hay una
         // «siguiente» cuyo saldo delate nada, y la penúltima seguía en descubierto
         // con su dinero ya en caja.
-        if (adeudaAntes(filas, i)) sinAplicar.push({ cuota: c, excedente: exc, cubreAtrasos: true });
+        if (adeudaAntes(filas, i, atrasoValido)) sinAplicar.push({ cuota: c, excedente: exc, cubreAtrasos: true });
     }
     return sinAplicar;
 }
 
 /** ¿Alguna cuota anterior a la i sigue debiendo dinero (sin pagar, parcial o pagada de menos)? */
-function adeudaAntes(filas, i) {
+function adeudaAntes(filas, i, atrasoValido = null) {
     for (let j = 0; j < i; j++) {
         const c = filas[j];
         if (estaAnulada(c)) continue;
+        if (atrasoValido && !atrasoValido(c)) continue;
         const estado = String(c.estado);
         if (estado !== 'Pago' && estado !== 'Pendiente') continue;
         const valor = num(c.valorCuotaVariable);
