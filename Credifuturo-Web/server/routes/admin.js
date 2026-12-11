@@ -4329,7 +4329,7 @@ async function aplicarAbonoExtraordinario(payment, politicaPedida, contexto = {}
         // sobre un pago que sí se guardó, y sin una palabra de qué hacer. El
         // recálculo no se pierde: queda a la vista como abono por aplicar y el
         // barrido de la noche lo aplica solo.
-        console.error(`[ABONOS] ${payment.idVm}: el pago de la cuota ${payment.externalId || payment.id} quedó guardado, pero el recálculo falló:`, err.message);
+        console.error('[ABONOS] %s: el pago de la cuota %s quedó guardado, pero el recálculo falló:', payment.idVm, payment.externalId || payment.id, err.message);
         return {
             aplicado: false, fallo: true, excedente: 0,
             motivo: 'El pago quedó registrado, pero el sistema no pudo recalcular el cronograma en este momento. '

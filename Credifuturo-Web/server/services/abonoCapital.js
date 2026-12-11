@@ -390,7 +390,7 @@ async function cerrarSiQuedoPagado(cancela, idVm) {
         }
         return null;
     } catch (e) {
-        console.warn(`[ABONOS] ${idVm}: el reajuste cancela el crédito pero no se pudo cerrar el préstamo:`, e.message);
+        console.warn('[ABONOS] %s: el reajuste cancela el crédito pero no se pudo cerrar el préstamo:', idVm, e.message);
         return null;
     }
 }
@@ -724,7 +724,7 @@ async function resolverPagoConExcedente({
         // que sí se hizo: se devuelve el reparto y se marca que el resto quedó pendiente.
         // Sin reparto hecho, el llamador cuenta el fallo entero.
         if (simular || !salida.reparto || !salida.reparto.aplicado) throw err;
-        console.error(`[ABONOS] ${idVm}: el reparto se aplicó, pero el abono del resto falló:`, err.message);
+        console.error('[ABONOS] %s: el reparto se aplicó, pero el abono del resto falló:', idVm, err.message);
         salida.abonoFallo = true;
     }
     return salida;

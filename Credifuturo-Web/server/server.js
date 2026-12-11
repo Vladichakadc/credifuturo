@@ -543,7 +543,7 @@ sequelize.sync().then(async () => {
             // Ver services/correccionReparto.js.
             try {
                 const { corregirRepartosAnteriores, bitacora: bitacoraReparto } = require('./services/correccionReparto');
-                for (const linea of bitacoraReparto(await corregirRepartosAnteriores())) console.log(`[ABONOS] ${linea}`);
+                for (const linea of bitacoraReparto(await corregirRepartosAnteriores())) console.log('[ABONOS] %s', linea);
             } catch (e) {
                 console.warn('[ABONOS] No se pudo revisar el saldo de los repartos anteriores:', e.message);
             }

@@ -124,7 +124,7 @@ async function cerrarPrestamoSiPagado(idVm) {
     if (paid !== total) return null;
     await loan.update({ estado: 'Cancelado' });
     await LoanPayment.update({ estadoPrestamo: 'Cancelado' }, { where: { idVm } });
-    console.log(`✅ Préstamo ${idVm} marcado como Cancelado (${paid}/${total} cuotas pagadas)`);
+    console.log('✅ Préstamo %s marcado como Cancelado (%s/%s cuotas pagadas)', idVm, paid, total);
     return antes || 'Vigente';
 }
 
