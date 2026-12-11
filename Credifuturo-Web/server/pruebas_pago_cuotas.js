@@ -594,11 +594,29 @@ const sanoYEncadenado = async (idVm) => analizarCronograma((await leer(idVm)).ma
         comprobar('es idempotente: la segunda vez no hace nada', otraVez[0].estado === 'omitido' && /ya se hizo/.test(otraVez[0].motivo));
         comprobar('y no duplica el reajuste', (await AbonoAplicado.count({ where: { idVm: R.idVm } })) === 1);
 
+        // ── Saldo a favor: la tarjeta de «Lista Estado Préstamos» ─────────────
+        const get = () => fetch(`${BASE}/admin/payments/saldo-a-favor`, { headers: H }).then(async (x) => ({ status: x.status, body: await x.json() }));
+        const s1 = await get();
+        const suyo = (s1.body.pendientes || []).find((p) => p.idVm === R.idVm);
+        comprobar('el saldo a favor de la socia figura: $14.063,59', s1.status === 200 && suyo && cerca(suyo.valor, 14063.59, 3), JSON.stringify(s1.body).slice(0, 220));
+        comprobar('con el nombre del socio', suyo && /Socio/.test(suyo.socio), JSON.stringify(suyo));
+        comprobar('un reparto cuyo sobrante pasa a abono NO cuenta como dinero del socio (VM_LEGADO)', !(s1.body.pendientes || []).some((p) => p.idVm === J.idVm), JSON.stringify((s1.body.pendientes || []).map((p) => p.idVm)));
+        comprobar('un socio cualquiera no puede leerlo (403)', (await fetch(`${BASE}/admin/payments/saldo-a-favor`, { headers: HSocio })).status === 403);
+        comprobar('ni marcarlo (403)', (await fetch(`${BASE}/admin/payments/saldo-a-favor/devuelto`, { method: 'POST', headers: HSocio, body: JSON.stringify({ idVm: R.idVm }) })).status === 403);
+        comprobar('marcar un préstamo sin saldo responde 409', (await fetch(`${BASE}/admin/payments/saldo-a-favor/devuelto`, { method: 'POST', headers: H, body: JSON.stringify({ idVm: R2.idVm }) })).status === 409);
+        const marca = await fetch(`${BASE}/admin/payments/saldo-a-favor/devuelto`, { method: 'POST', headers: H, body: JSON.stringify({ idVm: R.idVm }) }).then(async (x) => ({ status: x.status, body: await x.json() }));
+        comprobar('se marca como devuelto', marca.status === 200 && cerca(marca.body.valor, 14063.59, 3), JSON.stringify(marca.body));
+        const s2 = await get();
+        comprobar('y la tarjeta baja a cero, con el saldo listado como devuelto', !(s2.body.pendientes || []).some((p) => p.idVm === R.idVm) && cerca(s2.body.totalPendiente, (s2.body.pendientes || []).reduce((t, p) => t + p.valor, 0), 0.5)
+            && (s2.body.devueltos || []).some((p) => p.idVm === R.idVm && p.devueltoEl), JSON.stringify(s2.body).slice(0, 240));
+
         // Revertir devuelve TAMBIÉN el valor que tenía la cuota 2.
         const rv = await abonos.revertir(r.registroId, { revertidoPor: 'prueba', notificar: false });
         comprobar('se puede revertir', rv.ok === true, JSON.stringify(rv));
         comprobar('revertir devuelve el valor $160.000 a la cuota 2', num((await cuota(R.idVm, 2)).valorCuotaVariable) === 160000);
         comprobar('y reabre el préstamo con la cuota 7 pendiente', (await estadoDelPrestamo(R.idVm)) === 'Vigente' && (await cuota(R.idVm, 7)).estado === 'Pendiente');
+        const s3 = await get();
+        comprobar('un reajuste revertido ya no deja saldo a favor', ![...(s3.body.pendientes || []), ...(s3.body.devueltos || [])].some((p) => p.idVm === R.idVm), JSON.stringify(s3.body).slice(0, 200));
         const reintento = await corregirValoresDeCuota({ correcciones: caso });
         comprobar('una vez revertido no se vuelve a aplicar solo: la decisión de la persona manda', reintento[0].estado === 'omitido');
     }

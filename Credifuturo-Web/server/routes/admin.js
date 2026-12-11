@@ -4645,6 +4645,40 @@ const previsualizarPagoLimiter = rateLimit({
     legacyHeaders: false,
     message: { error: 'Demasiadas consultas seguidas. Espere unos minutos.' },
 });
+/**
+ * Saldo a favor del socio: lo que pagó de más sobre toda su deuda y hay que devolverle (la cifra
+ * es la que calculó el motor al aplicar el reajuste; ver services/saldoAFavor.js). Solo lectura.
+ */
+const saldoAFavorLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Demasiadas consultas seguidas. Espere unos minutos.' },
+});
+router.get('/payments/saldo-a-favor', saldoAFavorLimiter, verifyToken, requireFreshPassword, requireRole('admin'), async (req, res) => {
+    try {
+        res.json(await require('../services/saldoAFavor').saldosAFavor());
+    } catch (err) {
+        console.error('Error al leer los saldos a favor:', err);
+        res.status(500).json({ error: 'No se pudieron leer los saldos a favor.' });
+    }
+});
+
+/** Marca como devuelto el saldo a favor vigente de un préstamo: la devolución la hace una persona, esto solo lo anota. */
+router.post('/payments/saldo-a-favor/devuelto', saldoAFavorLimiter, verifyToken, requireFreshPassword, requireRole('admin'), async (req, res) => {
+    try {
+        const idVm = String((req.body && req.body.idVm) || '').trim();
+        if (!idVm) return res.status(400).json({ error: 'Falta el préstamo.' });
+        const r = await require('../services/saldoAFavor').marcarDevuelto({ idVm, por: req.user.cedula || req.user.id });
+        if (!r.ok) return res.status(409).json({ error: r.motivo });
+        res.json(r);
+    } catch (err) {
+        console.error('Error al marcar el saldo como devuelto:', err);
+        res.status(500).json({ error: 'No se pudo marcar el saldo como devuelto.' });
+    }
+});
+
 router.post('/payments/previsualizar', previsualizarPagoLimiter, verifyToken, requireFreshPassword, requireRole('admin'), async (req, res) => {
     try {
         const { idVm, cuotaId, valorCuotaPago, fechaPagoMax, politicaAbono } = req.body || {};
