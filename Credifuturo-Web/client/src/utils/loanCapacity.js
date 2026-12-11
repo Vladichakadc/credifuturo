@@ -1,10 +1,11 @@
+import { miles } from './pesos.js';
 // Lógica de veredicto y scoring de viabilidad de préstamo.
 // Fuente única usada por LoanCapacityWidget (admin) y UserLoanAnalyzerPage (socio).
 // Las reglas se centralizan acá para evitar divergencia entre vistas.
 
 const FACTOR_MAX = 3;
 
-const fmt = (n) => Math.round(n).toLocaleString('es-CO');
+const fmt = miles;
 
 // Descripciones de las tarjetas KPI principales. Centralizadas acá para coherencia entre vistas.
 export const kpiDescriptions = {
@@ -22,7 +23,7 @@ const referenteDe = (a) => (Number(a?.referenteConstancia) > 0 ? Number(a.refere
 
 // Explicación dinámica de cada componente del score, contextualizada con los datos del socio.
 function explicarComponente(key, a, scoreData) {
-    const fmt = (n) => Math.round(n).toLocaleString('es-CO');
+    const fmt = miles;
     if (key === 'capacidad') {
         const techo = (a.ahorroTotal || 0) * 3;
         if (a.ahorroTotal === 0) return 'Sin ahorro acreditado — no se puede calcular cupo. Componente neutralizado en cero.';

@@ -15,6 +15,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import logo from '../../assets/logo.jpg';
 import YearComparisonChart from './YearComparisonChart';
 import YearProgressCard from './YearProgressCard';
+import { pesos } from '../../utils/pesos';
 
 // `slotRiesgo` se pinta justo bajo el veredicto ejecutivo: es el detalle que
 // explica esa franja de color ("Alerta Operativa" / "Fondo Saludable") antes
@@ -215,7 +216,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     // y la mora se acredita por período, así que ahí no hay nada que mostrar y se dice en la nota de la sección.
     const anioSig = baselineAnio + 2;
     const sig = yearCmp?.siguienteAnio?.anio === anioSig ? yearCmp.siguienteAnio : null;
-    const fmtMonto = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
+    const fmtMonto = pesos;
     const siguienteAhorro = sig ? {
         anio: anioSig, valor: ahorroPorAnioArr.find(a => Number(a.anio) === anioSig)?.total || 0,
         etiqueta: 'ya acreditado', nota: 'ahorro de socios que ya pagaron por adelantado ese año',
@@ -370,7 +371,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         <div className="bg-emerald-100 p-1.5 rounded-xl"><DollarSign className="h-3.5 w-3.5 text-emerald-600" /></div>
                     </div>
                     <p className="text-[22px] font-black text-gray-900 font-mono leading-none">
-                        ${Number(total).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                        {pesos(total)}
                     </p>
                     {/* Aquí SÍ es válido comparar contra el año completo: el capital es un
                         saldo a una fecha (un stock), no un acumulado del período. Contrastar
@@ -412,7 +413,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
                             <div className={`h-full rounded-full ${parseFloat(liquidity) >= 30 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${liquidity}%` }} />
                         </div>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1">${Number(disponible).toLocaleString('es-CO')} disponibles</p>
+                        <p className="text-[10px] text-gray-500 font-bold mt-1">{pesos(disponible)} disponibles</p>
                     </div>
                 </div>
 
@@ -439,7 +440,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                             <div className="bg-red-400 flex-1" />
                             <div className="absolute top-0 bottom-0 w-0.5 bg-gray-900 rounded-full" style={{ left: `${Math.min(parseFloat(riskIndex) * 2, 98)}%` }} />
                         </div>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1">${Number(mora).toLocaleString('es-CO')} en mora</p>
+                        <p className="text-[10px] text-gray-500 font-bold mt-1">{pesos(mora)} en mora</p>
                     </div>
                 </div>
                 )}
@@ -453,7 +454,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         </div>
                     </div>
                     <p className="text-[19px] font-black text-gray-900 font-mono leading-none">
-                        ${Math.round(rentabilidadActual).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                        {pesos(rentabilidadActual)}
                     </p>
                     {/* Antes esta insignia decía "vs {año anterior}" pero dividía entre la META
                         anual, no entre lo ganado el año anterior: dos tarjetas del panel podían
@@ -488,7 +489,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         <div className="bg-slate-100 p-1.5 rounded-xl"><BarChart3 className="h-3.5 w-3.5 text-slate-600" /></div>
                     </div>
                     <p className="text-[19px] font-black text-gray-900 font-mono leading-none">
-                        ${Math.round(proyeccionTotal).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                        {pesos(proyeccionTotal)}
                     </p>
                     {/* Este porcentaje divide entre la META anual (AppSettings.metaGananciaAnual),
                         no entre lo ganado el año anterior. Decía "vs 2025" y coincidía solo porque
@@ -521,10 +522,10 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         </div>
                         {onEditMeta ? (
                             <button onClick={onEditMeta} className="text-[10px] text-gray-500 font-bold mt-1 hover:text-brand-primary transition-colors flex items-center gap-1" title="Editar meta anual">
-                                Meta: ${Number(rentabilidad2025).toLocaleString('es-CO')} <Edit2 className="w-2.5 h-2.5" />
+                                Meta: {pesos(rentabilidad2025)} <Edit2 className="w-2.5 h-2.5" />
                             </button>
                         ) : (
-                            <p className="text-[10px] text-gray-500 font-bold mt-1">Meta: ${Number(rentabilidad2025).toLocaleString('es-CO')}</p>
+                            <p className="text-[10px] text-gray-500 font-bold mt-1">Meta: {pesos(rentabilidad2025)}</p>
                         )}
                     </div>
                 </div>
@@ -554,7 +555,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                 style={{ width: `${Math.min(retornoCapital * 10, 100)}%` }} />
                         </div>
                         <p className="text-[10px] text-gray-500 font-bold mt-1">
-                            ${Number(rentabilidadTotalActual).toLocaleString('es-CO', { maximumFractionDigits: 0 })} ganancia / ${Number(baseRetorno).toLocaleString('es-CO', { maximumFractionDigits: 0 })} {baseRetornoEsPonderada ? 'capital que trabajó' : 'patrimonio'}
+                            {pesos(rentabilidadTotalActual)} ganancia / {pesos(baseRetorno)} {baseRetornoEsPonderada ? 'capital que trabajó' : 'patrimonio'}
                         </p>
                     </div>
                 </div>
@@ -589,7 +590,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                             <div className="text-center py-2">
                                 <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest mb-1">Patrimonio Total</p>
                                 <p className="text-[26px] font-black text-gray-900 font-mono leading-none">
-                                    ${Number(tf).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                                    {pesos(tf)}
                                 </p>
                             </div>
 
@@ -614,12 +615,12 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                             <div className="grid grid-cols-2 gap-2">
                                 <div className="bg-amber-50 border border-amber-100 rounded-xl p-3">
                                     <p className="text-[11px] font-black text-amber-600 uppercase tracking-wider">Aportes Iniciales</p>
-                                    <p className="text-[13px] font-black text-amber-800 font-mono mt-0.5">${Number(aportes).toLocaleString('es-CO', { maximumFractionDigits: 0 })}</p>
+                                    <p className="text-[13px] font-black text-amber-800 font-mono mt-0.5">{pesos(aportes)}</p>
                                     <p className="text-[11px] text-amber-600/70 mt-0.5">{aportePct.toFixed(0)}% del capital</p>
                                 </div>
                                 <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3">
                                     <p className="text-[11px] font-black text-emerald-600 uppercase tracking-wider">Ahorros Mensuales</p>
-                                    <p className="text-[13px] font-black text-emerald-800 font-mono mt-0.5">${Number(ahorros).toLocaleString('es-CO', { maximumFractionDigits: 0 })}</p>
+                                    <p className="text-[13px] font-black text-emerald-800 font-mono mt-0.5">{pesos(ahorros)}</p>
                                     <p className="text-[11px] text-emerald-600/70 mt-0.5">{ahorroPct.toFixed(0)}% del capital</p>
                                 </div>
                             </div>
@@ -673,7 +674,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     <div className="text-right">
                                         <p className="text-[11px] font-black text-emerald-600 uppercase tracking-widest">Ganancia Total</p>
                                         <p className="text-[26px] font-black text-emerald-700 font-mono leading-none">
-                                            ${Math.round(totalRent).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                                            {pesos(totalRent)}
                                         </p>
                                     </div>
                                     <button onClick={() => setExpandDonut(true)} className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors text-gray-400 hover:text-gray-700 flex-shrink-0" title="Ampliar y analizar">
@@ -707,7 +708,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                             <g>
                                                                 <text x={x} y={y - 12} textAnchor={anchor} fill={payload.hex} fontSize={12} fontWeight="800">{shortNames[payload.label]}</text>
                                                                 <text x={x} y={y + 2} textAnchor={anchor} fill="#6b7280" fontSize={11} fontWeight="700">{(percent * 100).toFixed(0)}%</text>
-                                                                <text x={x} y={y + 15} textAnchor={anchor} fill="#9ca3af" fontSize={10} fontWeight="600">${Math.round(payload.value).toLocaleString('es-CO')}</text>
+                                                                <text x={x} y={y + 15} textAnchor={anchor} fill="#9ca3af" fontSize={10} fontWeight="600">{pesos(payload.value)}</text>
                                                             </g>
                                                         );
                                                     }}
@@ -724,7 +725,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                         return (
                                                             <div className="bg-white p-2 border border-gray-100 shadow-lg rounded-lg text-xs">
                                                                 <p className="font-bold text-gray-700">{d.payload.label}</p>
-                                                                <p className="font-mono font-black" style={{ color: d.payload.hex }}>${Number(d.value).toLocaleString('es-CO')}</p>
+                                                                <p className="font-mono font-black" style={{ color: d.payload.hex }}>{pesos(d.value)}</p>
                                                                 <p className="text-gray-400">{pct}% del total</p>
                                                             </div>
                                                         );
@@ -735,7 +736,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         </ResponsiveContainer>
                                         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                                             <span className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Total</span>
-                                            <span className="text-[17px] font-black text-gray-900 font-mono leading-tight">${Math.round(totalRent).toLocaleString('es-CO', { maximumFractionDigits: 0 })}</span>
+                                            <span className="text-[17px] font-black text-gray-900 font-mono leading-tight">{pesos(totalRent)}</span>
                                             <span className="text-[11px] text-gray-400 font-bold">{new Date().getFullYear()}</span>
                                         </div>
                                     </div>
@@ -759,7 +760,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                         </div>
                                                         <div className="flex items-center gap-2">
                                                             <span className={`text-[10px] font-bold ${item.text} opacity-70`}>{pct.toFixed(0)}%</span>
-                                                            <span className={`text-[11px] font-black ${item.text} font-mono`}>${Number(item.value).toLocaleString('es-CO', { maximumFractionDigits: 0 })}</span>
+                                                            <span className={`text-[11px] font-black ${item.text} font-mono`}>{pesos(item.value)}</span>
                                                         </div>
                                                     </div>
                                                     <div className="h-1 bg-white/60 rounded-full overflow-hidden">
@@ -807,7 +808,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         >
                                             {rentSources.map((s, i) => <Cell key={i} fill={s.hex} strokeWidth={0} />)}
                                         </Pie>
-                                        <Tooltip formatter={(value) => `$${Number(value).toLocaleString('es-CO')}`} contentStyle={{ fontSize: '11px', borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
+                                        <Tooltip formatter={(value) => `${pesos(value)}`} contentStyle={{ fontSize: '11px', borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
                                     </PieChart>
                                 </ResponsiveContainer>
                             </ChartExpandModal>
@@ -855,7 +856,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     </span>
                                     {diferenciaVsAnioCompleto !== null && (
                                         <span className={`text-sm font-black font-mono mt-0.5 ${diferenciaVsAnioCompleto >= 0 ? 'text-emerald-700/90' : 'text-blue-800/90'}`}>
-                                            {diferenciaVsAnioCompleto >= 0 ? '+' : '−'}${Math.round(Math.abs(diferenciaVsAnioCompleto)).toLocaleString('es-CO')}
+                                            {diferenciaVsAnioCompleto >= 0 ? '+' : '−'}{pesos(Math.abs(diferenciaVsAnioCompleto))}
                                         </span>
                                     )}
                                     <span className={`text-[10px] mt-1 font-semibold text-center leading-snug ${crecimientoVsAnioCompleto === null ? 'text-gray-500' : crecimientoVsAnioCompleto >= 0 ? 'text-emerald-700/80' : 'text-blue-800/80'}`}>
@@ -871,12 +872,12 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         <div className="mt-2.5 w-full flex items-center justify-between gap-2 text-[11px] border-t border-black/5 pt-2.5">
                                             <div className="text-left">
                                                 <p className="text-gray-400 font-bold uppercase tracking-wide text-[9px]">{baselineAnio} completo</p>
-                                                <p className="font-black font-mono text-gray-700">${Math.round(gananciaReal2025).toLocaleString('es-CO')}</p>
+                                                <p className="font-black font-mono text-gray-700">{pesos(gananciaReal2025)}</p>
                                             </div>
                                             <span className="text-gray-300">→</span>
                                             <div className="text-right">
                                                 <p className="text-gray-400 font-bold uppercase tracking-wide text-[9px]">{baselineAnio + 1} a hoy</p>
-                                                <p className="font-black font-mono text-gray-900">${Math.round(rentabilidadActual).toLocaleString('es-CO')}</p>
+                                                <p className="font-black font-mono text-gray-900">{pesos(rentabilidadActual)}</p>
                                             </div>
                                         </div>
                                     )}
@@ -908,7 +909,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     // (cuotas que vencen ese año en préstamos vigentes + lo cobrado por adelantado, y el NU
                                     // solo si el administrador guardó su cierre). Lo que no se puede saber de antemano
                                     // —los recargos por mora— se dice «no se conoce», no se inventa un número.
-                                    const peso = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+                                    const peso = pesos;
                                     const sinSig = { vacio: `Sin datos de ${anioSig}` };
                                     const nuFuturo = !sig ? sinSig
                                         : sig.nu !== null ? { valor: sig.nu, detalle: 'Con el cierre que ya guardó el administrador' }
@@ -1094,7 +1095,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         actual={interesesActualYtd}
                         fraccionAnio={fraccionAnio}
                         siguiente={siguienteIntereses}
-                        nota={`Además hay ${'$'}${Number(Math.max(0, (stats.totalIntereses || 0) - (stats.totalInteresesPagados || 0))).toLocaleString('es-CO', { maximumFractionDigits: 0 })} en intereses por cobrar: cuotas que los socios aún no han pagado. Cuando se paguen, se sumarán a esta cifra.`}
+                        nota={`Además hay ${pesos(Math.max(0, (stats.totalIntereses || 0) - (stats.totalInteresesPagados || 0)))} en intereses por cobrar: cuotas que los socios aún no han pagado. Cuando se paguen, se sumarán a esta cifra.`}
                         onExpand={() => setExpandComp('intereses')}
                     />
                     {/* NU no tiene serie mensual (el admin edita un único saldo), pero
@@ -1217,8 +1218,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         </span>
                                     </div>
                                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                                        En {ahorroYearPrev} los socios ahorraron <strong>${Number(ahorroMeta).toLocaleString('es-CO')}</strong>. Este año llevan <strong className={ahorroHealthy ? 'text-emerald-700' : 'text-amber-700'}>${Number(ahorroActual).toLocaleString('es-CO')}</strong> ({ahorroPct}% del año anterior).
-                                        {ahorroDiff >= 0 ? ` Hay $${Number(ahorroDiff).toLocaleString('es-CO')} más que el año pasado.` : ` Hay $${Number(Math.abs(ahorroDiff)).toLocaleString('es-CO')} menos que el año pasado.`}
+                                        En {ahorroYearPrev} los socios ahorraron <strong>{pesos(ahorroMeta)}</strong>. Este año llevan <strong className={ahorroHealthy ? 'text-emerald-700' : 'text-amber-700'}>{pesos(ahorroActual)}</strong> ({ahorroPct}% del año anterior).
+                                        {ahorroDiff >= 0 ? ` Hay ${pesos(ahorroDiff)} más que el año pasado.` : ` Hay ${pesos(Math.abs(ahorroDiff))} menos que el año pasado.`}
                                     </p>
                                     <div className={`rounded-lg p-3 mt-auto border ${ahorroHealthy ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
                                         <p className="text-[11px] font-black uppercase tracking-wider mb-1 text-gray-500">Recomendación</p>
@@ -1245,8 +1246,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         </span>
                                     </div>
                                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                                        Préstamos entregados: <strong className="text-blue-700">${Number(prestamoActual).toLocaleString('es-CO')}</strong> ({prestamoPct}% del nivel 2025).
-                                        Mora actual: <strong className={parseFloat(riskIndex) > 5 ? 'text-red-700' : 'text-blue-700'}>{riskIndex}%</strong> del capital (<strong>${Number(mora).toLocaleString('es-CO')}</strong> en cuotas vencidas).
+                                        Préstamos entregados: <strong className="text-blue-700">{pesos(prestamoActual)}</strong> ({prestamoPct}% del nivel 2025).
+                                        Mora actual: <strong className={parseFloat(riskIndex) > 5 ? 'text-red-700' : 'text-blue-700'}>{riskIndex}%</strong> del capital (<strong>{pesos(mora)}</strong> en cuotas vencidas).
                                     </p>
                                     <div className={`rounded-lg p-3 mt-auto border ${parseFloat(riskIndex) <= 5 ? 'bg-blue-50 border-blue-100' : 'bg-red-50 border-red-100'}`}>
                                         <p className="text-[11px] font-black uppercase tracking-wider mb-1 text-gray-500">Recomendación</p>
@@ -1275,11 +1276,11 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         </span>
                                     </div>
                                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                                        Ganancia acumulada: <strong className={achievement >= 80 ? 'text-emerald-700' : 'text-amber-700'}>${Math.round(rentabilidadActual).toLocaleString('es-CO')}</strong> ({achievement.toFixed(0)}% de meta).
+                                        Ganancia acumulada: <strong className={achievement >= 80 ? 'text-emerald-700' : 'text-amber-700'}>{pesos(rentabilidadActual)}</strong> ({achievement.toFixed(0)}% de meta).
                                         {interesesAheadOfPace
                                             ? ` Ritmo de intereses positivo (${interesesPacePct}% del esperado).`
                                             : ` Ritmo de intereses por debajo de lo esperado.`}
-                                        Proyección dic: <strong>${Math.round(proyeccionTotal).toLocaleString('es-CO')}</strong>.
+                                        Proyección dic: <strong>{pesos(proyeccionTotal)}</strong>.
                                     </p>
                                     <div className={`rounded-lg p-3 mt-auto border ${achievement >= 100 ? 'bg-emerald-50 border-emerald-100' : achievement >= 80 ? 'bg-amber-50 border-amber-100' : 'bg-red-50 border-red-100'}`}>
                                         <p className="text-[11px] font-black uppercase tracking-wider mb-1 text-gray-500">Recomendación</p>
@@ -1307,7 +1308,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                             icon: '💳',
                                             title: 'Gestión de Cartera en Mora',
                                             action: parseFloat(riskIndex) > 5
-                                                ? `Mora de ${riskIndex}% requiere atención urgente. Contactar socios deudores. Monto: $${Number(mora).toLocaleString('es-CO')}.`
+                                                ? `Mora de ${riskIndex}% requiere atención urgente. Contactar socios deudores. Monto: ${pesos(mora)}.`
                                                 : `Mora en ${riskIndex}% — nivel aceptable. Activar recordatorios a socios con cuotas próximas a vencer.`
                                         },
                                         {
@@ -1315,7 +1316,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                             icon: '💰',
                                             title: 'Gestión de Liquidez',
                                             action: parseFloat(liquidity) >= 50
-                                                ? `Liquidez óptima (${liquidity}%). $${Number(disponible).toLocaleString('es-CO')} disponibles — evaluar nuevos préstamos.`
+                                                ? `Liquidez óptima (${liquidity}%). ${pesos(disponible)} disponibles — evaluar nuevos préstamos.`
                                                 : parseFloat(liquidity) >= 30
                                                 ? `Liquidez saludable (${liquidity}%). Continuar aprobando préstamos con normalidad.`
                                                 : `Liquidez ajustada (${liquidity}%). Priorizar cobro antes de aprobar nuevos créditos.`
@@ -1326,7 +1327,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                             title: 'Cumplimiento de Meta de Rentabilidad',
                                             action: achievement >= 100
                                                 ? `Meta anual superada (${achievement.toFixed(0)}%). Evaluar distribución de excedentes.`
-                                                : `Se lleva el ${achievement.toFixed(0)}% de la meta con el ${pctYearElapsed}% del año. Mantener ritmo para alcanzar $${Number(rentabilidad2025).toLocaleString('es-CO')}.`
+                                                : `Se lleva el ${achievement.toFixed(0)}% de la meta con el ${pctYearElapsed}% del año. Mantener ritmo para alcanzar ${pesos(rentabilidad2025)}.`
                                         },
                                     ].map((item, i) => (
                                         <div key={i} className="flex items-start gap-3 px-4 py-3">

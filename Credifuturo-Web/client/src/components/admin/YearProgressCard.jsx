@@ -1,6 +1,7 @@
 import React, { useMemo, useId } from 'react';
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LabelList } from 'recharts';
 import { Maximize2, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
 
 /**
  * Tarjeta de avance anual de un indicador del fondo.
@@ -44,7 +45,7 @@ const TONOS = {
     rojo: { anterior: AMBAR_MORA, actual: '#b91c1c', siguiente: PIZARRA },
 };
 
-const fmtCOP = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
+const fmtCOP = pesos;
 // Formato corto para el eje y para las etiquetas sobre las barras: a esta
 // escala el número exacto no aporta —el valor al peso ya está en el tooltip y
 // en la lista de abajo—, y "$1,2M" se lee de un vistazo donde "$1.206.913" no.

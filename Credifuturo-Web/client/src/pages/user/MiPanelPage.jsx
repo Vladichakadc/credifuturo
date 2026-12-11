@@ -26,8 +26,9 @@ import {
     Users,
     ShieldCheck
 } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 // Abreviatura compacta para etiquetas de barras ($1,2M / $145k)
 const fmtCorto = (n) => {

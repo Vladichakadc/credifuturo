@@ -4,6 +4,7 @@ import {
     BarChart3, AlertTriangle, PieChart, Clock, ChevronDown, ChevronLeft, ChevronRight,
     CalendarDays, FilterX
 } from 'lucide-react';
+import { pesos } from '../utils/pesos';
 
 const ITEMS_PER_PAGE = 25;
 
@@ -268,11 +269,11 @@ const EstadoPrestamosSection = ({
 
             {/* KPI Cards (Row 1) */}
             <div className="grid gap-3 lg:gap-4 grid-cols-2 lg:grid-cols-5 mb-4">
-                <PaymentStatCard title="Total Valor Prestado" value={`$${paymentStats.totalValorPrestado.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`} description="Suma bruta de préstamos" icon={DollarSign} color="text-emerald-500" />
-                <PaymentStatCard title="Cartera Activa + intereses" value={`$${paymentStats.carteraActiva.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`} description="Suma cuotas pendientes" icon={Activity} color="text-emerald-700" />
-                <PaymentStatCard title="Total Recaudo + intereses" value={`$${paymentStats.totalRecaudo.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`} description="Suma cuotas pagadas" icon={CheckCircle} color="text-blue-600" />
-                <PaymentStatCard title="Total Intereses" value={`$${paymentStats.totalIntereses.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`} description="Intereses amortizados" icon={BarChart3} color="text-amber-500" />
-                <PaymentStatCard title="Cartera en Mora EP" value={`$${paymentStats.moraCartera.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`} description="Pendiente con fecha vencida" icon={AlertTriangle} color="text-red-500" customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)" />
+                <PaymentStatCard title="Total Valor Prestado" value={`${pesos(paymentStats.totalValorPrestado)}`} description="Suma bruta de préstamos" icon={DollarSign} color="text-emerald-500" />
+                <PaymentStatCard title="Cartera Activa + intereses" value={`${pesos(paymentStats.carteraActiva)}`} description="Suma cuotas pendientes" icon={Activity} color="text-emerald-700" />
+                <PaymentStatCard title="Total Recaudo + intereses" value={`${pesos(paymentStats.totalRecaudo)}`} description="Suma cuotas pagadas" icon={CheckCircle} color="text-blue-600" />
+                <PaymentStatCard title="Total Intereses" value={`${pesos(paymentStats.totalIntereses)}`} description="Intereses amortizados" icon={BarChart3} color="text-amber-500" />
+                <PaymentStatCard title="Cartera en Mora EP" value={`${pesos(paymentStats.moraCartera)}`} description="Pendiente con fecha vencida" icon={AlertTriangle} color="text-red-500" customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)" />
             </div>
 
             {/* KPI Cards (Row 2) */}
@@ -370,18 +371,18 @@ const EstadoPrestamosSection = ({
                                         </td>
                                         <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{payment.fechaPagoMax || payment.date || '—'}</td>
                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-gray-800 tabular-nums">
-                                            {payment.valorCuotaVariable ? `$${Math.round(Number(payment.valorCuotaVariable)).toLocaleString('es-CO')}` : '—'}
+                                            {payment.valorCuotaVariable ? `${pesos(Number(payment.valorCuotaVariable))}` : '—'}
                                         </td>
                                         {showInterestColumn && (
                                             <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-amber-600 tabular-nums">
-                                                {payment.valorInteresesAmortizados ? `$${Math.round(Number(payment.valorInteresesAmortizados)).toLocaleString('es-CO')}` : '—'}
+                                                {payment.valorInteresesAmortizados ? `${pesos(Number(payment.valorInteresesAmortizados))}` : '—'}
                                             </td>
                                         )}
                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-emerald-600 tabular-nums">
-                                            {payment.valorCuotaPago && Number(payment.valorCuotaPago) > 0 ? `$${Math.round(Number(payment.valorCuotaPago)).toLocaleString('es-CO')}` : '—'}
+                                            {payment.valorCuotaPago && Number(payment.valorCuotaPago) > 0 ? `${pesos(Number(payment.valorCuotaPago))}` : '—'}
                                         </td>
                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-gray-600 tabular-nums">
-                                            {payment.saldoFinal !== null && payment.saldoFinal !== undefined ? `$${Math.round(Number(payment.saldoFinal)).toLocaleString('es-CO')}` : '—'}
+                                            {payment.saldoFinal !== null && payment.saldoFinal !== undefined ? `${pesos(Number(payment.saldoFinal))}` : '—'}
                                         </td>
                                     </tr>
                                 );

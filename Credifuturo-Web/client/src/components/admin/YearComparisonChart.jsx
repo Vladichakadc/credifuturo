@@ -4,6 +4,7 @@ import {
     XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine, LabelList
 } from 'recharts';
 import { TrendingUp, Calendar, Info } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
 
 /**
  * Comparador interanual del fondo.
@@ -65,7 +66,7 @@ const AMBAR = '#d97706';
 const AMBAR_MORA = '#854d0e';
 const GRIS_ANTIGUO = '#94a3b8';
 
-const fmtCOP = (v) => `$${Number(v || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+const fmtCOP = pesos;
 
 // Un crecimiento muy grande se lee mejor como múltiplo que como porcentaje:
 // "11,8× lo del año pasado" comunica; "+1.083,8%" parece un error del sistema.

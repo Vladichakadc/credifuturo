@@ -19,6 +19,7 @@ import {
     PieChart, Pie, Legend
 } from 'recharts';
 import { useLocation } from 'react-router-dom';
+import { pesos, pesosOGuion } from '../../utils/pesos';
 const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 // ─── Shared Components ───────────────────────────────────────────────────────
@@ -160,10 +161,7 @@ const SocioSelect = ({ clients, selectedSocio, onSelect }) => {
     );
 };
 
-const fmtCur = (v) => {
-    const n = parseFloat(v);
-    return isNaN(n) ? '—' : `$${n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-};
+const fmtCur = (v) => pesosOGuion(parseFloat(v));
 const fmtVal = (v) => (v === null || v === undefined || v === '') ? <span className="text-gray-300 text-xs italic">—</span> : v;
 
 const SAVINGS_COLS = [
@@ -385,7 +383,7 @@ const AportesDetail = ({ data, loading }) => {
 // ─── Power BI Style Tooltip ──────────────────────────────────────────────────
 const PowerBITooltip = ({ active, payload, label, showLabel = true }) => {
     if (!active || !payload || !payload.length) return null;
-    const fmt = (v) => `$${Number(v).toLocaleString('es-CO')}`;
+    const fmt = pesos;
     return (
         <div className="bg-white/95 backdrop-blur-md rounded-xl shadow-2xl border border-gray-100 overflow-hidden" style={{ minWidth: 180 }}>
             {showLabel && label && <div className="px-4 py-2 bg-gray-50 border-b border-gray-100"><p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{label}</p></div>}
@@ -728,7 +726,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
     const [expandTrendChart, setExpandTrendChart] = useState(false);
     const currentYear = new Date().getFullYear();
 
-    const fmt = (v) => `$${Number(v || 0).toLocaleString('es-CO')}`;
+    const fmt = pesos;
 
     // Load initial client list (skip if socio is locked)
     useEffect(() => {
@@ -1193,19 +1191,19 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                                     {textoAnios === null ? 'Total en el fondo' : `Total en ${textoAnios}`}
                                 </p>
                                 <p className="text-base lg:text-xl font-extrabold text-brand-gold tabular-nums">
-                                    ${Math.round(userStats.totalAhorradoGeneral || 0).toLocaleString('es-CO')}
+                                    {pesos(userStats.totalAhorradoGeneral || 0)}
                                 </p>
                             </div>
                             <div>
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">Ahorros mensuales</p>
                                 <p className="text-base lg:text-xl font-extrabold tabular-nums">
-                                    ${Math.round(userStats.totalSavings || 0).toLocaleString('es-CO')}
+                                    {pesos(userStats.totalSavings || 0)}
                                 </p>
                             </div>
                             <div>
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">Aportes iniciales</p>
                                 <p className="text-base lg:text-xl font-extrabold tabular-nums">
-                                    ${Math.round(userStats.totalInitialContributions || 0).toLocaleString('es-CO')}
+                                    {pesos(userStats.totalInitialContributions || 0)}
                                 </p>
                             </div>
                         </div>
@@ -1373,7 +1371,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                                                         <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{loan.fechaPrestamo || loan.fechaDesembolso || loan.date || '—'}</td>
                                                         <td className="px-3 py-2.5 whitespace-nowrap text-gray-600 font-mono">{loan.anioDesembolso || '—'}</td>
                                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-gray-800 tabular-nums">
-                                                            {loan.valorPrestado ? `$${Number(loan.valorPrestado).toLocaleString('es-CO')}` : '—'}
+                                                            {loan.valorPrestado ? `${pesos(loan.valorPrestado)}` : '—'}
                                                         </td>
                                                         <td className="px-3 py-2.5 whitespace-nowrap text-center text-gray-600">{loan.numeroCuotas || loan.cuotas || '—'}</td>
                                                         <td className="px-3 py-2.5 whitespace-nowrap text-center text-gray-600">
@@ -1388,7 +1386,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                                             <tr className="bg-gray-100 border-t-2 border-gray-200">
                                                 <td colSpan={4} className="px-3 py-2 text-[10px] font-black text-gray-600 uppercase">Total desembolsado</td>
                                                 <td className="px-3 py-2 text-right font-black text-brand-primary tabular-nums text-sm">
-                                                    ${socioLoans.reduce((s, l) => s + parseFloat(l.valorPrestado || 0), 0).toLocaleString('es-CO')}
+                                                    {pesos(socioLoans.reduce((s, l) => s + parseFloat(l.valorPrestado || 0), 0))}
                                                 </td>
                                                 <td colSpan={3}></td>
                                             </tr>

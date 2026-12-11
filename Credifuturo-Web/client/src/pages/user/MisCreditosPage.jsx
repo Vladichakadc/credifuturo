@@ -11,12 +11,13 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
-import { formatDate } from '../../utils/excelUtils';
+import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, Cell, PieChart, Pie } from 'recharts';
 import AmortizacionCredito from '../../components/user/AmortizacionCredito';
 import EstadoPrestamosSection from '../../components/EstadoPrestamosSection';
+import { pesos } from '../../utils/pesos';
 
-const fmtCOP = v => `$${Number(v || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+const fmtCOP = pesos;
 const fmtCorto = (v) => { const n = Number(v) || 0; if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1).replace('.', ',')}M`; if (n >= 1_000) return `$${Math.round(n / 1_000)}k`; return `$${n}`; };
 
 const LOAN_BAR_COLORS = ['#166534', '#fbbf24', '#1a7a42', '#d97706', '#2d9652', '#f5c518', '#052e16'];
@@ -96,7 +97,7 @@ const CellValue = ({ column, value }) => {
         const num = parseFloat(value);
         if (isNaN(num)) return <span className="text-gray-300 text-xs italic">—</span>;
         const isZero = num === 0;
-        return <span className={`font-medium tabular-nums ${column.key === 'saldoPendiente' && num > 0 ? 'text-amber-700' : isZero ? 'text-gray-400' : 'text-gray-900'}`}>${num.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>;
+        return <span className={`font-medium tabular-nums ${column.key === 'saldoPendiente' && num > 0 ? 'text-amber-700' : isZero ? 'text-gray-400' : 'text-gray-900'}`}>{pesos(num)}</span>;
     }
     if (column.isPercent) {
         const num = parseFloat(value);
@@ -273,6 +274,7 @@ const MisCreditosPage = () => {
                 'Banco': l.banco, 'Observaciones': l.observaciones
             }));
             const ws = XLSX.utils.json_to_sheet(dataToExport);
+            darFormatoPesos(ws, ['Valor Prestado']);
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, 'Mis Préstamos');
             XLSX.writeFile(wb, 'Mis_Prestamos.xlsx');
@@ -284,6 +286,7 @@ const MisCreditosPage = () => {
                 'Valor Pagado': p.valorCuotaPago, 'Intereses': p.valorInteresesAmortizados, 'Saldo Final': p.saldoFinal,
             }));
             const ws = XLSX.utils.json_to_sheet(dataToExport);
+            darFormatoPesos(ws, ['Valor Cuota', 'Valor Pagado', 'Intereses', 'Saldo Final']);
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, 'Mis Pagos');
             XLSX.writeFile(wb, 'Mis_Pagos.xlsx');
@@ -713,12 +716,12 @@ const MisCreditosPage = () => {
                                             <tfoot>
                                                 <tr className="bg-emerald-50 font-bold text-emerald-900 border-t-2 border-emerald-200">
                                                     <td className="px-3 py-2 text-[10px] uppercase tracking-widest" colSpan={3}>Totales · {enriched.length} crédito(s)</td>
-                                                    <td className="px-3 py-2 text-right tabular-nums">${totals.valorPrestado.toLocaleString('es-CO', { minimumFractionDigits: 0 })}</td>
-                                                    <td className="px-3 py-2 text-right tabular-nums text-amber-700">${totals.saldoPendiente.toLocaleString('es-CO', { minimumFractionDigits: 0 })}</td>
+                                                    <td className="px-3 py-2 text-right tabular-nums">{pesos(totals.valorPrestado)}</td>
+                                                    <td className="px-3 py-2 text-right tabular-nums text-amber-700">{pesos(totals.saldoPendiente)}</td>
                                                     <td className="px-3 py-2 text-center tabular-nums">{totals.cuotas}</td>
                                                     <td className="px-3 py-2 text-center text-[10px]">prom. {avgAvance.toFixed(0)}%</td>
                                                     <td className="px-3 py-2"></td>
-                                                    <td className="px-3 py-2 text-right tabular-nums text-amber-700">${totals.costoFinanciero.toLocaleString('es-CO', { minimumFractionDigits: 0 })}</td>
+                                                    <td className="px-3 py-2 text-right tabular-nums text-amber-700">{pesos(totals.costoFinanciero)}</td>
                                                     <td className="px-3 py-2" colSpan={2}></td>
                                                 </tr>
                                             </tfoot>

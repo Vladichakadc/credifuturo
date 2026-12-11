@@ -8,7 +8,7 @@ import {
     Filter, X
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { formatDate } from '../../utils/excelUtils';
+import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
 import {
@@ -17,6 +17,7 @@ import {
 } from 'recharts';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import MultiSelect from '../../components/ui/MultiSelect';
+import { pesos } from '../../utils/pesos';
 
 // ─── Paleta corporativa ────────────────────────────────────────────────────────
 const BRAND = {
@@ -70,7 +71,7 @@ const fmtCOP = (n, compact = false) => {
         if (val >= 1_000) return `$${Math.round(val / 1_000)}k`;
         return `$${val}`;
     }
-    return `$${val.toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+    return `${pesos(val)}`;
 };
 
 const ITEMS_PER_PAGE = 25;
@@ -246,6 +247,7 @@ const InitialContributionsListPage = () => {
             'Año': s.year, 'Mes': s.month, 'Valor ($)': s.amount,
             'Banco': s.banco, '# Transacción': s.numeroTransaccion, 'Origen': s.origen
         })));
+        darFormatoPesos(ws, ['Valor ($)']);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Aportes Iniciales');
         XLSX.writeFile(wb, `Aportes_Iniciales_${new Date().toISOString().slice(0,10)}.xlsx`);

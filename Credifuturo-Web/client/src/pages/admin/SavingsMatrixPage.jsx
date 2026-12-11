@@ -10,6 +10,7 @@ import MultiSelect from '../../components/ui/MultiSelect';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../../components/ui/Button';
 import { exportToExcel } from '../../utils/excelUtils';
+import { pesos } from '../../utils/pesos';
 
 /**
  * Matriz de control de ahorros: socios en las filas, meses en las columnas.
@@ -42,8 +43,6 @@ import { exportToExcel } from '../../utils/excelUtils';
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MESES_LARGOS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
     'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-
-const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
 /** En las celdas no cabe el número entero: se abrevia sin perder la magnitud. */
 const compacto = (n) => {
     const v = Math.round(Number(n) || 0);

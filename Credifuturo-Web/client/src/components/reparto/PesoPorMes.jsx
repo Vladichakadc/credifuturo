@@ -3,8 +3,9 @@ import {
     ResponsiveContainer, ComposedChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell,
 } from 'recharts';
 import { NOMBRE_MES } from '../../utils/reparto';
+import { pesos } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 const fmtCorto = (n) => {
     const v = Math.abs(Number(n) || 0);
     if (v >= 1_000_000) return `$${(n / 1_000_000).toFixed(1).replace('.', ',')}M`;

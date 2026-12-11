@@ -9,6 +9,7 @@ import TiraMeses, { CabeceraTira } from '../../components/admin/TiraMeses';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../../components/ui/Button';
 import { exportToExcel } from '../../utils/excelUtils';
+import { pesos } from '../../utils/pesos';
 
 /**
  * Matriz de control de cuotas: préstamos en las filas, meses en las columnas.
@@ -35,8 +36,6 @@ import { exportToExcel } from '../../utils/excelUtils';
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MESES_LARGOS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
     'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-
-const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
 const compacto = (n) => {
     const v = Math.round(Number(n) || 0);
     const abs = Math.abs(v);

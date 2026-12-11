@@ -5,6 +5,7 @@ import { Card } from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
 import { cn } from '../../utils/cn';
 import { SITUACIONES, MESES_CORTOS, serieMensual, totalesPorSituacion } from '../../utils/pagosAnalitica';
+import { pesos } from '../../utils/pesos';
 
 /**
  * Recaudo y cartera por mes — el panel gráfico de Pagos.
@@ -31,8 +32,6 @@ import { SITUACIONES, MESES_CORTOS, serieMensual, totalesPorSituacion } from '..
 
 const COLOR = { pagada: '#15803d', alDia: '#60a5fa', mora: '#dc2626', otra: '#9ca3af' };
 const ETIQUETA = { pagada: 'Pagadas', alDia: 'Pendientes al día', mora: 'En mora', otra: 'Otras' };
-
-const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
 const corto = (n) => {
     const v = Math.abs(Number(n) || 0);
     if (v >= 1e6) return `$${(v / 1e6).toFixed(1).replace('.', ',')}M`;

@@ -385,7 +385,7 @@ const ReportsPage = () => {
                 Estado: p.estado
             };
         });
-        const result = exportToExcel(delinquencyData, 'Reporte_Morosidad');
+        const result = exportToExcel(delinquencyData, 'Reporte_Morosidad', 'Reporte', { 'Valor Cuota': '"$"#,##0' });
         if (!result.success) toast.error(result.error);
         else toast.success('Reporte descargado');
     };

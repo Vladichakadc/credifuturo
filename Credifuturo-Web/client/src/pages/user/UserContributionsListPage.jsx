@@ -5,10 +5,11 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
-import { formatDate } from '../../utils/excelUtils';
+import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, Cell } from 'recharts';
+import { pesos } from '../../utils/pesos';
 
-const fmtCOP = v => `$${Number(v).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+const fmtCOP = pesos;
 
 const BAR_COLORS = ['#166534', '#fbbf24', '#1a7a42', '#d97706', '#2d9652', '#f5c518', '#052e16'];
 
@@ -70,7 +71,7 @@ const CellValue = ({ column, value, row }) => {
     if (column.isCurrency) {
         const num = parseFloat(value);
         if (isNaN(num)) return <span className="text-gray-300 text-xs italic">—</span>;
-        return <span className="font-medium text-gray-900 tabular-nums">${num.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>;
+        return <span className="font-medium text-gray-900 tabular-nums">{pesos(num)}</span>;
     }
     if (column.highlight) return <span className="font-bold text-emerald-800">{value}</span>;
     return <span className="text-gray-700">{value}</span>;
@@ -167,6 +168,7 @@ const UserContributionsListPage = () => {
             'Desde Cuenta de Ahorros': s.origen
         }));
         const ws = XLSX.utils.json_to_sheet(exportData);
+        darFormatoPesos(ws, ['Valor']);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Mis Aportes');
         XLSX.writeFile(wb, 'Mis_Aportes_Iniciales.xlsx');
@@ -380,7 +382,7 @@ const UserContributionsListPage = () => {
                                 <tfoot>
                                     <tr className="bg-emerald-50 font-bold text-emerald-900 border-t-2 border-emerald-200">
                                         <td className="px-3 py-2 text-[10px] uppercase tracking-widest" colSpan={4}>Total · {enriched.length} aporte(s)</td>
-                                        <td className="px-3 py-2 text-right tabular-nums">${total.toLocaleString('es-CO', { minimumFractionDigits: 0 })}</td>
+                                        <td className="px-3 py-2 text-right tabular-nums">{pesos(total)}</td>
                                         <td className="px-3 py-2 text-center text-[10px]">100%</td>
                                         <td className="px-3 py-2" colSpan={3}></td>
                                     </tr>

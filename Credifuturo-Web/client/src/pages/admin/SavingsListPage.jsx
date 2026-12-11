@@ -8,9 +8,10 @@ import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
 import MultiSelect from '../../components/ui/MultiSelect';
 import * as XLSX from 'xlsx';
-import { formatDate } from '../../utils/excelUtils';
+import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { comoPorcentaje } from '../../utils/porcentaje';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
+import { pesos } from '../../utils/pesos';
 
 const StatCard = ({ title, value, description, icon: Icon, color, customBg, isDark = false, textColor, onClick }) => (
     <Card
@@ -81,7 +82,7 @@ const MoraModal = ({ details, onClose }) => {
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="font-bold text-red-600">
-                                            ${Number(socio.penalizacion).toLocaleString('es-CO')}
+                                            {pesos(socio.penalizacion)}
                                         </div>
                                         <div className="text-[10px] text-gray-400">
                                             {socio.diasDesdeDia11} días de mora
@@ -155,7 +156,7 @@ const PenaltyModal = ({ details, onClose }) => {
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="font-bold text-amber-600">
-                                            ${Number(item.valor).toLocaleString('es-CO')}
+                                            {pesos(item.valor)}
                                         </div>
                                         <div className="text-[10px] text-gray-400">
                                             {item.dias} días de penalización
@@ -282,7 +283,7 @@ const CellValue = ({ column, value }) => {
     }
     if (column.isCurrency) {
         const num = parseFloat(value);
-        return <span className="font-medium text-gray-900 tabular-nums">${!isNaN(num) ? num.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : value}</span>;
+        return <span className="font-medium text-gray-900 tabular-nums">{!isNaN(num) ? pesos(num) : value}</span>;
     }
     if (column.isNumber) {
         return <span className="tabular-nums text-gray-700">{value}</span>;
@@ -515,6 +516,7 @@ const SavingsListPage = () => {
             'Soporte Adjunto': s.soporte ? 'Sí' : 'No'
         }));
         const ws = XLSX.utils.json_to_sheet(dataToExport);
+        darFormatoPesos(ws, ['Valor Mensual', 'Valor a Penalizar', 'Valor Ahorrado']);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Ahorros');
         XLSX.writeFile(wb, 'Lista_Ahorros.xlsx');
@@ -571,7 +573,7 @@ const SavingsListPage = () => {
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
                 <StatCard
                     title="Cartera en Mora"
-                    value={loading ? '...' : `$${Number(dashboardStats?.carteraMora || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                    value={loading ? '...' : `${pesos(dashboardStats?.carteraMora || 0)}`}
                     description={`${dashboardStats?.sociosMoraCount || 0} socios con ahorro pendiente`}
                     icon={AlertTriangle}
                     color="text-red-500"
@@ -580,7 +582,7 @@ const SavingsListPage = () => {
                 />
                 <StatCard
                     title="Capital Ahorrado (Activos)"
-                    value={`$${stats.capitalAhorrado.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                    value={`${pesos(stats.capitalAhorrado)}`}
                     description="Suma bruta socias activos"
                     icon={PiggyBank}
                     color="text-emerald-500"
@@ -595,7 +597,7 @@ const SavingsListPage = () => {
                 />
                 <StatCard
                     title="Valor Penalizado"
-                    value={`$${stats.valorPenalizado.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                    value={`${pesos(stats.valorPenalizado)}`}
                     description="Total de recargos globales"
                     icon={DollarSign}
                     color="text-amber-500"
@@ -603,7 +605,7 @@ const SavingsListPage = () => {
                 />
                 <StatCard
                     title="Ahorro Total Neto"
-                    value={`$${stats.ahorroNeto.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                    value={`${pesos(stats.ahorroNeto)}`}
                     description="Total (menos penalización)"
                     icon={PiggyBank}
                     customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"

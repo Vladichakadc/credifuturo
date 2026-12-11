@@ -4,8 +4,10 @@ import api from '../config/api';
 import { useUi } from '../context/UiContext';
 import { Button } from './ui/Button';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../utils/banks';
+import { pesos } from '../utils/pesos';
+import { PesosInput } from './ui/PesosInput';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 /**
  * Corregir una solicitud que el socio envió con algún dato errado.
@@ -123,7 +125,7 @@ export default function EditarSolicitud({ solicitud, votosEmitidos = 0, onGuarda
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <label className="block">
                         <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Monto</span>
-                        <input type="number" min="0" step="1000" value={form.amount}
+                        <PesosInput as="input" value={form.amount}
                             onChange={e => setForm({ ...form, amount: e.target.value })}
                             className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-primary" />
                     </label>

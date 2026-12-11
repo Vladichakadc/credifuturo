@@ -8,8 +8,7 @@ import { TrendingUp, ShieldCheck, ActivitySquare, AlertCircle } from 'lucide-rea
 import { COLOR_CONCEPTO, ticksBonitos, tendenciaMismoCorte, textoCorte, acumuladoMensual } from '../../utils/graficos';
 import AhorroAcumulado from '../../components/user/AhorroAcumulado';
 import { hoyISO } from '../../utils/fechas';
-
-const pesos = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
+import { pesos } from '../../utils/pesos';
 
 const StatCard = ({ title, value, description, icon: Icon, color, isDark = false, textColor }) => (
     <Card className="transition-all duration-200 overflow-hidden relative">
@@ -88,7 +87,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
                     <p className="text-sm font-bold text-gray-800 mb-1">Año {label}</p>
                     {payload[0].payload.parcial && <p className="text-[11px] text-gray-500 mb-1">Año en curso, hasta hoy</p>}
                     <p className="text-sm text-gray-900 tabular-nums">
-                        Ahorrado: <span className="font-bold text-emerald-600">${Number(payload[0].value).toLocaleString('es-CO')}</span>
+                        Ahorrado: <span className="font-bold text-emerald-600">{pesos(payload[0].value)}</span>
                     </p>
                 </div>
             );
@@ -222,7 +221,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
                                         />
                                         <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'rgba(16, 185, 129, 0.05)' }} />
                                         <Bar dataKey="ahorros" fill="url(#barGradBI)" radius={[6, 6, 0, 0]} maxBarSize={45} animationDuration={1500} animationEasing="ease-out">
-                                            <LabelList dataKey="ahorros" position="top" style={{ fill: '#374151', fontSize: 10, fontWeight: 700 }} formatter={(v) => `$${Number(v).toLocaleString('es-CO')}`} offset={8} />
+                                            <LabelList dataKey="ahorros" position="top" style={{ fill: '#374151', fontSize: 10, fontWeight: 700 }} formatter={(v) => `${pesos(v)}`} offset={8} />
                                         </Bar>
                                     </BarChart>
                                 </ResponsiveContainer>
@@ -318,28 +317,28 @@ const UserDashboardHome = () => {
             <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
                 <StatCard
                     title="Ahorro Mensual"
-                    value={`$${Number(detailedSavings.mensuales).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                    value={`${pesos(detailedSavings.mensuales)}`}
                     description="Suma ahorros regulares"
                     icon={PiggyBank}
                     color="text-emerald-500"
                 />
                 <StatCard
                     title="Aportes Totales"
-                    value={`$${Number(detailedSavings.aportes).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                    value={`${pesos(detailedSavings.aportes)}`}
                     description="Suma aportes iniciales"
                     icon={Wallet}
                     color="text-amber-500"
                 />
                 <StatCard
                     title="Ahorro Total"
-                    value={`$${Number(balance.totalSavings || 0).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                    value={`${pesos(balance.totalSavings || 0)}`}
                     description="Ahorro + Aportes"
                     icon={DollarSign}
                     color="text-brand-primary"
                 />
                 <StatCard
                     title="Cartera Activa"
-                    value={`$${Number(balance.debt || 0).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                    value={`${pesos(balance.debt || 0)}`}
                     description="Suma cuotas pendientes"
                     icon={CreditCard}
                     color="text-blue-600"

@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
 import { X, TrendingUp, TrendingDown, Minus, AlertTriangle, CheckCircle, BarChart2, Lightbulb, Target, Activity, Trophy } from 'lucide-react';
+import { pesos } from '../utils/pesos';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-const fmt = (v) => `$${Number(v || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+const fmt = pesos;
 const fmtPct = (v) => `${v >= 0 ? '+' : ''}${Number(v).toFixed(1)}%`;
 
 // ─── Analysis Engines ─────────────────────────────────────────────────────────

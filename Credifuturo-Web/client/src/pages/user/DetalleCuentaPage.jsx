@@ -30,6 +30,8 @@ import {
     CreditCard,
     Activity,
 } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
+import { darFormatoPesos } from '../../utils/excelUtils';
 
 /**
  * DetalleCuentaPage — vista única de Ahorros del socio.
@@ -39,10 +41,10 @@ import {
  * Un solo lugar, sin datos repetidos.
  */
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 const fmtSigned = (n) => {
     const v = Math.round(Number(n) || 0);
-    return `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('es-CO')}`;
+    return `${v < 0 ? '−' : ''}${pesos(Math.abs(v))}`;
 };
 
 const MESES_ABR = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -572,6 +574,7 @@ const DetalleCuentaPage = () => {
             'Observaciones': r.observaciones,
         }));
         const ws = XLSX.utils.json_to_sheet(data);
+        darFormatoPesos(ws, ['Valor Bruto', 'Recargo', 'Valor Neto', 'Saldo Acumulado']);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Mis Ahorros');
         XLSX.writeFile(wb, `Mis_Ahorros_${hoy.toISOString().split('T')[0]}.xlsx`);

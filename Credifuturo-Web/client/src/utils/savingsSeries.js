@@ -1,3 +1,4 @@
+import { pesos } from './pesos.js';
 // Fuente ÚNICA de la serie mensual de ahorros (stock/flujo), consumida por
 // SavingsEvolutionPage (por socio o de todo el fondo) y por el "Movimiento
 // mensual" del Panel de Inteligencia Financiera (siempre de todo el fondo).
@@ -8,7 +9,7 @@
 
 export const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
-export const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+export const fmt = pesos;
 
 // Los cortes se miden sobre la cifra YA redondeada: $999.600 son 1.000 miles,
 // así que se escribe «$1,0M» y no «$1000k»; y lo que no llega a mil se redondea

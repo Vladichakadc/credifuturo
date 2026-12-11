@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import api from '../../config/api';
+import { pesos } from '../../utils/pesos';
 
-const moneda = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const moneda = pesos;
 
 const plural = (n, uno, varios) => (n === 1 ? uno : varios);
 

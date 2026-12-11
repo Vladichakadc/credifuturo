@@ -11,7 +11,7 @@ import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import StatusMultiSelect from '../../components/admin/StatusMultiSelect';
 import PillSingleSelect from '../../components/admin/PillSingleSelect';
 import * as XLSX from 'xlsx';
-import { formatDate } from '../../utils/excelUtils';
+import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, LabelList, Legend } from 'recharts';
 import { notifyUpdate } from '../../utils/sync';
@@ -19,6 +19,8 @@ import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { calcVerdict } from '../../utils/loanCapacity';
 import { hoyISO } from '../../utils/fechas';
 import KpiCard from '../../components/ui/KpiCard';
+import { pesos, miles, leerPesos } from '../../utils/pesos';
+import { PesosInput } from '../../components/ui/PesosInput';
 
 const monthNames = [
     'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -98,7 +100,7 @@ const CellValue = ({ column, value }) => {
     }
     if (column.isCurrency) {
         const num = parseFloat(value);
-        return <span className="font-medium text-gray-900 tabular-nums">${!isNaN(num) ? num.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : value}</span>;
+        return <span className="font-medium text-gray-900 tabular-nums">{!isNaN(num) ? pesos(num) : value}</span>;
     }
     if (column.isPercent) {
         const num = parseFloat(value);
@@ -118,7 +120,7 @@ const CellValue = ({ column, value }) => {
 
 // Los tooltips se definen FUERA del panel: dentro, cada render crea un componente
 // nuevo y Recharts lo desmonta y vuelve a montar mientras se pasa el cursor.
-const fmtCOP = (n) => `$${Number(n).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+const fmtCOP = pesos;
 // Abreviado ($5,5M, $750k) para las etiquetas y el eje: el importe completo no cabe sobre una barra.
 const fmtCorto = (n) => {
     const v = Math.abs(Number(n) || 0);
@@ -884,7 +886,7 @@ const LoansListPage = () => {
                 const res = await api.post('/admin/disbursed-loans', payload);
                 const ref = res.data.refinanciacion;
                 if (ref && ref.idVmAnterior) {
-                    const fmt = n => Number(n).toLocaleString('es-CO');
+                    const fmt = miles;
                     const interesCausadoTxt = Number(ref.interesCausado) > 0
                         ? ` Interés cobrado por ${ref.diasTranscurridos} día(s): $${fmt(ref.interesCausado)}.`
                         : ` Sin interés por días (${ref.diasTranscurridos ?? 0} día(s) transcurridos).`;
@@ -1083,6 +1085,7 @@ const LoansListPage = () => {
             '# DB (Técnico)': l.id,   // ID interno de DB — solo referencia técnica
         }));
         const ws = XLSX.utils.json_to_sheet(dataToExport);
+        darFormatoPesos(ws, ['Valor Prestado']);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Préstamos');
         XLSX.writeFile(wb, 'Lista_Prestamos.xlsx');
@@ -1161,7 +1164,7 @@ const LoansListPage = () => {
             <div className="grid gap-4 md:grid-cols-3">
                 <KpiCard
                     title="Total Valor Prestado"
-                    value={`$${stats.totalPrestado.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                    value={`${pesos(stats.totalPrestado)}`}
                     description="Suma bruta de préstamos filtrados"
                     icon={DollarSign}
                     color="text-emerald-500"
@@ -1355,7 +1358,7 @@ const LoansListPage = () => {
                         saldo -= capitalPorCuota;
                     }
                 }
-                const fmt = v => Math.round(v).toLocaleString('es-CO');
+                const fmt = miles;
 
                 // ── liquidación del retanqueo ──────────────────────────────────────────
                 // Un retanqueo no mueve dos sumas de dinero: el fondo entrega la DIFERENCIA
@@ -1614,11 +1617,8 @@ const LoansListPage = () => {
 
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                         <FormField label="Valor del préstamo">
-                                            <div className="relative">
-                                                <span className="absolute left-3 top-2.5 text-gray-400 font-bold text-sm">$</span>
-                                                <Input type="number" className="pl-7 font-bold text-green-700" value={disbursedForm.valorPrestado}
-                                                    onChange={(e) => setDisbursedForm({ ...disbursedForm, valorPrestado: e.target.value })} required />
-                                            </div>
+                                            <PesosInput className="font-bold text-green-700" value={disbursedForm.valorPrestado}
+                                                onChange={(e) => setDisbursedForm({ ...disbursedForm, valorPrestado: e.target.value })} required />
                                         </FormField>
                                         <FormField label="Número de cuotas">
                                             <Input type="number" min="1" className="font-bold" value={disbursedForm.cuotas}
@@ -1719,7 +1719,7 @@ const LoansListPage = () => {
                                                 <AlertTriangle className="h-4 w-4" /> Refinanciación — Préstamo {activeLoanWarning.idVm} será cancelado
                                             </p>
                                             <ul className="text-xs text-amber-700 space-y-1 ml-1">
-                                                <li>• Capital pendiente: <strong>${Number(activeLoanWarning.saldoPendiente).toLocaleString('es-CO')}</strong></li>
+                                                <li>• Capital pendiente: <strong>{pesos(activeLoanWarning.saldoPendiente)}</strong></li>
                                                 <li>• {activeLoanWarning.cuotasPendientes} cuota(s): Estado Pago <strong>Pendiente → PAGO</strong></li>
                                                 {/* La línea se muestra SIEMPRE, también cuando vale cero. Estaba dentro
                                                     de un `> 0` y desaparecía: quien miraba la pantalla no podía distinguir
@@ -1796,10 +1796,10 @@ const LoansListPage = () => {
                                                                     <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Interés a cobrar</span>
                                                                     <input
                                                                         inputMode="numeric"
-                                                                        value={Number(ajusteInteres.valor || 0).toLocaleString('es-CO')}
+                                                                        value={pesos(ajusteInteres.valor)}
                                                                         onChange={(e) => setAjusteInteres((a) => ({
                                                                             ...a, fijadoAMano: true,
-                                                                            valor: String(Number(e.target.value.replace(/\D/g, '')) || 0),
+                                                                            valor: String(leerPesos(e.target.value) || 0),
                                                                         }))}
                                                                         className="mt-1 w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500"
                                                                     />
@@ -1844,12 +1844,12 @@ const LoansListPage = () => {
                                                         </div>
                                                     )}
                                                 </li>
-                                                <li>• Interés condonado (no cobrado): <strong>${Number(activeLoanWarning.interesCondonable).toLocaleString('es-CO')}</strong></li>
+                                                <li>• Interés condonado (no cobrado): <strong>{pesos(activeLoanWarning.interesCondonable)}</strong></li>
                                                 {/* Lo ya abonado es efectivo que el fondo recibió: se descuenta, o el
                                                     socio lo pagaría dos veces. Se muestra aparte para poder revisarlo
                                                     antes de confirmar, no como un ajuste silencioso a la resta. */}
                                                 {Number(activeLoanWarning.yaAbonado) > 0 && (
-                                                    <li>• Menos lo que el socio ya abonó a esas cuotas: <strong>− ${Number(activeLoanWarning.yaAbonado).toLocaleString('es-CO')}</strong></li>
+                                                    <li>• Menos lo que el socio ya abonó a esas cuotas: <strong>− {pesos(activeLoanWarning.yaAbonado)}</strong></li>
                                                 )}
                                                 <li>• Total a cancelar de {activeLoanWarning.idVm}: <strong>${fmt(totalACancelar)}</strong></li>
                                                 <li>• Préstamo {activeLoanWarning.idVm}: <strong>Vigente → CANCELADO</strong></li>

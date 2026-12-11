@@ -29,6 +29,7 @@
 // hacia qué lado está lo bueno, porque "11,8×" no se interpreta solo.
 import React from 'react';
 import { AlertTriangle, Users, ShieldCheck } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
 
 const TONOS = {
     ok: { texto: 'text-emerald-700', fondo: 'from-emerald-50', badge: 'bg-emerald-100 text-emerald-700' },
@@ -36,7 +37,7 @@ const TONOS = {
     malo: { texto: 'text-red-700', fondo: 'from-red-50', badge: 'bg-red-100 text-red-700' },
 };
 
-const COP = (v) => `$${Number(v || 0).toLocaleString('es-CO')}`;
+const COP = pesos;
 
 // Escala de tres zonas con marcador. `zonas` va siempre de izquierda a derecha
 // en el orden en que se pintan; `pos` es 0–100 sobre ese ancho.

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Table2, ChevronDown, ChevronUp } from 'lucide-react';
+import { pesos } from '../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 /**
  * Las cuotas que tendría el préstamo si se aprueba, una por una.

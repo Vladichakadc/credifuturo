@@ -22,8 +22,9 @@ import { JUNTA_CEDULAS_NO_ADMIN } from '../../utils/juntaAccess';
 import GlosarioFondo, { TerminoAyuda } from '../../components/admin/GlosarioFondo';
 import MiPosicionFondo from '../../components/admin/MiPosicionFondo';
 import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
+import { pesos } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 const fmtCorto = (n) => {
     const v = Number(n) || 0;
     if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(1).replace('.', ',')}M`;
