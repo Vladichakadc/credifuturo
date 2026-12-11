@@ -48,6 +48,44 @@ const textoAbono = (a) => {
 };
 
 /**
+ * Cómo quedan los intereses y el valor de cada cuota que el abono mueve, ANTES de guardar.
+ * Todas las cifras vienen del servidor: es el cálculo que se va a aplicar, no uno paralelo.
+ * Las cuotas ya pagadas figuran porque su interés también se recalcula —sobre el saldo
+ * real, no sobre el que tenían—; las que sobran aparecen como canceladas.
+ */
+const TablaDeCuotas = ({ cuotas }) => (
+    <div className="mt-3 overflow-x-auto rounded-lg border border-amber-200 bg-white">
+        <p className="px-3 pt-2 text-[11px] font-bold uppercase tracking-wide text-amber-900">Así se recalculan los intereses y las cuotas</p>
+        <table className="w-full min-w-[420px] text-xs">
+            <thead>
+                <tr className="text-left text-gray-500">
+                    <th className="px-3 py-1.5 font-semibold">Cuota</th>
+                    <th className="px-3 py-1.5 text-right font-semibold">Interés</th>
+                    <th className="px-3 py-1.5 text-right font-semibold">Valor de la cuota</th>
+                </tr>
+            </thead>
+            <tbody>
+                {cuotas.map((c) => (
+                    <tr key={c.numero} className="border-t border-gray-100">
+                        <td className="px-3 py-1.5 font-semibold text-gray-800">
+                            {c.numero}
+                            {c.pagada && <span className="ml-1.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">pagada</span>}
+                            {c.cancelada && <span className="ml-1.5 rounded-full bg-gray-200 px-1.5 py-0.5 text-[10px] font-bold text-gray-600">cancelada</span>}
+                        </td>
+                        <td className="px-3 py-1.5 text-right tabular-nums text-gray-700">
+                            {moneda(c.interesAntes)} <span className="text-gray-400">→</span> <strong className="text-gray-900">{moneda(c.interesDespues)}</strong>
+                        </td>
+                        <td className="px-3 py-1.5 text-right tabular-nums text-gray-700">
+                            {c.cancelada ? 'ya no se cobra' : (<>{moneda(c.valorAntes)} <span className="text-gray-400">→</span> <strong className="text-gray-900">{moneda(c.valorDespues)}</strong></>)}
+                        </td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    </div>
+);
+
+/**
  * «Qué pasará al guardar»: la vista previa de un pago con dinero de más.
  *
  * Pide al servidor que simule el guardado —con el mismo código que lo aplicará— y
@@ -162,6 +200,9 @@ const VistaPreviaPago = ({ idVm, cuotaId, valorCuotaPago, fechaPagoMax, politica
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{textoAbono(resumen.abono)}</span>
                 </p>
+            )}
+            {resumen && resumen.abono && resumen.abono.cuotas && resumen.abono.cuotas.length > 0 && (
+                <TablaDeCuotas cuotas={resumen.abono.cuotas} />
             )}
             {bloqueo && (
                 <p className="mt-2 flex items-start gap-1.5 text-sm font-semibold text-red-700">

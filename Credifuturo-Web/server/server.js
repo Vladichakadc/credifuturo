@@ -548,6 +548,17 @@ sequelize.sync().then(async () => {
                 console.warn('[ABONOS] No se pudo revisar el saldo de los repartos anteriores:', e.message);
             }
 
+            // ── SOL26: el valor de la cuota 2 escrito igual al pago ────────
+            // Corrección única y verificada contra la base antes de tocarla: ver
+            // services/correccionValorCuota.js. Va antes del barrido de abonos
+            // (45 s después), que ya encontrará el préstamo recalculado.
+            try {
+                const { corregirValoresDeCuota, bitacora: bitacoraValor } = require('./services/correccionValorCuota');
+                for (const linea of bitacoraValor(await corregirValoresDeCuota())) console.log('[ABONOS] %s', linea);
+            } catch (e) {
+                console.warn('[ABONOS] No se pudo revisar la corrección de valores de cuota:', e.message);
+            }
+
             // ── Cada informe, a nombre de quien debe el crédito ────────────
             // Después de lo anterior, para que el aviso salga ya con el título
             // corregido.
