@@ -99,6 +99,48 @@ function excedenteDe(cuota) {
 /** Una cuota anulada por un abono que canceló el crédito: no participa del cálculo. */
 const estaAnulada = (c) => Boolean(c.esPrepago) && num(c.valorCuotaVariable) === 0;
 
+const pesosTxt = (n) => `$${Math.round(num(n)).toLocaleString('es-CO')}`;
+const pctTxt = (t) => `${(num(t) * 100).toLocaleString('es-CO', { maximumFractionDigits: 2 })} %`;
+
+/** Cómo nombrarle una cuota a quien administra: su número en el crédito y su Id_EP. */
+function etiquetaCuota(c) {
+    if (!c) return '?';
+    const n = parseInt(c.itemQuantity, 10);
+    if (Number.isInteger(n) && n > 0) return c.externalId ? `${n} (${c.externalId})` : `${n}`;
+    return String(c.externalId || '?');
+}
+
+// ── Lo que dice el pago de una cuota sobre su propio saldo ───────────────────
+//
+// El formulario de pagos no solo guarda lo pagado: recalcula el saldo final de
+// la cuota como saldoInicial + interés − pagado, redondeado al peso y SIN BAJAR
+// DE CERO. Eso es lo que deja escrito cuando alguien registra un pago —justo,
+// de más, de menos o parcial— y el resto del cronograma no se entera.
+//
+// Para decidir si un cronograma es sano hay que saber distinguir un corte que
+// nace de ahí de uno que viene de una carga histórica. Un corte se EXPLICA si la
+// cuota lleva un pago anotado y su saldo final es el que ese pago produce. Sin
+// esa prueba cuatro situaciones corrientes se leían como «carga histórica», y el
+// préstamo quedaba sin recalcular para siempre con un mensaje que no era cierto:
+//   · pagar las dos últimas cuotas de una vez: el pago supera la deuda y el
+//     formulario guarda 0 en vez del saldo negativo que saldría;
+//   · una cuota marcada pagada por menos de su valor;
+//   · un pago parcial anotado en una cuota que sigue pendiente;
+//   · un reparto de un pago entre varias cuotas (la cuota de origen conservaba
+//     el saldo de antes del reparto).
+
+/** ¿La cuota lleva un pago anotado? Una pendiente también puede llevar uno parcial. */
+const tienePago = (c) => !estaAnulada(c) && num(c.valorCuotaPago) > 0;
+
+/** Un pago distinto de lo que valía la cuota: de más, de menos o parcial. */
+const pagoAtipico = (c) => tienePago(c) && Math.abs(num(c.valorCuotaPago) - num(c.valorCuotaVariable)) > TOLERANCIA;
+
+/** El saldo final con que el formulario deja una cuota con pago: saldoInicial + interés − pagado, sin bajar de cero. */
+const saldoPorPago = (c) => Math.max(0, redondear(num(c.saldoInicial) + num(c.valorInteresesAmortizados) - num(c.valorCuotaPago)));
+
+/** ¿El saldo final guardado es el que produjo el pago anotado en esa misma cuota? */
+const saldoExplicadoPorPago = (c) => tienePago(c) && Math.abs(num(c.saldoFinal) - saldoPorPago(c)) <= TOLERANCIA;
+
 /**
  * ¿Se puede recalcular este cronograma sin inventar cifras?
  *
@@ -114,14 +156,25 @@ const estaAnulada = (c) => Boolean(c.esPrepago) && num(c.valorCuotaVariable) ===
  *     crédito que firmó.
  *   · COHERENTE  — el interés declarado en cada cuota corresponde a su saldo
  *     inicial por la tasa. Sin esto la tasa guardada no describe el préstamo.
+ *
+ * Devuelve además `hallazgo`: la primera regla que falla, con la cuota y las
+ * cifras que la rompen. Decir «no encadena: carga histórica» sin decir DÓNDE le
+ * dejaba al administrador una alarma que no podía atender, y en la mitad de los
+ * casos ni siquiera era cierta.
  */
 function analizarCronograma(cuotas) {
     const filas = ordenarCuotas(cuotas);
     if (filas.length === 0) {
-        return { recalculable: false, encadenado: false, coherente: false, motivo: 'El préstamo no tiene cuotas registradas.' };
+        return {
+            recalculable: false, encadenado: false, coherente: false, extingue: false, capitalConstante: false, tasaUniforme: false,
+            motivo: 'El préstamo no tiene cuotas registradas.', hallazgo: { regla: 'sin-cuotas' }, explicados: [],
+        };
     }
 
+    // ── Encadenado ───────────────────────────────────────────────────────
     let encadenado = true;
+    let corte = null;
+    const explicados = [];
     for (let i = 0; i < filas.length - 1; i++) {
         const desfase = num(filas[i].saldoFinal) - num(filas[i + 1].saldoInicial);
         if (Math.abs(desfase) <= TOLERANCIA) continue;
@@ -130,19 +183,26 @@ function analizarCronograma(cuotas) {
         // cuota y nunca propagado al resto —lo que deja el formulario de pagos,
         // que recalcula ese saldoFinal solo—. Rechazarlo dejaba el préstamo
         // marcado "sin recalcular" para siempre, que es justo el caso que hay
-        // que arreglar. El resto de cortes siguen invalidando el cronograma.
+        // que arreglar.
         const excedente = excedenteDe(filas[i]);
         if (excedente > 0 && Math.abs(Math.abs(desfase) - excedente) <= TOLERANCIA) continue;
+        // Y el resto de cortes que nacen del propio pago de la cuota: uno que
+        // supera la deuda (el formulario guarda 0), uno corto, uno parcial.
+        if (saldoExplicadoPorPago(filas[i])) { explicados.push({ cuota: etiquetaCuota(filas[i]), desfase: redondear(desfase) }); continue; }
         encadenado = false;
+        corte = { i, desfase };
         break;
     }
 
+    // ── Coherente ────────────────────────────────────────────────────────
     let coherente = true;
+    let incoherente = null;
     for (const c of filas) {
         if (estaAnulada(c)) continue;
         const esperado = num(c.saldoInicial) * num(c.interesMensual);
         if (Math.abs(esperado - num(c.valorInteresesAmortizados)) > TOLERANCIA) {
             coherente = false;
+            incoherente = { cuota: c, esperado };
             break;
         }
     }
@@ -154,38 +214,58 @@ function analizarCronograma(cuotas) {
     // y el resto al 1,8%, el fondo dejaba de cobrar $367.200; con las tasas
     // invertidas, al socio se le cobraban $331.552 de más.
     const tasaRef = num(filas[0].interesMensual);
-    const tasaUniforme = filas.every((c) => estaAnulada(c) || Math.abs(num(c.interesMensual) - tasaRef) < 1e-9) && tasaRef > 0;
+    const distinta = filas.find((c) => !estaAnulada(c) && Math.abs(num(c.interesMensual) - tasaRef) >= 1e-9);
+    const tasaUniforme = !distinta && tasaRef > 0;
 
     const ultima = filas[filas.length - 1];
     const extingue = Math.abs(num(ultima.saldoFinal)) <= TOLERANCIA;
-    const capitalConstante = tieneCapitalConstante(filas);
+    const capital = revisarCapitalConstante(filas);
+    const capitalConstante = capital.ok;
 
     let motivo = null;
+    let hallazgo = null;
     if (!tasaUniforme) {
-        motivo = 'Las cuotas de este préstamo no declaran todas la misma tasa mensual. '
-            + 'El abono queda registrado, pero rehacer el cronograma le impondría a todas una sola tasa y cambiaría lo cobrado.';
+        hallazgo = { regla: 'tasa', cuota: etiquetaCuota(distinta || filas[0]) };
+        motivo = tasaRef > 0
+            ? `Las cuotas de este préstamo no declaran todas la misma tasa mensual: la cuota ${etiquetaCuota(filas[0])} dice ${pctTxt(tasaRef)} y la ${etiquetaCuota(distinta)} dice ${pctTxt(distinta.interesMensual)}. `
+                + 'Rehacer el cronograma le impondría una sola tasa a todas y cambiaría lo cobrado. Corrige la que esté mal en la lista de pagos.'
+            : 'La primera cuota de este préstamo no tiene una tasa mensual utilizable, así que no hay con qué recalcular. Corrígela en la lista de pagos.';
     } else if (!encadenado) {
-        motivo = 'El saldo de este préstamo no encadena entre cuotas: viene de una carga histórica y no de un cronograma calculado. '
-            + 'El abono queda registrado, pero reescribir las cuotas siguientes produciría cifras que no corresponden a lo pactado.';
+        const a = filas[corte.i]; const b = filas[corte.i + 1];
+        hallazgo = {
+            regla: 'encadenado', cuota: etiquetaCuota(a), siguiente: etiquetaCuota(b),
+            saldoFinal: num(a.saldoFinal), saldoInicialSiguiente: num(b.saldoInicial), diferencia: redondear(corte.desfase),
+            pagado: tienePago(a) ? num(a.valorCuotaPago) : null, valorCuota: num(a.valorCuotaVariable),
+        };
+        motivo = `El saldo se corta entre la cuota ${etiquetaCuota(a)} y la ${etiquetaCuota(b)}: la primera termina en ${pesosTxt(a.saldoFinal)} `
+            + `y la segunda arranca en ${pesosTxt(b.saldoInicial)} (diferencia de ${pesosTxt(Math.abs(corte.desfase))}). `
+            + (tienePago(a)
+                ? `La cuota ${etiquetaCuota(a)} se pagó por ${pesosTxt(a.valorCuotaPago)} (valía ${pesosTxt(a.valorCuotaVariable)}) y su saldo final no corresponde a ese pago. `
+                : 'Ningún pago explica ese corte: parece una carga histórica o una cifra editada a mano. ')
+            + 'Corrige esas dos cuotas en la lista de pagos y el sistema recalcula solo.';
     } else if (!extingue) {
-        motivo = 'El cronograma no cancela la deuda: la última cuota deja saldo vivo. '
-            + 'El abono queda registrado, pero no hay un plan de pagos completo sobre el cual recalcular.';
+        hallazgo = { regla: 'extingue', cuota: etiquetaCuota(ultima), saldoFinal: num(ultima.saldoFinal) };
+        motivo = `La última cuota (${etiquetaCuota(ultima)}) termina con ${pesosTxt(ultima.saldoFinal)} de saldo sin cancelar, así que no hay un plan de pagos completo sobre el cual recalcular. `
+            + 'Si fue pagada por menos de su valor, regulariza ese pago; si no, corrige su saldo final.';
     } else if (!capitalConstante) {
-        motivo = 'Este préstamo no amortiza con capital constante, que es la regla con la que el fondo calcula sus cronogramas. '
-            + 'El abono queda registrado; recalcularlo con otra ley de amortización le cambiaría las condiciones al socio.';
+        hallazgo = { regla: 'capital', cuota: etiquetaCuota(capital.cuota), capital: redondear(capital.capital), referencia: redondear(capital.referencia) };
+        motivo = `Este préstamo no amortiza con capital constante, que es la regla con la que el fondo calcula sus cronogramas: la cuota ${etiquetaCuota(capital.cuota)} amortiza `
+            + `${pesosTxt(capital.capital)} y las anteriores ${pesosTxt(capital.referencia)}, y ningún pago explica ese cambio. `
+            + 'Recalcularlo con otra ley de amortización le cambiaría las condiciones al socio.';
     } else if (!coherente) {
-        motivo = 'El interés registrado en las cuotas no corresponde al saldo por la tasa guardada. '
-            + 'El abono queda registrado, pero recalcular con esa tasa cambiaría las condiciones del crédito.';
+        hallazgo = { regla: 'coherente', cuota: etiquetaCuota(incoherente.cuota), interes: num(incoherente.cuota.valorInteresesAmortizados), esperado: redondear(incoherente.esperado) };
+        motivo = `El interés de la cuota ${etiquetaCuota(incoherente.cuota)} es ${pesosTxt(incoherente.cuota.valorInteresesAmortizados)}, pero ${pesosTxt(incoherente.cuota.saldoInicial)} `
+            + `a ${pctTxt(incoherente.cuota.interesMensual)} dan ${pesosTxt(incoherente.esperado)}. Recalcular con esa tasa cambiaría las condiciones del crédito: corrige el interés o la tasa de esa cuota.`;
     }
 
     return {
         recalculable: tasaUniforme && encadenado && extingue && capitalConstante && coherente,
-        encadenado, coherente, extingue, capitalConstante, tasaUniforme, motivo,
+        encadenado, coherente, extingue, capitalConstante, tasaUniforme, motivo, hallazgo, explicados,
     };
 }
 
 /**
- * Comprueba la ley alemana ADMITIENDO los escalones que deja un abono.
+ * Comprueba la ley alemana ADMITIENDO los escalones que deja un pago.
  *
  * Exigir un único capital para todo el cronograma era correcto mientras nadie
  * abonaba a capital, y dejó de serlo en cuanto se aplicó el primer abono: la
@@ -197,21 +277,34 @@ function analizarCronograma(cuotas) {
  * Lo que de verdad distingue al sistema alemán del francés no es que el capital
  * sea el mismo de la primera cuota a la última, sino que solo cambie cuando hay
  * un motivo registrado para que cambie. Así que se admite un tramo nuevo
- * únicamente DESPUÉS de una cuota que se pagó por encima de su valor. En un
- * cronograma francés el capital crece en cada cuota sin ningún abono detrás, y
- * sigue siendo rechazado.
+ * únicamente DESPUÉS de una cuota cuyo pago fue distinto de su valor (de más, de
+ * menos, parcial). En un cronograma francés el capital crece en cada cuota sin
+ * ningún pago atípico detrás, y sigue siendo rechazado.
+ *
+ * Devuelve `{ ok }` y, si falla, la cuota que rompe la regla con su capital y el
+ * de referencia, para poder decirlo.
  */
-function tieneCapitalConstante(filasOrdenadas) {
+function revisarCapitalConstante(filasOrdenadas) {
     const vivas = filasOrdenadas.filter((c) => !estaAnulada(c));
     // La última cuota amortiza el residuo y casi nunca coincide al peso.
     const cuerpo = vivas.length > 1 ? vivas.slice(0, -1) : vivas;
-    if (cuerpo.length === 0) return false;
+    if (cuerpo.length === 0) return { ok: false };
 
-    let referencia = num(cuerpo[0].saldoInicial) - num(cuerpo[0].saldoFinal);
-    if (!(referencia > TOLERANCIA)) return false;
+    const capitalDe = (c) => num(c.saldoInicial) - num(c.saldoFinal);
+    // El capital de una cuota cuyo propio pago explica su saldo no es el pactado:
+    // es el que ese pago haya amortizado. No sirve de referencia ni la rompe.
+    const dictadaPorSuPago = (c) => pagoAtipico(c) && saldoExplicadoPorPago(c);
 
-    for (let i = 1; i < cuerpo.length; i++) {
-        const capital = num(cuerpo[i].saldoInicial) - num(cuerpo[i].saldoFinal);
+    let referencia = null;
+    for (let i = 0; i < cuerpo.length; i++) {
+        const c = cuerpo[i];
+        const capital = capitalDe(c);
+        if (referencia === null) {
+            if (dictadaPorSuPago(c)) continue;
+            referencia = capital;
+            if (!(referencia > TOLERANCIA)) return { ok: false, cuota: c, capital, referencia };
+            continue;
+        }
         if (Math.abs(capital - referencia) <= TOLERANCIA) continue;
         // La propia cuota abonada amortiza su capital MÁS el excedente: el
         // formulario de pagos le rebaja el saldoFinal mientras el administrador
@@ -221,17 +314,18 @@ function tieneCapitalConstante(filasOrdenadas) {
         // préstamo quedaba marcado "sin recalcular" y ni el botón ni el barrido
         // podían destrabarlo. La referencia no cambia: el tramo nuevo, si lo
         // hay, empieza en la cuota siguiente y lo admite la regla de abajo.
-        const excedentePropio = excedenteDe(cuerpo[i]);
+        const excedentePropio = excedenteDe(c);
         if (excedentePropio > 0 && Math.abs(capital - referencia - excedentePropio) <= TOLERANCIA) continue;
-        // Solo se admite el cambio si la cuota anterior recibió un abono.
-        if (excedenteDe(cuerpo[i - 1]) > 0) {
+        if (dictadaPorSuPago(c)) continue;
+        // Solo se admite el cambio si la cuota anterior recibió un pago atípico.
+        if (i > 0 && pagoAtipico(cuerpo[i - 1])) {
             referencia = capital;
-            if (!(referencia > TOLERANCIA)) return false;
+            if (!(referencia > TOLERANCIA)) return { ok: false, cuota: c, capital, referencia };
             continue;
         }
-        return false;
+        return { ok: false, cuota: c, capital, referencia };
     }
-    return true;
+    return { ok: true };
 }
 
 /**
@@ -300,7 +394,16 @@ function planificarReajuste({ cuotas, capitalPactado = null, politica = REDUCIR_
 
     const pendientes = filas.filter((c) => String(c.estado) === 'Pendiente' && !estaAnulada(c));
     if (pendientes.length === 0) {
-        return { ok: false, motivo: 'No quedan cuotas pendientes que recalcular.' };
+        // Sin cuotas por pagar no hay nada que rehacer, pero lo que sobre NO es
+        // un dato menor: es dinero del socio en poder del fondo. Se nombra, en
+        // vez de decir «no hay nada» y dejar que se pierda.
+        const aFavor = abonosSinAplicar(filas).reduce((t, x) => t + x.excedente, 0);
+        return {
+            ok: false, sinPendientes: true, aFavorDelSocio: redondear(aFavor),
+            motivo: aFavor > TOLERANCIA
+                ? `El crédito ya no tiene cuotas pendientes, así que no hay nada que recalcular. Lo que el socio pagó de más (${pesosTxt(aFavor)}) es suyo: hay que devolvérselo.`
+                : 'No quedan cuotas pendientes que recalcular.',
+        };
     }
 
     const interesAntes = filas.reduce((s, c) => s + num(c.valorInteresesAmortizados), 0);
@@ -461,7 +564,14 @@ function planificarReajuste({ cuotas, capitalPactado = null, politica = REDUCIR_
 
 
 /**
- * Reparte entre las cuotas siguientes lo que se pagó de más en una.
+ * Por debajo de este resto —en pesos— un pago se considera «de cuotas completas»:
+ * lo que sobra es el redondeo de quien consigna $293.000 por $292.571,43, no un
+ * abono a capital. Por encima, el resto es una decisión de otra clase.
+ */
+const UMBRAL_REDONDEO = 1000;
+
+/**
+ * Reparte lo que se pagó de más en una cuota entre las cuotas que de verdad cubre.
  *
  * ── QUÉ CORRIGE ──────────────────────────────────────────────────────
  *
@@ -481,52 +591,162 @@ function planificarReajuste({ cuotas, capitalPactado = null, politica = REDUCIR_
  * valor. El dinero total es el mismo, el cronograma no se toca y no hay
  * intereses que recalcular — solo se corrige a qué cuota se imputó cada peso.
  *
- * Si sobra algo que no alcanza para una cuota entera, se queda donde estaba:
- * eso sí es un abono a capital, y lo aplicará quien corresponde.
+ * ── EN QUÉ ORDEN ─────────────────────────────────────────────────────
+ *
+ *   1. Lo que se debía antes. Si una cuota ANTERIOR quedó pagada por menos de su
+ *      valor, o pendiente, el dinero de más la completa primero: es lo que hace
+ *      cualquier entidad (se paga lo más antiguo), y es lo que convierte un «pagué
+ *      $14.143 de más» en lo que realmente era, el faltante del mes pasado. Sin
+ *      esto, un pago corto seguido de uno de más dejaba el préstamo bloqueado
+ *      para siempre: la corta se rechazaba y la de más no tenía a qué aplicarse.
+ *   2. Las cuotas siguientes, cada una entera.
+ *   3. Lo que no alcance para una cuota entera se queda donde estaba, y ESO sí es
+ *      un abono a capital, que aplicará quien corresponde.
+ *
+ * ── LA CUOTA DE ORIGEN ───────────────────────────────────────────────
+ *
+ * Es la primera cuya sobrante NO se ha aplicado todavía —no la primera con
+ * sobrante a secas: una cuyo abono ya se aplicó sigue mostrando su pago de más y
+ * se confundía con el origen, repartiendo dos veces el mismo dinero—. Al quitarle
+ * lo repartido se le rehace también el saldo final, con el pago que le queda: el
+ * formulario lo había calculado con el pago ENTERO, y dejarlo así cortaba el
+ * cronograma entre esa cuota y la siguiente, de modo que el préstamo se
+ * bloqueaba como una «carga histórica» y el resto no podía abonarse nunca.
  */
-function planificarPagoAdelantado({ cuotas }) {
+function planificarPagoAdelantado({ cuotas, origenId = null }) {
     const filas = ordenarCuotas(cuotas);
     if (filas.length === 0) return { ok: false, motivo: 'El préstamo no tiene cuotas registradas.' };
 
-    const origen = filas.find((c) => excedenteDe(c) > 0);
-    if (!origen) return { ok: false, motivo: 'Ninguna cuota se pagó por encima de su valor.' };
+    const sinAplicar = abonosSinAplicar(filas);
+    const elegido = origenId != null ? sinAplicar.find((x) => x.cuota.id === origenId) : sinAplicar[0];
+    if (!elegido) return { ok: false, motivo: 'Ninguna cuota se pagó por encima de su valor.' };
 
+    const origen = elegido.cuota;
     const posicion = filas.indexOf(origen);
     let disponible = excedenteDe(origen);
+    const anteriores = [];
     const saldadas = [];
 
+    // 1) Lo que se debía antes, de la más antigua a la más nueva y solo faltantes enteros.
+    for (let i = 0; i < posicion; i++) {
+        const c = filas[i];
+        if (estaAnulada(c)) continue;
+        const estado = String(c.estado);
+        // Una cuota en mora causó intereses que este reparto no sabe liquidar.
+        if (estado !== 'Pago' && estado !== 'Pendiente') continue;
+        const valor = num(c.valorCuotaVariable);
+        const falta = redondear(valor - num(c.valorCuotaPago));
+        if (valor <= 0 || falta <= TOLERANCIA) continue;
+        if (falta > disponible + TOLERANCIA) break;
+        anteriores.push({
+            id: c.id, cuota: c.externalId || c.itemQuantity, numero: c.itemQuantity, valor: redondear(valor), falta,
+            estadoAntes: c.estado, pagadoAntes: num(c.valorCuotaPago),
+        });
+        disponible = redondear(disponible - falta);
+    }
+
+    // 2) Las cuotas siguientes que el resto cubre enteras. Solo se saldan cuotas
+    // completas: dejar una a medias la convertiría en un pago incompleto, que es
+    // precisamente lo que el reajuste rechaza.
     for (let i = posicion + 1; i < filas.length && disponible > TOLERANCIA; i++) {
         const c = filas[i];
         if (String(c.estado) !== 'Pendiente' || estaAnulada(c)) continue;
         const valor = num(c.valorCuotaVariable);
-        // Solo se saldan cuotas completas. Dejar una a medias la convertiría en
-        // un pago incompleto, que es precisamente lo que el reajuste rechaza.
-        if (valor <= 0 || valor > disponible + TOLERANCIA) break;
-        saldadas.push({ id: c.id, cuota: c.externalId || c.itemQuantity, valor: redondear(valor) });
-        disponible = redondear(disponible - valor);
+        // Un pago parcial ya anotado en esa cuota cuenta: solo falta el resto.
+        const falta = Math.max(0, redondear(valor - num(c.valorCuotaPago)));
+        if (valor <= 0 || falta > disponible + TOLERANCIA) break;
+        saldadas.push({
+            id: c.id, cuota: c.externalId || c.itemQuantity, numero: c.itemQuantity, valor: redondear(valor), falta,
+            pagadoAntes: num(c.valorCuotaPago),
+        });
+        disponible = redondear(disponible - falta);
     }
 
-    if (saldadas.length === 0) {
+    if (anteriores.length === 0 && saldadas.length === 0) {
         return {
             ok: false,
             motivo: 'El excedente no alcanza para saldar la siguiente cuota completa; corresponde aplicarlo a capital.',
         };
     }
 
+    const excedente = redondear(excedenteDe(origen));
+    // Lo que queda anotado en la cuota de origen: su propio valor más lo que sobró
+    // y no alcanzó para otra cuota entera.
+    const pagoOrigen = redondear(num(origen.valorCuotaVariable) + disponible);
+    const saldoFinalDe = (c, pago) => Math.max(0, redondear(num(c.saldoInicial) + num(c.valorInteresesAmortizados) - pago));
+
+    // Qué se escribe en cada fila y cómo estaba antes, para poder deshacerlo.
+    const cambios = [];
+    const foto = (c) => ({ estado: c.estado, valorCuotaPago: num(c.valorCuotaPago), saldoFinal: num(c.saldoFinal), observaciones: c.observaciones == null ? null : String(c.observaciones) });
+    const diferente = (a, b) => Math.abs(num(a) - num(b)) > 0.005;
+    // La nota del reparto se antepone a lo que el administrador ya hubiera escrito en la cuota
+    // (un «abono parcial el 5 de noviembre», por ejemplo) en vez de pisarlo.
+    const conNota = (nota, previas) => (previas && String(previas).trim() ? `${nota} ${String(previas).trim()}` : nota);
+    const ficha = (c) => ({ id: c.id, antes: foto(c) });
+
+    {
+        const despues = { valorCuotaPago: pagoOrigen };
+        const sf = saldoFinalDe(origen, pagoOrigen);
+        if (diferente(sf, origen.saldoFinal)) despues.saldoFinal = sf;
+        cambios.push({ ...ficha(origen), rol: 'origen', despues });
+    }
+    for (const a of anteriores) {
+        const c = filas.find((x) => x.id === a.id);
+        const despues = { estado: 'Pago', valorCuotaPago: a.valor, observaciones: conNota(`Completada con el pago adelantado registrado en la cuota ${origen.externalId || origen.itemQuantity}.`, c.observaciones) };
+        const sf = saldoFinalDe(c, a.valor);
+        if (diferente(sf, c.saldoFinal)) despues.saldoFinal = sf;
+        cambios.push({ ...ficha(c), rol: 'completada', despues });
+    }
+    for (const sd of saldadas) {
+        const c = filas.find((x) => x.id === sd.id);
+        const despues = { estado: 'Pago', valorCuotaPago: sd.valor, observaciones: conNota(`Cubierta por el pago adelantado registrado en la cuota ${origen.externalId || origen.itemQuantity}.`, c.observaciones) };
+        const sf = saldoFinalDe(c, sd.valor);
+        if (diferente(sf, c.saldoFinal)) despues.saldoFinal = sf;
+        cambios.push({ ...ficha(c), rol: 'saldada', despues });
+    }
+
+    // ¿Queda algo por pagar después del reparto? Si no, lo que sobre es dinero del
+    // socio que ya no tiene a qué aplicarse.
+    const tocadas = new Set([...anteriores, ...saldadas].map((x) => x.id));
+    const quedanPendientes = filas.some((c) => !estaAnulada(c) && String(c.estado) !== 'Pago' && !tocadas.has(c.id));
+
     return {
         ok: true,
-        origen: { id: origen.id, cuota: origen.externalId || origen.itemQuantity },
-        // Lo que queda en la cuota de origen tras el reparto: su propio valor
-        // más lo que sobró y no alcanzó para otra cuota entera.
-        pagoOrigen: redondear(num(origen.valorCuotaVariable) + disponible),
+        origen: { id: origen.id, cuota: origen.externalId || origen.itemQuantity, numero: origen.itemQuantity },
+        pagoOrigen,
+        // Las cuotas siguientes que se saldan. Se llaman como siempre, y las
+        // anteriores que se completan viajan aparte.
         saldadas,
+        anteriores,
+        cambios,
         resumen: {
-            excedente: redondear(excedenteDe(origen)),
-            cuotasSaldadas: saldadas.length,
-            repartido: redondear(saldadas.reduce((s, x) => s + x.valor, 0)),
+            excedente,
+            cuotasSaldadas: saldadas.length + anteriores.length,
+            cuotasCompletadas: anteriores.length,
+            repartido: redondear(excedente - disponible),
             sobrante: redondear(disponible),
+            // Sin cuotas pendientes, el resto no es un abono: es de quien pagó.
+            cancelaElCredito: !quedanPendientes,
+            sobranteADevolver: quedanPendientes ? 0 : redondear(disponible),
         },
     };
+}
+
+/**
+ * ¿Lo que se pagó equivale a cuotas completas?
+ *
+ * Es lo que separa un pago de varias cuotas de un abono a capital sin que el
+ * administrador tenga que decirlo: quien paga $1.021.000 por dos cuotas que suman
+ * $1.021.000 no está abonando a capital, está pagando esas cuotas. Que el resto
+ * sea pequeño tolera el redondeo ($293.000 por $292.571,43); uno grande es otra
+ * decisión y se trata como abono.
+ */
+const esPagoDeCuotasCompletas = (plan) => Boolean(plan && plan.ok && plan.resumen.sobrante <= Math.max(TOLERANCIA, UMBRAL_REDONDEO));
+
+/** Las filas tal como quedarían tras un conjunto de cambios, sin tocar las originales. */
+function aplicarCambiosAFilas(filas, cambios) {
+    const porId = new Map(cambios.map((c) => [c.id, c.despues]));
+    return filas.map((f) => (porId.has(f.id) ? { ...f, ...porId.get(f.id) } : { ...f }));
 }
 
 /**
@@ -565,9 +785,29 @@ function abonosSinAplicar(cuotas) {
         const siguiente = filas[i + 1];
         if (siguiente && Math.abs(num(siguiente.saldoInicial) - saldoEsperado) > TOLERANCIA) {
             sinAplicar.push({ cuota: c, excedente: exc, soloEnLaCuota: true });
+            continue;
         }
+        // Con las cifras al día, ese excedente puede seguir sin destino: si una
+        // cuota ANTERIOR quedó debiendo dinero, es de ella. Pasa cuando el socio
+        // paga varias cuotas juntas y se anotan contra la última: ahí no hay una
+        // «siguiente» cuyo saldo delate nada, y la penúltima seguía en descubierto
+        // con su dinero ya en caja.
+        if (adeudaAntes(filas, i)) sinAplicar.push({ cuota: c, excedente: exc, cubreAtrasos: true });
     }
     return sinAplicar;
+}
+
+/** ¿Alguna cuota anterior a la i sigue debiendo dinero (sin pagar, parcial o pagada de menos)? */
+function adeudaAntes(filas, i) {
+    for (let j = 0; j < i; j++) {
+        const c = filas[j];
+        if (estaAnulada(c)) continue;
+        const estado = String(c.estado);
+        if (estado !== 'Pago' && estado !== 'Pendiente') continue;
+        const valor = num(c.valorCuotaVariable);
+        if (valor > 0 && valor - num(c.valorCuotaPago) > TOLERANCIA) return true;
+    }
+    return false;
 }
 
 /**
@@ -629,11 +869,18 @@ module.exports = {
     REDUCIR_PLAZO,
     REDUCIR_CUOTA,
     TOLERANCIA,
+    UMBRAL_REDONDEO,
     analizarCronograma,
     planificarReajuste,
     planificarPagoAdelantado,
+    esPagoDeCuotasCompletas,
+    aplicarCambiosAFilas,
     abonosSinAplicar,
     proyectarCronograma,
     excedenteDe,
     ordenarCuotas,
+    etiquetaCuota,
+    saldoPorPago,
+    tienePago,
+    pagoAtipico,
 };

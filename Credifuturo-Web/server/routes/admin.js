@@ -617,6 +617,9 @@ const ALLOWED_LOAN_PAYMENT_FIELDS = [
     // NOTA: 'externalId' deliberadamente excluido — se autogenera en POST.
 ];
 
+/** Lo que el administrador dijo que fue el pago —cuotas completas o abono a capital—, o null si no lo dijo. */
+const intencionDelPago = (body) => (['cubrir-cuotas', 'abonar-capital'].includes(body && body.intencionPago) ? body.intencionPago : null);
+
 router.put('/clients/:id', async (req, res) => {
     try {
         const client = await Client.findByPk(req.params.id);
@@ -4270,7 +4273,6 @@ router.post('/payments', async (req, res) => {
         }
 
         const newPayment = await LoanPayment.create(data);
-        validateAndFixLoanStatuses().catch(() => { });
 
         // Un pago registrado directamente como 'Pago' y por encima de su cuota
         // lleva un abono a capital igual que si se hubiera editado después. Sin
@@ -4279,8 +4281,11 @@ router.post('/payments', async (req, res) => {
         if (newPayment.estado === 'Pago' && newPayment.idVm) {
             abonoNuevo = await aplicarAbonoExtraordinario(newPayment, req.body.politicaAbono, {
                 origen: 'edicion', aplicadoPor: req.user && req.user.cedula,
+                intencion: intencionDelPago(req.body),
             });
+            await require('../services/revisionBase').cerrarPrestamoSiPagado(newPayment.idVm).catch(() => { });
         }
+        validateAndFixLoanStatuses().catch(() => { });
         res.status(201).json(abonoNuevo ? { ...newPayment.toJSON(), abonoExtraordinario: abonoNuevo } : newPayment);
     } catch (err) {
         res.status(400).json({ error: err.message });
@@ -4303,48 +4308,93 @@ async function aplicarAbonoExtraordinario(payment, politicaPedida, contexto = {}
     if (!payment || !payment.idVm) return null;
     const abonoCapital = require('../services/abonoCapital');
 
-    const plan = await abonoCapital.planificarPrestamo({
-        idVm: payment.idVm,
-        politica: politicaPedida,
-        // Una reversión anterior frena al barrido, no a quien está registrando
-        // el pago ahora mismo: ver el PUT de la cuota.
-        ...(contexto.respetarReversion === false ? { respetarReversion: false } : {}),
-    });
-
-    if (!plan.aplicable) {
-        // Sin abono pendiente no hay nada que contar: la pantalla no debe
-        // mostrar un aviso cuando el socio pagó justo.
-        if (plan.yaAlDia && !plan.excedente) return null;
+    // Un pago con dinero de más puede ser dos cosas distintas —pagar cuotas
+    // completas o abonar a capital— y el servicio decide cuál, repartiendo primero
+    // y abonando lo que sobre. El administrador puede decir cuál fue (`intencion`).
+    let r;
+    try {
+        r = await abonoCapital.resolverPagoConExcedente({
+            idVm: payment.idVm,
+            politica: politicaPedida,
+            intencion: contexto.intencion || null,
+            origen: contexto.origen || 'edicion',
+            aplicadoPor: contexto.aplicadoPor || 'sistema',
+            // Una reversión anterior frena al barrido, no a quien está registrando
+            // el pago ahora mismo: ver el PUT de la cuota.
+            ...(contexto.respetarReversion === false ? { respetarReversion: false } : {}),
+        });
+    } catch (err) {
+        // El PAGO ya está guardado: lo que falló es el recálculo. Devolver un 400
+        // con el texto de la excepción le decía al administrador «Error al guardar»
+        // sobre un pago que sí se guardó, y sin una palabra de qué hacer. El
+        // recálculo no se pierde: queda a la vista como abono por aplicar y el
+        // barrido de la noche lo aplica solo.
+        console.error(`[ABONOS] ${payment.idVm}: el pago de la cuota ${payment.externalId || payment.id} quedó guardado, pero el recálculo falló:`, err.message);
         return {
-            aplicado: false,
-            excedente: plan.excedente || 0,
-            fueraDePeriodo: Boolean(plan.fueraDePeriodo),
-            motivo: plan.motivo,
-            diagnostico: plan.diagnostico,
+            aplicado: false, fallo: true, excedente: 0,
+            motivo: 'El pago quedó registrado, pero el sistema no pudo recalcular el cronograma en este momento. '
+                + 'Pulsa «Aplicar ahora» en la lista de abonos de esta pantalla, o espera: se aplica solo en la revisión de esta noche.',
         };
     }
 
-    const aplicado = await abonoCapital.aplicarPlan(plan, {
-        origen: contexto.origen || 'edicion',
-        aplicadoPor: contexto.aplicadoPor || 'sistema',
-    });
+    const rep = r.reparto && r.reparto.aplicado ? r.reparto : null;
+    const pagoAdelantado = rep ? {
+        cuotasSaldadas: rep.resumen.cuotasSaldadas,
+        cuotasCompletadas: rep.resumen.cuotasCompletadas,
+        repartido: rep.resumen.repartido,
+        sobrante: rep.resumen.sobrante,
+        cancelaElCredito: rep.resumen.cancelaElCredito,
+        sobranteADevolver: rep.resumen.sobranteADevolver,
+        prestamoCerrado: Boolean(rep.prestamoCerrado),
+        registroId: rep.registroId,
+        cuotas: [...rep.anteriores, ...rep.saldadas].map((x) => ({ numero: x.numero, cuota: x.cuota, valor: x.valor })),
+    } : null;
 
+    const plan = r.abono;
+    const aplicado = r.abonoAplicado;
+
+    if (aplicado) {
+        return {
+            aplicado: true,
+            // Lo que se abonó con ESTE pago. Lo que el socio lleva abonado en todo
+            // el crédito viaja aparte: mezclarlos fue lo que hizo que un abono de
+            // $288.887 se anunciara como de $510.220.
+            excedente: plan.resumen.excedente,
+            excedenteAcumulado: plan.resumen.excedenteAcumulado,
+            politica: plan.politica,
+            cuotasAntes: plan.resumen.cuotasAntes,
+            cuotasDespues: plan.resumen.cuotasDespues,
+            interesAntes: plan.resumen.interesAntes,
+            interesDespues: plan.resumen.interesDespues,
+            ahorroInteres: plan.resumen.ahorroInteres,
+            interesReintegrado: plan.resumen.interesReintegrado,
+            sobrante: plan.resumen.sobrante,
+            cancelaElCredito: plan.cancelaElCredito,
+            prestamoCerrado: Boolean(aplicado.prestamoCerrado),
+            registroId: aplicado.registroId,
+            ...(pagoAdelantado ? { pagoAdelantado } : {}),
+        };
+    }
+    // Solo se repartió: no hubo abono, y eso no es un fallo. (Salvo que el abono del
+    // resto haya fallado con el reparto ya hecho: eso se cuenta, sin borrar lo que sí se hizo.)
+    if (pagoAdelantado) {
+        return {
+            aplicado: false, soloReparto: true, excedente: 0, prestamoCerrado: pagoAdelantado.prestamoCerrado, pagoAdelantado,
+            ...(r.abonoFallo ? { fallo: true, motivo: 'El resto no se pudo abonar a capital en este momento: queda pendiente y se aplica en la revisión de esta noche, o con «Aplicar ahora» en la lista de abonos.' } : {}),
+        };
+    }
+
+    // Sin abono pendiente no hay nada que contar: la pantalla no debe
+    // mostrar un aviso cuando el socio pagó justo.
+    if (plan.yaAlDia && !plan.excedente) return null;
     return {
-        aplicado: true,
-        // Lo que se abonó con ESTE pago. Lo que el socio lleva abonado en todo
-        // el crédito viaja aparte: mezclarlos fue lo que hizo que un abono de
-        // $288.887 se anunciara como de $510.220.
-        excedente: plan.resumen.excedente,
-        excedenteAcumulado: plan.resumen.excedenteAcumulado,
-        politica: plan.politica,
-        cuotasAntes: plan.resumen.cuotasAntes,
-        cuotasDespues: plan.resumen.cuotasDespues,
-        interesAntes: plan.resumen.interesAntes,
-        interesDespues: plan.resumen.interesDespues,
-        ahorroInteres: plan.resumen.ahorroInteres,
-        interesReintegrado: plan.resumen.interesReintegrado,
-        cancelaElCredito: plan.cancelaElCredito,
-        registroId: aplicado.registroId,
+        aplicado: false,
+        excedente: plan.excedente || 0,
+        fueraDePeriodo: Boolean(plan.fueraDePeriodo),
+        motivo: plan.motivo,
+        diagnostico: plan.diagnostico,
+        hallazgo: (plan.diagnostico && plan.diagnostico.hallazgo) || null,
+        aFavorDelSocio: plan.aFavorDelSocio || 0,
     };
 }
 
@@ -4576,6 +4626,47 @@ router.get('/my/payments/matriz', verifyToken, requireFreshPassword, requireRole
 // excedente sin aplicar: el socio había entregado capital y seguía pagando
 // intereses sobre él. Estas rutas cierran ese hueco sobre la cartera existente.
 
+/**
+ * Qué pasaría al guardar este pago, sin guardarlo.
+ *
+ * El formulario lo pide mientras el administrador escribe el importe: así ve ANTES
+ * de guardar si el pago cubre cuotas completas o es un abono, qué cuota baja y
+ * cuánto, y —si el motor se va a negar— por qué. Lo calcula el mismo código que lo
+ * aplicará, sobre las cuotas del préstamo con este pago anotado como lo deja el
+ * formulario. No escribe nada.
+ *
+ * Con limitador: el formulario lo llama al teclear, y cada llamada lee las cuotas
+ * del préstamo y simula tres veces.
+ */
+const previsualizarPagoLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 240,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Demasiadas consultas seguidas. Espere unos minutos.' },
+});
+router.post('/payments/previsualizar', previsualizarPagoLimiter, verifyToken, requireFreshPassword, requireRole('admin'), async (req, res) => {
+    try {
+        const { idVm, cuotaId, valorCuotaPago, fechaPagoMax, politicaAbono } = req.body || {};
+        const id = parseInt(cuotaId, 10);
+        const pagado = parseFloat(valorCuotaPago);
+        if (!idVm || !Number.isInteger(id) || !Number.isFinite(pagado) || pagado < 0) {
+            return res.status(400).json({ error: 'Faltan el préstamo, la cuota o el valor pagado.' });
+        }
+        const abonoCapital = require('../services/abonoCapital');
+        const r = await abonoCapital.previsualizarPago({
+            idVm: String(idVm), cuotaId: id, valorCuotaPago: pagado,
+            fechaPagoMax: /^\d{4}-\d{2}-\d{2}$/.test(String(fechaPagoMax || '')) ? fechaPagoMax : null,
+            politica: politicaAbono,
+        });
+        if (!r.ok) return res.status(404).json({ error: r.motivo });
+        res.json(r);
+    } catch (err) {
+        console.error('Error al previsualizar el pago:', err);
+        res.status(500).json({ error: 'No se pudo calcular qué haría este pago.' });
+    }
+});
+
 /** Qué abonos siguen sin aplicar. No escribe nada: es el previo de la aplicación. */
 router.get('/payments/abonos', async (req, res) => {
     try {
@@ -4616,6 +4707,9 @@ router.post('/payments/abonos/aplicar', async (req, res) => {
             // volver a aplicar un reajuste que antes se revirtió.
             const plan = await abonoCapital.planificarPrestamo({
                 idVm: req.body.idVm, politica: req.body.politica, anio, respetarReversion: false,
+                // «Abonar a capital de todos modos»: quien lo pide está diciendo que ese
+                // pago SÍ fue un abono, aunque equivalga a cuotas completas.
+                intencion: intencionDelPago(req.body),
             });
             if (!plan.aplicable) return res.status(400).json({ error: plan.motivo });
             const hecho = await abonoCapital.aplicarPlan(plan, { origen: 'manual', aplicadoPor: quien });
@@ -4687,22 +4781,34 @@ router.post('/payments/abonos/reparto', async (req, res) => {
         const plan = await abonoCapital.planificarReparto({ idVm: req.body.idVm });
         if (!plan.aplicable) return res.status(400).json({ error: plan.motivo, requiereRevertir: plan.requiereRevertir, registroId: plan.registroId });
 
-        const hecho = await abonoCapital.aplicarReparto(plan, {
-            origen: 'manual', aplicadoPor: (req.user && req.user.cedula) || 'admin',
+        // El reparto y, con lo que sobre, el abono a capital: es lo que quien pulsa
+        // «Cubrir cuotas» espera. Dejar el resto «para el barrido de la noche» lo
+        // dejaba con un excedente a la vista que nadie había mandado aplicar.
+        const r = await abonoCapital.resolverPagoConExcedente({
+            idVm: req.body.idVm, intencion: 'cubrir-cuotas', origen: 'manual', respetarReversion: false,
+            aplicadoPor: (req.user && req.user.cedula) || 'admin',
         });
+        const hecho = r.reparto;
+        if (!hecho || !hecho.aplicado) return res.status(400).json({ error: 'No se pudo repartir el pago.' });
 
         if (plan.clientId) {
             const monto = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+            const resto = r.abonoAplicado ? r.abonoAplicado.resumen.excedente : 0;
             await createNotification({
                 clientId: plan.clientId,
                 type: 'pago_adelantado',
                 title: 'Se registraron tus cuotas pagadas por adelantado',
                 message: `El pago que hiciste por encima de tu cuota cubre ${plan.resumen.cuotasSaldadas} cuota(s) más`
-                    + `${plan.resumen.sobrante > 0 ? `, y los ${monto(plan.resumen.sobrante)} restantes abonan a capital.` : '.'}`,
+                    + `${plan.resumen.cancelaElCredito ? ' y tu crédito quedó cancelado' : ''}`
+                    + `${resto > 0 ? `, y los ${monto(resto)} restantes abonan a capital` : ''}`
+                    + `${plan.resumen.sobranteADevolver > 0 ? `. Sobran ${monto(plan.resumen.sobranteADevolver)} a tu favor: el fondo se comunicará contigo para devolvértelos` : ''}.`,
                 link: '/dashboard/mis-creditos?tab=cuotas',
             }).catch((e) => console.warn('Aviso de reparto no enviado:', e.message));
         }
-        res.json({ ok: true, ...hecho });
+        res.json({
+            ok: true, ...hecho,
+            ...(r.abonoAplicado ? { abonoAplicado: { excedente: r.abonoAplicado.resumen.excedente, ahorroInteres: r.abonoAplicado.resumen.ahorroInteres } } : {}),
+        });
     } catch (err) {
         console.error('Error al aplicar el reparto:', err);
         res.status(500).json({ error: 'No se pudo aplicar el reparto.' });
@@ -4911,7 +5017,10 @@ router.put('/payments/:id', async (req, res) => {
         } else {
             await payment.update(updateData);
         }
-        validateAndFixLoanStatuses().catch(() => { });
+        // (La revisión global de préstamos pagados va DESPUÉS del abono, más abajo: si
+        // corría antes, sin esperar, podía cerrar el préstamo por su cuenta justo
+        // cuando el reajuste dejaba sus cuotas pagadas, y el reajuste ya no sabía
+        // que fue él quien lo cerró —con lo que revertirlo no lo reabría—.)
 
         // ── Abono extraordinario a capital ────────────────────────────
         // Si el socio pagó por encima de su cuota, el excedente no es un dinero
@@ -4931,9 +5040,19 @@ router.put('/payments/:id', async (req, res) => {
             const pedidoExpreso = conExcedente && (aRevertir.length > 0 || estadoAnterior !== 'Pago');
             abono = await aplicarAbonoExtraordinario(payment, req.body.politicaAbono, {
                 origen: 'edicion', aplicadoPor: req.user && req.user.cedula,
+                intencion: intencionDelPago(req.body),
                 ...(pedidoExpreso ? { respetarReversion: false } : {}),
             });
         }
+
+        // La última cuota pagada cierra el préstamo AQUÍ, y no «en algún momento»:
+        // la revisión de arriba corre sin esperar y antes del abono, y la pantalla
+        // recarga justo después de guardar, así que podía leer el préstamo todavía
+        // vigente aunque ya no debiera nada.
+        if (payment.estado === 'Pago' && payment.idVm) {
+            await require('../services/revisionBase').cerrarPrestamoSiPagado(payment.idVm).catch(() => { });
+        }
+        validateAndFixLoanStatuses().catch(() => { });
 
         // Al socio se le avisó que sus cuotas bajaban; si este guardado las
         // devuelve a como estaban, tiene que saberlo por el fondo y no al ver
@@ -4972,7 +5091,13 @@ router.put('/payments/:id', async (req, res) => {
                 clientId: payment.clientId,
                 type: 'payment_registered',
                 title: 'Se registró el pago de tu cuota',
-                message: abono && abono.aplicado
+                message: abono && abono.pagoAdelantado
+                    // Pagó cuotas completas: no es un abono, y decirle que «abonó a capital»
+                    // sería contarle otra cosa de la que hizo.
+                    ? `Tu cuota ${payment.externalId || ''} quedó pagada y tu pago alcanzó para ${abono.pagoAdelantado.cuotasSaldadas} cuota(s) más`
+                        + `${abono.pagoAdelantado.cancelaElCredito ? ': tu crédito quedó cancelado' : ''}`
+                        + `${abono.aplicado ? `. Los $${Math.round(abono.excedente).toLocaleString('es-CO')} restantes abonaron a capital` : ''}.`
+                    : abono && abono.aplicado
                     ? `Tu cuota ${payment.externalId || ''} quedó pagada. Los $${Math.round(abono.excedente).toLocaleString('es-CO')} que pagaste de más abonaron a capital y te ahorran $${Math.round(abono.ahorroInteres).toLocaleString('es-CO')} en intereses.`.trim()
                     : `Tu cuota ${payment.externalId || ''} de $${Math.round(Number(payment.valorCuotaPago || payment.valorCuotaVariable || 0)).toLocaleString('es-CO')} quedó registrada como pagada.`.trim(),
                 link: '/dashboard/mis-creditos?tab=cuotas'

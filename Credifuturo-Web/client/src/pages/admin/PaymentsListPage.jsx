@@ -87,6 +87,7 @@ import Modal from '../../components/ui/Modal';
 import FormSection from '../../components/ui/FormSection';
 import { Select } from '../../components/ui/Select';
 import PagosPanel from '../../components/admin/PagosPanel';
+import VistaPreviaPago from '../../components/admin/VistaPreviaPago';
 import { clavesConPago, situacionDeCuota, diasDeMora, diasParaVencer } from '../../utils/pagosAnalitica';
 
 // Preferencias de pantalla (panel plegado, columnas). Se recuerdan por comodidad;
@@ -171,9 +172,10 @@ const CampoDinero = ({ id, label, destacado = false, required, value, onChange, 
 );
 
 // Resumen vivo en el pie del formulario: lo que vale la cuota, lo que se paga y la
-// diferencia, dicha con palabras. El excedente es lo que se convierte en abono a
-// capital; un faltante con la cuota marcada «Pago» es lo que el servidor se niega a
-// reamortizar. Verlo mientras se escribe evita enterarse al guardar.
+// diferencia, dicha con palabras. El excedente puede acabar pagando cuotas completas
+// o abonado a capital —la vista previa del formulario dice cuál—; un faltante con la
+// cuota marcada «Pago» es lo que el servidor se niega a reamortizar. Verlo mientras
+// se escribe evita enterarse al guardar.
 const ResumenDelPago = ({ cuota, pagado, estado }) => {
     const c = parseFloat(cuota) || 0;
     const v = parseFloat(pagado) || 0;
@@ -182,7 +184,7 @@ const ResumenDelPago = ({ cuota, pagado, estado }) => {
     const dif = v - c;
     let chip;
     if (v <= 0) chip = null;
-    else if (dif > 1) chip = <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Excedente a capital {formatCurrency(dif)}</span>;
+    else if (dif > 1) chip = <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Excedente {formatCurrency(dif)}</span>;
     else if (dif < -1) chip = (
         <span className={cn('rounded-full px-2.5 py-1 text-xs font-bold', estado === 'Pago' ? 'bg-rose-100 text-rose-700' : 'bg-gray-100 text-gray-600')}>
             Faltan {formatCurrency(-dif)}{estado === 'Pago' ? ' con la cuota en «Pago»' : ''}
@@ -367,6 +369,62 @@ const formatPercent = (val) => {
     return `${(n * 100).toFixed(2)}%`;
 };
 
+/**
+ * Lo que el servidor hizo con el dinero de más de un pago, dicho en una frase.
+ *
+ * Un pago por encima de la cuota puede haber pagado cuotas completas, abonado a
+ * capital, las dos cosas, o nada porque el motor se negó. El administrador acaba de
+ * provocar (o no) una reescritura de la deuda de un socio y tiene que saber cuál de
+ * ellas fue —y, si se negó, por qué y dónde queda—. `ok: false` es el aviso rojo.
+ */
+const mensajeDelPago = (abono) => {
+    if (!abono) return null;
+    const dinero = (n) => formatCurrency(n).replace(/,00$/, '');
+    const rep = abono.pagoAdelantado;
+    if (rep) {
+        const completadas = rep.cuotasCompletadas || 0;
+        const siguientes = rep.cuotasSaldadas - completadas;
+        const partes = [];
+        if (completadas > 0) partes.push(`completó lo que faltaba en ${completadas} cuota${completadas === 1 ? '' : 's'} anterior${completadas === 1 ? '' : 'es'}`);
+        if (siguientes > 0) partes.push(`cubrió ${siguientes} cuota${siguientes === 1 ? '' : 's'} más`);
+        let texto = `El pago ${partes.join(' y ')} (${dinero(rep.repartido)}, ${rep.cuotasSaldadas === 1 ? 'por su valor' : 'cada una por su valor'}).`;
+        if (abono.aplicado) {
+            texto += ` Los ${dinero(abono.excedente)} restantes abonaron a capital`
+                + `${abono.ahorroInteres > 0 ? ` y el socio ahorra ${dinero(abono.ahorroInteres)} en intereses` : ''}.`;
+        }
+        if (rep.cancelaElCredito || abono.cancelaElCredito) texto += ' El crédito quedó cancelado.';
+        const devolver = rep.sobranteADevolver || (abono.aplicado ? abono.sobrante : 0) || 0;
+        if (devolver > 1) texto += ` Sobran ${dinero(devolver)} a favor del socio: hay que devolvérselos.`;
+        // El reparto se hizo; si lo que falló fue el abono del resto, se dice sin esconder lo hecho.
+        if (abono.fallo) return { ok: false, texto: `${texto} ${abono.motivo}` };
+        return { ok: true, texto };
+    }
+    if (abono.aplicado) {
+        let texto = `Abono aplicado: ${dinero(abono.excedente)} a capital. `;
+        if (abono.cancelaElCredito) {
+            texto += 'El crédito quedó cancelado.';
+            if (abono.sobrante > 1) texto += ` Sobran ${dinero(abono.sobrante)} a favor del socio: hay que devolvérselos.`;
+        } else {
+            texto += abono.ahorroInteres > 0
+                ? `El socio ahorra ${dinero(abono.ahorroInteres)} en intereses`
+                : 'Las cuotas siguientes ya se recalcularon';
+            texto += abono.cuotasDespues < abono.cuotasAntes
+                ? ` y le quedan ${abono.cuotasDespues} cuotas en vez de ${abono.cuotasAntes}.`
+                : '.';
+        }
+        return { ok: true, texto };
+    }
+    // El pago se guardó y lo que falló fue el recálculo: el servidor ya dice qué hacer.
+    if (abono.fallo) return { ok: false, texto: abono.motivo };
+    if (abono.aFavorDelSocio > 1) {
+        return { ok: false, texto: `El crédito ya no tiene cuotas pendientes y el socio pagó ${dinero(abono.aFavorDelSocio)} de más: ese dinero es suyo y hay que devolvérselo.` };
+    }
+    return {
+        ok: false,
+        texto: `No se recalcularon las cuotas siguientes. ${abono.motivo || ''} Queda en la lista «Sin recalcular», arriba de esta tabla.`.trim(),
+    };
+};
+
 const CellRenderer = ({ column, value, row, onDownload, aviso }) => {
     if (column.isSoporteButton) {
         if (row.soporte) {
@@ -487,6 +545,12 @@ const PaymentsListPage = () => {
     // Qué hacer con lo que el socio pague por encima de su cuota. Por defecto se
     // baja la cuota y se conserva el plazo; el socio puede pedir lo contrario.
     const [politicaAbono, setPoliticaAbono] = useState('reducir-cuota');
+    // Lo que el administrador dijo que fue el pago —cuotas completas o abono a capital—;
+    // null deja que decida el servidor, que es lo que muestra la vista previa.
+    const [intencionPago, setIntencionPago] = useState(null);
+    // Lo que la vista previa dice que hará el pago: decide si tiene sentido preguntar
+    // qué hacer con un abono (no lo tiene si el pago solo cubre cuotas completas).
+    const [vistaPrevia, setVistaPrevia] = useState(null);
     // Abonos a capital que el sistema encontró sin aplicar. El barrido
     // automático se ocupa de los casos claros; aquí se ven sobre todo los que
     // se negó a tocar y necesitan una decisión de una persona.
@@ -631,10 +695,13 @@ const PaymentsListPage = () => {
         try {
             const res = await api.post('/admin/payments/abonos/reparto', { idVm });
             const r = res.data?.resumen;
+            const ab = res.data?.abonoAplicado;
             toast.success(r
                 ? `${idVm}: quedaron cubiertas ${r.cuotasSaldadas} cuota(s)`
-                    + (r.sobrante > 0 ? `, y ${formatCurrency(r.sobrante)} siguen como abono a capital.` : '.')
-                : 'Pago repartido entre las cuotas siguientes.');
+                    + (r.cancelaElCredito ? ' y el crédito quedó cancelado' : '')
+                    + (ab ? `, y ${formatCurrency(ab.excedente)} se abonaron a capital` : '')
+                    + (r.sobranteADevolver > 1 ? `. Sobran ${formatCurrency(r.sobranteADevolver)} a favor del socio: hay que devolvérselos.` : '.')
+                : 'Pago repartido entre las cuotas.');
             await fetchPayments();
             await fetchAbonos();
         } catch (err) {
@@ -650,10 +717,10 @@ const PaymentsListPage = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fetchAbonos, toast]);
 
-    const handleAplicarAbonos = useCallback(async (idVm = null) => {
+    const handleAplicarAbonos = useCallback(async (idVm = null, opciones = {}) => {
         setAplicandoAbonos(true);
         try {
-            const res = await api.post('/admin/payments/abonos/aplicar', idVm ? { idVm } : {});
+            const res = await api.post('/admin/payments/abonos/aplicar', idVm ? { idVm, ...opciones } : {});
             const n = (res.data?.aplicados || []).length;
             toast.success(n === 1
                 ? 'Se recalculó 1 préstamo con abono a capital.'
@@ -793,6 +860,8 @@ const PaymentsListPage = () => {
         setIsEditing(false);
         setEditingId(null);
         setSoporteFile(null);
+        setIntencionPago(null);
+        setVistaPrevia(null);
     };
 
     const handleCloseModal = () => {
@@ -999,7 +1068,7 @@ const PaymentsListPage = () => {
                 idVm: paymentForm.idVm,
                 estadoPrestamo: paymentForm.estadoPrestamo,
                 // Solo viaja cuando hay excedente; el backend la ignora si no lo hay.
-                ...(excedenteAbono > 0 ? { politicaAbono } : {})
+                ...(excedenteAbono > 0 ? { politicaAbono, ...(intencionPago ? { intencionPago } : {}) } : {})
             };
 
             if (isEditing) {
@@ -1016,16 +1085,11 @@ const PaymentsListPage = () => {
                         'las cuotas siguientes volvieron al valor que tenían antes. Se avisó al socio' +
                         (revertido.informesRetirados?.length ? ' y se retiró su informe.' : '.')
                     );
-                } else if (abono?.aplicado) {
-                    toast.success(
-                        `Abono aplicado: ${formatCurrency(abono.excedente)} a capital. ` +
-                        `El socio ahorra ${formatCurrency(abono.ahorroInteres)} en intereses` +
-                        (abono.cuotasDespues < abono.cuotasAntes
-                            ? ` y le quedan ${abono.cuotasDespues} cuotas en vez de ${abono.cuotasAntes}.`
-                            : '.')
-                    );
-                } else if (abono) {
-                    toast.error(`No se pudo aplicar el abono a capital. ${abono.motivo || ''}`);
+                } else if (mensajeDelPago(abono)) {
+                    const m = mensajeDelPago(abono);
+                    // Más tiempo que el de un aviso corriente: lleva cifras, y cuando el motor
+                    // se niega dice por qué.
+                    if (m.ok) toast.success(m.texto, 10000); else toast.error(m.texto, 16000);
                 } else {
                     toast.success('Registro actualizado correctamente');
                 }
@@ -1036,18 +1100,10 @@ const PaymentsListPage = () => {
                 // cronograma igual que al editarlo: hay que decirlo, no dejarlo
                 // en un "registrado correctamente" que oculta la reescritura.
                 const abonoNuevo = response.data?.abonoExtraordinario;
-                if (abonoNuevo?.aplicado) {
-                    toast.success(
-                        `Pago registrado. Abono aplicado: ${formatCurrency(abonoNuevo.excedente)} a capital. ` +
-                        (abonoNuevo.ahorroInteres > 0
-                            ? `El socio ahorra ${formatCurrency(abonoNuevo.ahorroInteres)} en intereses`
-                            : 'Las cuotas siguientes ya se recalcularon') +
-                        (abonoNuevo.cuotasDespues < abonoNuevo.cuotasAntes
-                            ? ` y le quedan ${abonoNuevo.cuotasDespues} cuotas en vez de ${abonoNuevo.cuotasAntes}.`
-                            : '.')
-                    );
-                } else if (abonoNuevo) {
-                    toast.error(`Pago registrado, pero no se pudo aplicar el abono a capital. ${abonoNuevo.motivo || ''}`);
+                const m = mensajeDelPago(abonoNuevo);
+                if (m) {
+                    if (m.ok) toast.success(`Pago registrado. ${m.texto}`, 10000);
+                    else toast.error(`Pago registrado. ${m.texto}`, 16000);
                 } else {
                     toast.success('Pago registrado correctamente');
                 }
@@ -1672,7 +1728,7 @@ const PaymentsListPage = () => {
                                 className="flex w-full items-center justify-between gap-3 text-left text-sm font-medium text-amber-900"
                             >
                                 <span>
-                                    Sin recalcular ({abonos.bloqueados.length}) — el cronograma no permite rehacerlo sin inventar cifras
+                                    Sin recalcular ({abonos.bloqueados.length}) — cada uno dice qué cuota lo impide
                                 </span>
                                 <span className="flex shrink-0 items-center gap-1 text-xs text-amber-700">
                                     {verBloqueados ? 'Ocultar' : 'Mostrar'}
@@ -1686,6 +1742,35 @@ const PaymentsListPage = () => {
                                         <span className="font-medium">{b.idVm}</span>
                                         {b.excedente > 0 && <> · ${Math.round(b.excedente).toLocaleString('es-CO')}</>}
                                         {' — '}{b.motivo}
+                                        {/* Un pago de cuotas completas, o que completa atrasos, no es un
+                                            abono: la salida es «Cubrir cuotas». Y si de verdad fue un
+                                            abono, se aplica a capital aunque equivalga a cuotas. */}
+                                        {b.repartible && (
+                                            <>
+                                                {' '}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRepartir(b.idVm)}
+                                                    disabled={aplicandoAbonos}
+                                                    className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700 disabled:opacity-50"
+                                                >
+                                                    Cubrir cuotas
+                                                </button>
+                                            </>
+                                        )}
+                                        {b.sugiereReparto && (
+                                            <>
+                                                {' · '}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleAplicarAbonos(b.idVm, { intencion: 'abonar-capital' })}
+                                                    disabled={aplicandoAbonos}
+                                                    className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700 disabled:opacity-50"
+                                                >
+                                                    Abonar a capital de todos modos
+                                                </button>
+                                            </>
+                                        )}
                                         {/* Un reajuste revertido no está bloqueado por sus
                                             cifras sino por una decisión: se puede deshacer. */}
                                         {b.revertido && (
@@ -2535,18 +2620,31 @@ const PaymentsListPage = () => {
                                                                 {excedenteAbono > 0 && (
                                                                     <div className="col-span-full rounded-xl border border-amber-300 bg-amber-50 p-4">
                                                                         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                                                                            <span className="text-sm font-bold text-amber-900">Abono extraordinario a capital</span>
+                                                                            <span className="text-sm font-bold text-amber-900">Pago por encima de la cuota</span>
                                                                             <span className="text-sm text-amber-800">
                                                                                 paga {formatCurrency(paymentForm.valorCuotaPago)} sobre una cuota de {formatCurrency(paymentForm.valorCuotaVariable)}.
-                                                                                <strong className="ml-1">Los {formatCurrency(excedenteAbono)} de diferencia irán a capital.</strong>
+                                                                                <strong className="ml-1">Sobran {formatCurrency(excedenteAbono)}.</strong>
                                                                             </span>
                                                                         </div>
                                                                         {paymentForm.estado === 'Pago' ? (
-                                                                            <p className="mt-1 text-xs text-amber-800">
-                                                                                Al guardar se recalculará el saldo y los intereses de las cuotas pendientes
-                                                                                posteriores a esta. No se tocan las ya pagadas, las anteriores que sigan
-                                                                                debiéndose, ni las que estén en mora.
-                                                                            </p>
+                                                                            <>
+                                                                                <p className="mt-1 text-xs text-amber-800">
+                                                                                    Al guardar, el sistema decide si ese dinero paga cuotas completas o abona a
+                                                                                    capital, y lo cuenta. Esto es lo que hará:
+                                                                                </p>
+                                                                                {isEditing && editingId && (
+                                                                                    <VistaPreviaPago
+                                                                                        idVm={paymentForm.idVm}
+                                                                                        cuotaId={editingId}
+                                                                                        valorCuotaPago={paymentForm.valorCuotaPago}
+                                                                                        fechaPagoMax={paymentForm.fechaPagoMax}
+                                                                                        politica={politicaAbono}
+                                                                                        intencion={intencionPago}
+                                                                                        onIntencion={setIntencionPago}
+                                                                                        onResultado={setVistaPrevia}
+                                                                                    />
+                                                                                )}
+                                                                            </>
                                                                         ) : (
                                                                             // El servidor solo aplica el abono cuando la cuota queda
                                                                             // en 'Pago'. Anunciar el recálculo con otro estado era
@@ -2556,38 +2654,50 @@ const PaymentsListPage = () => {
                                                                                 cambia el estado a «Pago» para que se recalculen las cuotas siguientes.
                                                                             </p>
                                                                         )}
-                                                                        <p className="mt-3 text-xs font-bold text-amber-900">
-                                                                            ¿Qué se hace con ese abono?
-                                                                        </p>
-                                                                        <div className="mt-1.5 flex flex-wrap gap-2">
-                                                                            {[
-                                                                                ['reducir-cuota', 'Reducir la cuota', 'mismo plazo, cuotas más bajas', true],
-                                                                                ['reducir-plazo', 'Reducir el plazo', 'misma cuota, termina antes', false],
-                                                                            ].map(([val, titulo, nota, esDefecto]) => (
-                                                                                <button
-                                                                                    key={val}
-                                                                                    type="button"
-                                                                                    onClick={() => setPoliticaAbono(val)}
-                                                                                    className={`flex-1 min-w-[190px] rounded-lg border px-3 py-2 text-left transition-colors ${politicaAbono === val
-                                                                                        ? 'border-amber-600 bg-white ring-1 ring-amber-600'
-                                                                                        : 'border-amber-200 bg-white/60 hover:bg-white'}`}
-                                                                                >
-                                                                                    <span className="flex items-center gap-1.5">
-                                                                                        <span className="text-sm font-bold text-amber-900">{titulo}</span>
-                                                                                        {esDefecto && (
-                                                                                            <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
-                                                                                                por defecto
-                                                                                            </span>
-                                                                                        )}
-                                                                                    </span>
-                                                                                    <span className="block text-xs text-amber-700">{nota}</span>
-                                                                                </button>
-                                                                            ))}
-                                                                        </div>
-                                                                        <p className="mt-2 text-[11px] text-amber-700">
-                                                                            Reducir el plazo le ahorra más intereses al socio; reducir la cuota conserva más
-                                                                            rendimiento para el fondo. La elección es del socio.
-                                                                        </p>
+                                                                        {/* Pagar cuotas completas no tiene política que elegir: la pregunta
+                                                                            solo vale cuando algo se va a abonar a capital. */}
+                                                                        {(() => {
+                                                                            const eleccion = vistaPrevia && vistaPrevia.decision !== 'nada' ? (intencionPago || vistaPrevia.decision) : null;
+                                                                            const resumen = eleccion ? (eleccion === 'cubrir-cuotas' ? vistaPrevia.cubrir : vistaPrevia.abonar) : null;
+                                                                            const hayAbono = !resumen || Boolean(resumen.abono);
+                                                                            if (!hayAbono) return null;
+                                                                            return (
+                                                                                <>
+                                                                            <p className="mt-3 text-xs font-bold text-amber-900">
+                                                                                Si se abona a capital, ¿qué se hace con ese abono?
+                                                                            </p>
+                                                                            <div className="mt-1.5 flex flex-wrap gap-2">
+                                                                                {[
+                                                                                    ['reducir-cuota', 'Reducir la cuota', 'mismo plazo, cuotas más bajas', true],
+                                                                                    ['reducir-plazo', 'Reducir el plazo', 'misma cuota, termina antes', false],
+                                                                                ].map(([val, titulo, nota, esDefecto]) => (
+                                                                                    <button
+                                                                                        key={val}
+                                                                                        type="button"
+                                                                                        onClick={() => setPoliticaAbono(val)}
+                                                                                        className={`flex-1 min-w-[190px] rounded-lg border px-3 py-2 text-left transition-colors ${politicaAbono === val
+                                                                                            ? 'border-amber-600 bg-white ring-1 ring-amber-600'
+                                                                                            : 'border-amber-200 bg-white/60 hover:bg-white'}`}
+                                                                                    >
+                                                                                        <span className="flex items-center gap-1.5">
+                                                                                            <span className="text-sm font-bold text-amber-900">{titulo}</span>
+                                                                                            {esDefecto && (
+                                                                                                <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                                                                                                    por defecto
+                                                                                                </span>
+                                                                                            )}
+                                                                                        </span>
+                                                                                        <span className="block text-xs text-amber-700">{nota}</span>
+                                                                                    </button>
+                                                                                ))}
+                                                                            </div>
+                                                                            <p className="mt-2 text-[11px] text-amber-700">
+                                                                                Reducir el plazo le ahorra más intereses al socio; reducir la cuota conserva más
+                                                                                rendimiento para el fondo. La elección es del socio.
+                                                                            </p>
+                                                                                </>
+                                                                            );
+                                                                        })()}
                                                                     </div>
                                                                 )}
                             </FormSection>
