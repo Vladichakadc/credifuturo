@@ -5,14 +5,24 @@
 // Uso: aplicar como middleware DESPUÉS de multer:
 //   router.post('/x', upload.single('soporte'), verifyFileMagicBytes, handler);
 
-const FileType = require('file-type');
+// file-type ≥ 17 solo se publica como módulo ES: desde este archivo CommonJS se
+// carga con import() dinámico (una sola vez; Node guarda el módulo en caché).
+// Se queda en la 21.x porque la 22 exige Node ≥ 22 y el Dockerfile usa Node 20.
+let fileTypeFromBufferPromise = null;
+function cargarFileTypeFromBuffer() {
+    if (!fileTypeFromBufferPromise) {
+        fileTypeFromBufferPromise = import('file-type').then((m) => m.fileTypeFromBuffer);
+    }
+    return fileTypeFromBufferPromise;
+}
 
 const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
 
 async function verifyFileMagicBytes(req, res, next) {
     if (!req.file || !req.file.buffer) return next();
     try {
-        const detected = await FileType.fromBuffer(req.file.buffer);
+        const fileTypeFromBuffer = await cargarFileTypeFromBuffer();
+        const detected = await fileTypeFromBuffer(req.file.buffer);
         if (!detected) {
             return res.status(400).json({
                 error: 'No se pudo determinar el tipo del archivo. Solo se permiten JPG, PNG, GIF, WEBP o PDF.'
