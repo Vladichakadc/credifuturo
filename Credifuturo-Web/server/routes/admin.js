@@ -4670,12 +4670,29 @@ router.post('/payments/saldo-a-favor/devuelto', saldoAFavorLimiter, verifyToken,
     try {
         const idVm = String((req.body && req.body.idVm) || '').trim();
         if (!idVm) return res.status(400).json({ error: 'Falta el préstamo.' });
-        const r = await require('../services/saldoAFavor').marcarDevuelto({ idVm, por: req.user.cedula || req.user.id });
+        const registroId = req.body && req.body.registroId !== undefined ? req.body.registroId : null;
+        const r = await require('../services/saldoAFavor').marcarDevuelto({ idVm, registroId, por: req.user.cedula || req.user.id });
         if (!r.ok) return res.status(409).json({ error: r.motivo });
         res.json(r);
     } catch (err) {
         console.error('Error al marcar el saldo como devuelto:', err);
         res.status(500).json({ error: 'No se pudo marcar el saldo como devuelto.' });
+    }
+});
+
+/**
+ * Anota a mano un saldo a favor que el motor no calculó (p. ej. un sobrepago en un préstamo ya
+ * cerrado). Solo lo anota para la tarjeta: no cambia cuotas ni saldos, y no mueve dinero.
+ */
+router.post('/payments/saldo-a-favor/manual', saldoAFavorLimiter, verifyToken, requireFreshPassword, requireRole('admin'), async (req, res) => {
+    try {
+        const { idVm, valor, motivo } = req.body || {};
+        const r = await require('../services/saldoAFavor').registrarManual({ idVm, valor: parseFloat(valor), motivo, por: req.user.cedula || req.user.id });
+        if (!r.ok) return res.status(400).json({ error: r.motivo });
+        res.json(r);
+    } catch (err) {
+        console.error('Error al anotar el saldo a favor:', err);
+        res.status(500).json({ error: 'No se pudo anotar el saldo a favor.' });
     }
 });
 
