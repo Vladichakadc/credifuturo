@@ -6135,10 +6135,12 @@ router.get('/backup-history/:folderName/download', async (req, res) => {
         if (!fs.existsSync(folderPath)) {
             return res.status(404).json({ error: 'Backup no encontrado' });
         }
-        const archiver = require('archiver');
+        // archiver ≥ 8 solo se publica como módulo ES y cambió `archiver('zip')`
+        // por la clase `ZipArchive`: se carga con import() dinámico.
+        const { ZipArchive } = await import('archiver');
         res.setHeader('Content-Type', 'application/zip');
         res.setHeader('Content-Disposition', `attachment; filename="backup_${folderName}.zip"`);
-        const archive = archiver('zip', { zlib: { level: 9 } });
+        const archive = new ZipArchive({ zlib: { level: 9 } });
         archive.on('error', (err) => { throw err; });
         archive.pipe(res);
         archive.directory(folderPath, false);
