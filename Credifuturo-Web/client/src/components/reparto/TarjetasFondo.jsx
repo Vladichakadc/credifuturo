@@ -1,4 +1,4 @@
-import { CalendarCheck, BarChart3, PieChart, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { BarChart3, PieChart, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { fmt, fmtCorto } from '../../utils/savingsSeries';
 import { pctCo } from '../../utils/repartoIndicadores';
 import { fmtVariacion } from '../../utils/fondoIndicadores';
@@ -29,49 +29,35 @@ const NIVEL = {
 };
 
 /**
- * «Cómo va el año del fondo»: cuatro tarjetas de la vista de administración
+ * «Cómo va el año del fondo»: tres tarjetas de la vista de administración
  * del reparto. Los datos llegan ya preparados por utils/repartoFondo.js, que a
  * su vez los toma de las mismas fuentes que el Panel Principal y el Ejecutivo.
  *
- * Solo tienen sentido para el año en curso: la proyección, el comparativo y la
- * mora se miden hoy. En un año cerrado se dice en una línea, en vez de pintar
+ * Solo tienen sentido para el año en curso: el comparativo, las fuentes y la
+ * mora se miden hoy.
+ *
+ * Sin «Proyección al cierre» a propósito: el 8 de diciembre de 2026 el gerente
+ * quitó el «Estimado al cierre del año» de los paneles, y el 11 pidió quitarlo
+ * también de aquí. En un año cerrado se dice en una línea, en vez de pintar
  * cifras de este año bajo el selector de otro.
  */
 export default function TarjetasFondo({ datos, esAnioActual = true, anioActual }) {
     if (!esAnioActual) {
         return (
             <p className="text-[11px] text-gray-500">
-                La proyección, el comparativo y el riesgo miden el año en curso. Para verlos, elige {anioActual} arriba.
+                El comparativo, las fuentes y el riesgo miden el año en curso. Para verlos, elige {anioActual} arriba.
             </p>
         );
     }
     if (!datos) {
         return <p className="text-[11px] text-gray-500">No se pudieron leer los indicadores del fondo. Prueba con el botón de actualizar.</p>;
     }
-    const { proyeccion: py, comparativo: cp, fuentes, riesgo } = datos;
+    const { comparativo: cp, fuentes, riesgo } = datos;
     const nivel = NIVEL[riesgo.nivel];
 
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* 1 · Proyección al cierre */}
-            <Caja icono={CalendarCheck} etiqueta="Proyección al cierre"
-                ayuda={py ? `Escenario prudente de la proyección del Panel de Administración: supone que se cobra el ${py.recaudoPrudentePct}% de los intereses que faltan este año.` : undefined}>
-                {py ? (
-                    <>
-                        <Valor color="text-brand-primary">{fmtCorto(py.prudente)}</Valor>
-                        <Pie>{fmt(py.prudente)} al 31 de diciembre, en el escenario prudente</Pie>
-                        {py.rentabilidad != null && <Pie>rendiría {pctCo(py.rentabilidad)} sobre el capital del año</Pie>}
-                        {py.optimista > py.prudente && <Pie>hasta {fmtCorto(py.optimista)} si el cobro mejora</Pie>}
-                    </>
-                ) : (
-                    <>
-                        <Valor>—</Valor>
-                        <Pie>El Panel Ejecutivo no cargó, así que no hay proyección por ahora.</Pie>
-                    </>
-                )}
-            </Caja>
-
-            {/* 2 · Comparativo con el año anterior */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {/* 1 · Comparativo con el año anterior */}
             <Caja icono={BarChart3} etiqueta={`Frente a ${cp.anioPrev}`}
                 ayuda={`Ganancia de este año comparada con la de ${cp.anioPrev} a la misma altura del calendario: su total repartido en los días que llevamos, la misma regla del Panel Principal.`}>
                 {cp.sinDatos ? (
@@ -92,12 +78,11 @@ export default function TarjetasFondo({ datos, esAnioActual = true, anioActual }
                             <Pie>{fmt(Math.abs(cp.diferencia))} {cp.diferencia >= 0 ? 'más' : 'menos'} que a esta altura de {cp.anioPrev}</Pie>
                         )}
                         <Pie>{cp.anioPrev} cerró en {fmt(cp.gananciaPrev)}</Pie>
-                        {cp.cierreVsPrev != null && <Pie>el cierre prudente quedaría {fmtVariacion(cp.cierreVsPrev)} frente a ese año</Pie>}
                     </>
                 )}
             </Caja>
 
-            {/* 3 · De dónde sale la ganancia */}
+            {/* 2 · De dónde sale la ganancia */}
             <Caja icono={PieChart} etiqueta="De dónde sale la ganancia"
                 ayuda="Las tres fuentes que suman la Ganancia del fondo de arriba.">
                 {fuentes.total > 0 && (
@@ -124,7 +109,7 @@ export default function TarjetasFondo({ datos, esAnioActual = true, anioActual }
                 </Pie>
             </Caja>
 
-            {/* 4 · Riesgo que afecta la ganancia */}
+            {/* 3 · Riesgo que afecta la ganancia */}
             <Caja icono={riesgo.nivel === 'atencion' ? ShieldAlert : ShieldCheck} etiqueta="Riesgo para la ganancia"
                 ayuda="Cuotas de crédito vencidas sin pagar sobre el capital del fondo: el mismo índice de riesgo del Panel Principal.">
                 <Valor color={nivel.color}>{fmtCorto(riesgo.cuotasVencidas)}</Valor>

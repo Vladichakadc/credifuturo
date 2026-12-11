@@ -1,11 +1,16 @@
-// Las cuatro tarjetas «Cómo va el año del fondo» de la vista de administración
-// del Reparto de Utilidades: proyección al cierre, comparativo con el año
-// anterior, de dónde sale la ganancia y el riesgo que la afecta.
+// Las tres tarjetas «Cómo va el año del fondo» de la vista de administración
+// del Reparto de Utilidades: comparativo con el año anterior, de dónde sale la
+// ganancia y el riesgo que la afecta.
+//
+// No hay «Proyección al cierre» a propósito: el 8 de diciembre de 2026 el
+// gerente quitó el «Estimado al cierre del año» de los paneles, y el 11 pidió
+// quitarlo también de aquí. Nada en este módulo debe volver a mostrar un
+// estimado del cierre del año.
 //
 // Ninguna cifra se calcula de nuevo aquí. Todas salen de las fuentes únicas que
 // ya usan el Panel Principal y el Panel Ejecutivo —utils/fundProjection.js y
-// utils/fondoIndicadores.js— para que la pantalla del reparto no diga una
-// proyección, un comparativo o una mora distintos de los de esos paneles. Este
+// utils/fondoIndicadores.js— para que la pantalla del reparto no diga un
+// comparativo, unas fuentes o una mora distintos de los de esos paneles. Este
 // módulo solo elige qué mostrar y lo deja listo para pintar.
 //
 // Módulo puro (sin React), para poder probarlo desde server/tests como los
@@ -19,30 +24,13 @@ export const nivelRiesgo = (pct) => (pct <= 3 ? 'bajo' : pct <= 5 ? 'aceptable' 
 /**
  * @param {object} ind              Resultado de computeFondoIndicadores.
  * @param {object} stats            Respuesta de GET /admin/dashboard-stats.
- * @param {number} capitalPonderado totalCapitalPonderado del reparto (365 días).
- * @returns {object|null} Datos de las cuatro tarjetas; null si falta `ind` o `stats`.
+ * @returns {object|null} Datos de las tres tarjetas; null si falta `ind` o `stats`.
  */
-export function tarjetasDelFondo({ ind, stats, capitalPonderado }) {
+export function tarjetasDelFondo({ ind, stats }) {
     if (!ind || !stats) return null;
     const p = ind.proyeccion || null;
-    const capital = num(capitalPonderado);
 
-    // ── 1. Proyección al cierre ───────────────────────────────────────────────
-    // La cifra principal es el escenario CONSERVADOR, que es la que el Panel
-    // Principal y el Ejecutivo llaman «estimado al cierre» (proyeccionTotal).
-    // El capital ponderado del año en curso ya se cuenta sobre los 365 días, así
-    // que dividir la ganancia proyectada entre él da lo que rendiría el año
-    // completo con el capital de hoy.
-    const proyeccion = p ? {
-        llevamos: num(ind.gananciaYtd),
-        prudente: num(p.total?.conservador),
-        optimista: num(p.total?.optimista),
-        rentabilidad: capital > 0 ? num(p.total?.conservador) / capital : null,
-        // fundProjection: conservador = recaudo observado − 15 puntos, mínimo 50%.
-        recaudoPrudentePct: Math.max(50, num(p.recaudoBasePct) - 15),
-    } : null;
-
-    // ── 2. Comparativo con el año anterior ────────────────────────────────────
+    // ── 1. Comparativo con el año anterior ────────────────────────────────────
     // Contra el RITMO del año anterior (su total prorrateado al día de hoy),
     // nunca contra sus 12 meses completos: esa es la regla de fondoIndicadores.
     const gananciaPrev = num(ind.gananciaAnioPrev);
@@ -53,13 +41,9 @@ export function tarjetasDelFondo({ ind, stats, capitalPonderado }) {
         diferencia: ind.diferenciaVsRitmo ?? null,
         prematura: !!ind.comparacionPrematura,
         sinDatos: gananciaPrev <= 0,
-        // Proyección prudente frente al año anterior completo: aquí sí son dos
-        // años enteros, así que la comparación es justa.
-        cierreVsPrev: (p && gananciaPrev > 0) ? (num(p.total?.conservador) / gananciaPrev) * 100 - 100 : null,
-        cumplimientoMeta: ind.cumplimientoMeta ?? null,
     };
 
-    // ── 3. De dónde sale la ganancia ──────────────────────────────────────────
+    // ── 2. De dónde sale la ganancia ──────────────────────────────────────────
     // Las tres fuentes que suman la «Ganancia del fondo» de la cabecera, con la
     // misma prioridad que fundProjection (gananciaRealYtd). Sin el Panel
     // Ejecutivo se usan los totales de dashboard-stats, igual que la cabecera.
@@ -78,7 +62,7 @@ export function tarjetasDelFondo({ ind, stats, capitalPonderado }) {
         ],
     };
 
-    // ── 4. Riesgo que afecta la ganancia ──────────────────────────────────────
+    // ── 3. Riesgo que afecta la ganancia ──────────────────────────────────────
     // Cuotas de crédito vencidas sin pagar (moraCarteraEP) sobre el capital del
     // fondo: el mismo «índice de riesgo» del Panel Principal.
     const riesgoPct = num(ind.riskIndex);
@@ -90,5 +74,5 @@ export function tarjetasDelFondo({ ind, stats, capitalPonderado }) {
         sociosAtrasadosAhorro: num(stats.sociosMoraCount),
     };
 
-    return { proyeccion, comparativo, fuentes, riesgo };
+    return { comparativo, fuentes, riesgo };
 }

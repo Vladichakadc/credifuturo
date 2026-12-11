@@ -4,10 +4,10 @@
  *
  *     npm test            (desde Credifuturo-Web/server)
  *
- * Lo central: ninguna tarjeta inventa una cifra. La proyección es el escenario
- * conservador de fundProjection (el «estimado al cierre» de los paneles), las
- * tres fuentes suman exactamente la ganancia de la cabecera (gananciaRealYtd), y
- * el comparativo y el riesgo son los de fondoIndicadores, sin recalcular.
+ * Lo central: ninguna tarjeta inventa una cifra. Las tres fuentes suman
+ * exactamente la ganancia de la cabecera (gananciaRealYtd), el comparativo y el
+ * riesgo son los de fondoIndicadores, sin recalcular, y no hay estimado del
+ * cierre del año (el gerente lo quitó).
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -60,7 +60,7 @@ async function indCon(extra = {}) {
 test('las tres fuentes suman exactamente la ganancia de la cabecera', async () => {
     const { tarjetasDelFondo } = await cargar('repartoFondo.js');
     const ind = await indCon();
-    const t = tarjetasDelFondo({ ind, stats: STATS, capitalPonderado: 50_000_000 });
+    const t = tarjetasDelFondo({ ind, stats: STATS });
     assert.equal(t.fuentes.total, ind.proyeccion.gananciaRealYtd);
     // Intereses solo del año en curso (el año siguiente no se cuela) y mora con el descuento anual.
     assert.deepEqual(t.fuentes.filas.map(f => f.valor), [3_500_000, 800_000, 300_000]);
@@ -69,52 +69,45 @@ test('las tres fuentes suman exactamente la ganancia de la cabecera', async () =
     assert.equal(t.fuentes.aproximado, false);
 });
 
-test('la proyección es el escenario conservador de los paneles y su rentabilidad', async () => {
+test('no hay tarjeta de proyección al cierre: el gerente quitó el estimado del cierre', async () => {
     const { tarjetasDelFondo } = await cargar('repartoFondo.js');
     const ind = await indCon();
-    const t = tarjetasDelFondo({ ind, stats: STATS, capitalPonderado: 50_000_000 });
-    assert.equal(t.proyeccion.prudente, ind.proyeccion.total.conservador);
-    assert.equal(t.proyeccion.optimista, ind.proyeccion.total.optimista);
-    assert.equal(t.proyeccion.rentabilidad, ind.proyeccion.total.conservador / 50_000_000);
-    // Recaudo observado 90% → el prudente supone 75%, y nunca menos de 50%.
-    assert.equal(t.proyeccion.recaudoPrudentePct, 75);
-    const bajo = await indCon({ proyeccion: { ...ind.proyeccion, recaudoBasePct: 55 } });
-    assert.equal(tarjetasDelFondo({ ind: bajo, stats: STATS, capitalPonderado: 1 }).proyeccion.recaudoPrudentePct, 50);
-    // Sin capital que haya trabajado no hay rentabilidad, no un cero.
-    assert.equal(tarjetasDelFondo({ ind, stats: STATS, capitalPonderado: 0 }).proyeccion.rentabilidad, null);
+    const t = tarjetasDelFondo({ ind, stats: STATS });
+    assert.deepEqual(Object.keys(t), ['comparativo', 'fuentes', 'riesgo']);
+    assert.equal('cierreVsPrev' in t.comparativo, false);
+    // Ninguna cifra de las tarjetas puede ser el escenario conservador u optimista del cierre.
+    const valores = JSON.stringify(t);
+    assert.equal(valores.includes(String(ind.proyeccion.total.conservador)), false);
+    assert.equal(valores.includes(String(ind.proyeccion.total.optimista)), false);
 });
 
-test('sin Panel Ejecutivo: sin proyección y fuentes aproximadas desde dashboard-stats', async () => {
+test('sin Panel Ejecutivo: fuentes aproximadas desde dashboard-stats', async () => {
     const { tarjetasDelFondo } = await cargar('repartoFondo.js');
     const ind = await indCon({ proyeccion: null });
-    const t = tarjetasDelFondo({ ind, stats: STATS, capitalPonderado: 50_000_000 });
-    assert.equal(t.proyeccion, null);
+    const t = tarjetasDelFondo({ ind, stats: STATS });
     assert.equal(t.fuentes.aproximado, true);
     assert.deepEqual(t.fuentes.filas.map(f => f.valor), [3_100_000, 800_000, 200_000]);
     assert.equal(t.riesgo.interesesPorCobrar, null);
-    assert.equal(t.comparativo.cierreVsPrev, null);
 });
 
 test('el comparativo usa el ritmo del año anterior tal como lo da fondoIndicadores', async () => {
     const { tarjetasDelFondo } = await cargar('repartoFondo.js');
     const ind = await indCon();
-    const t = tarjetasDelFondo({ ind, stats: STATS, capitalPonderado: 50_000_000 });
+    const t = tarjetasDelFondo({ ind, stats: STATS });
     assert.equal(t.comparativo.variacion, 12.5);
     assert.equal(t.comparativo.diferencia, 300_000);
     assert.equal(t.comparativo.anioPrev, ANIO - 1);
     assert.equal(t.comparativo.sinDatos, false);
-    assert.equal(t.comparativo.cierreVsPrev, (ind.proyeccion.total.conservador / 4_000_000) * 100 - 100);
-    const sinPrev = tarjetasDelFondo({ ind: await indCon({ gananciaAnioPrev: 0 }), stats: STATS, capitalPonderado: 1 });
+    const sinPrev = tarjetasDelFondo({ ind: await indCon({ gananciaAnioPrev: 0 }), stats: STATS });
     assert.equal(sinPrev.comparativo.sinDatos, true);
-    assert.equal(sinPrev.comparativo.cierreVsPrev, null);
-    const pronto = tarjetasDelFondo({ ind: await indCon({ comparacionPrematura: true }), stats: STATS, capitalPonderado: 1 });
+    const pronto = tarjetasDelFondo({ ind: await indCon({ comparacionPrematura: true }), stats: STATS });
     assert.equal(pronto.comparativo.prematura, true);
 });
 
 test('el riesgo usa la mora de cuotas y los umbrales del Panel Principal', async () => {
     const { tarjetasDelFondo, nivelRiesgo } = await cargar('repartoFondo.js');
     const ind = await indCon();
-    const t = tarjetasDelFondo({ ind, stats: STATS, capitalPonderado: 50_000_000 });
+    const t = tarjetasDelFondo({ ind, stats: STATS });
     assert.equal(t.riesgo.cuotasVencidas, 450_000);
     assert.equal(t.riesgo.pctCapital, 2.4);
     assert.equal(t.riesgo.nivel, 'bajo');
