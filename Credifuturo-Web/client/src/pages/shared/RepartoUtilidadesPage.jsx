@@ -15,6 +15,9 @@ import RetenidoCard from '../../components/reparto/RetenidoCard';
 import DescuentoSocio from '../../components/reparto/DescuentoSocio';
 import { fmt, fmtCorto } from '../../utils/savingsSeries';
 import { indicadoresCabecera, pctCo } from '../../utils/repartoIndicadores';
+import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
+import { tarjetasDelFondo } from '../../utils/repartoFondo';
+import TarjetasFondo from '../../components/reparto/TarjetasFondo';
 
 const MESES_LARGO = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const enLetras = (iso) => {
@@ -81,15 +84,20 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     const [busqueda, setBusqueda] = useState('');
     const [expandido, setExpandido] = useState(null);
     const [error, setError] = useState(null);
+    // Lo que el Panel de Administración ya lee (dashboard-stats, executive-stats
+    // y year-comparison), guardado para las tarjetas «Cómo va el año del fondo»
+    // de la vista de administración. Solo esa vista pide year-comparison.
+    const [fondo, setFondo] = useState(null);
 
     const cargar = useCallback(async (anioPedido, manual = false) => {
         manual ? setRefrescando(true) : setCargando(true);
         setError(null);
         try {
-            const [rep, stats, exec] = await Promise.allSettled([
+            const [rep, stats, exec, yearCmp] = await Promise.allSettled([
                 api.get('/admin/savings/ranking', { params: anioPedido ? { anio: anioPedido } : {} }),
                 api.get('/admin/dashboard-stats'),
                 api.get('/admin/executive-stats'),
+                esVistaAdmin ? api.get('/admin/year-comparison') : Promise.resolve(null),
             ]);
 
             if (rep.status !== 'fulfilled' || !rep.value.data?.ok) {
@@ -134,13 +142,18 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 origen = `⚠ Esta cifra es la ganancia del año en curso, no la de ${d.periodo.anio}. El Panel de Administración solo calcula la del año vigente; verifíquela antes de repartir un año cerrado.`;
             }
             setGanancia({ monto, origen });
+            setFondo(stats.status === 'fulfilled' ? {
+                stats: stats.value.data,
+                exec: exec.status === 'fulfilled' ? exec.value.data : null,
+                yearCmp: yearCmp.status === 'fulfilled' ? yearCmp.value?.data ?? null : null,
+            } : null);
         } catch (err) {
             setError(err.message || 'No se pudo cargar el reparto.');
         } finally {
             setCargando(false);
             setRefrescando(false);
         }
-    }, []);
+    }, [esVistaAdmin]);
 
     useEffect(() => { cargar(null, false); }, [cargar]);
 
@@ -163,6 +176,14 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     // el capital ponderado de services/reparto.js). El promedio por socio se mide
     // contra lo que de verdad se reparte, igual que la línea del gráfico.
     const cab = useMemo(() => indicadoresCabecera(reparto), [reparto]);
+    // Las cuatro tarjetas del año del fondo (solo vista de administración). Las
+    // cifras son las de computeFondoIndicadores, la misma fuente del Panel
+    // Principal y el Ejecutivo; repartoFondo.js solo las ordena para pintar.
+    const tarjetasFondo = useMemo(() => {
+        if (!esVistaAdmin || !fondo || !reparto) return null;
+        const ind = computeFondoIndicadores({ stats: fondo.stats, execStats: fondo.exec, yearCmp: fondo.yearCmp });
+        return tarjetasDelFondo({ ind, stats: fondo.stats, capitalPonderado: reparto.totalCapitalPonderado });
+    }, [esVistaAdmin, fondo, reparto]);
     // La del socio se mide sobre lo que AHORRÓ, no sobre lo ponderado: por eso
     // varía según cuándo entró su dinero, que es lo que él puede cambiar.
     const rentabilidadPropia = yo && yo.capitalBase > 0 ? yo.utilidad / yo.capitalBase : 0;
@@ -306,6 +327,23 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                     </div>
                 )}
             </Tarjeta>
+
+            {/* ── Cómo va el año del fondo — solo en la vista de administración ──
+                La ganancia de arriba es lo que hay hoy; estas cuatro tarjetas
+                dicen adónde va (proyección), cómo se compara (año anterior), de
+                qué está hecha (fuentes) y qué la puede recortar (mora). */}
+            {esVistaAdmin && (
+                <Tarjeta className="overflow-hidden">
+                    <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
+                        <h2 className="font-bold text-sm text-gray-800">Cómo va el año del fondo</h2>
+                        <p className="text-[11px] text-gray-500">Las mismas cifras del Panel de Administración, junto al reparto.</p>
+                    </div>
+                    <div className="p-5">
+                        <TarjetasFondo datos={tarjetasFondo} esAnioActual={periodo.esAnioActual !== false}
+                            anioActual={new Date().getFullYear()} />
+                    </div>
+                </Tarjeta>
+            )}
 
             {/* ── Lo tuyo — solo en la vista de socio ──────────────────────── */}
             {!esVistaAdmin && yo && (
