@@ -46,6 +46,7 @@ const detectarPagoAdicional = ({ savings, clientId, anio, month, isEditing, exte
         String(s.year) === String(anio) &&
         (s.month || '').trim().toLowerCase() === mesTexto &&
         s.type !== 'Aporte Inicial' &&
+        !esAbonoSaldoAFavor(s.status) && // un saldo a favor pasado al ahorro no es su ahorro del mes
         String(s.externalId) !== String(externalId)
     );
     return existente ? { existingId: existente.externalId } : null;
@@ -61,6 +62,7 @@ const detectarMesesAdeudados = ({ savings, clientId, anio, mes, isEditing, exter
         String(s.clientId) === String(clientId) &&
         String(s.year) === String(anio) &&
         s.type !== 'Aporte Inicial' &&
+        !esAbonoSaldoAFavor(s.status) &&
         String(s.externalId) !== String(externalId)
     );
     if (yaTieneAhorroEsteAnio) return null;
@@ -189,6 +191,16 @@ const sinTildes = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(
  * server/services/ahorros.js: cámbialas juntas (server/tests/ahorros.test.js comprueba que dan
  * lo mismo).
  */
+/**
+ * El estado con el que entra al ahorro un saldo a favor de un préstamo marcado como devuelto.
+ * Suma al ahorro, pero no cuenta como el ahorro del mes del socio. Debe coincidir con
+ * `esAbonoSaldoAFavor` de server/services/ahorros.js: cámbialas juntas.
+ */
+export const ESTADO_SALDO_A_FAVOR = 'Abono Saldo a Favor';
+export function esAbonoSaldoAFavor(status) {
+    return sinTildes(status).replace(/\s+/g, ' ').includes('saldo a favor');
+}
+
 export const ESTADO_DEVOLUCION_ANUAL = 'Devolución Ahorros Anuales';
 export const esDevolucionAhorrosAnuales = (status) => {
     const t = sinTildes(status).replace(/\s+/g, ' ');

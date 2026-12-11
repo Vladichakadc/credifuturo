@@ -28,18 +28,46 @@
  * `{"manual-N": {idVm, clientId, valor, motivo, fecha, por, devueltoEl?, devueltoPor?}}`.
  * No tocan ninguna cuota ni el cronograma: solo hacen que la tarjeta los muestre y se
  * puedan marcar como devueltos igual que los del motor.
+ *
+ * ── «DEVUELTO» = ABONO AL AHORRO DEL SOCIO ──────────────────────────────────
+ *
+ * El saldo a favor no se le gira al socio: se le abona a su ahorro. Marcar «Devuelto»
+ * (del motor o anotado a mano) crea en la tabla de ahorros una fila con el estado
+ * `ESTADO_SALDO_A_FAVOR` (services/ahorros.js), por ese valor y con la fecha del día en
+ * Colombia, y deja la marca en el mismo paso (una transacción): o quedan las dos cosas o
+ * ninguna. La marca guarda el Id_VM del ahorro creado.
+ *
+ * Contra un registro doble:
+ *   · Solo se marca un saldo PENDIENTE; uno ya devuelto no se puede volver a marcar.
+ *   · Las marcas se hacen de a una (`enFila`), así que dos clics seguidos no alcanzan a
+ *     leer los dos el mismo saldo como pendiente.
+ *   · Cada ahorro lleva en `numeroTransaccion` una referencia fija al saldo
+ *     (`SAF-<préstamo>-<registro>`): si ya existe, no se crea otro.
+ *   · Si un reajuste posterior del motor vuelve a dejar pendiente el mismo préstamo con
+ *     otra cifra, solo se abona la DIFERENCIA con lo que ya pasó al ahorro desde el motor
+ *     para ese préstamo, porque el reajuste rehace el sobrante entero desde los pagos reales.
  */
 
 const AbonoAplicado = require('../models/AbonoAplicado');
 const AppSetting = require('../models/AppSetting');
 const Client = require('../models/Client');
 const DisbursedLoan = require('../models/DisbursedLoan');
+const Saving = require('../models/Saving');
+const sequelize = require('../config/database');
+const { Op } = require('sequelize');
+const ahorros = require('./ahorros');
+const { hoyISOFondo } = require('./fechaFondo');
 
 const CLAVE = 'saldosAFavor.devueltos';
 const CLAVE_MANUALES = 'saldosAFavor.manuales';
 const PREFIJO_MANUAL = 'manual-';
 const MAX_MOTIVO = 300;
 const MINIMO = 1; // por debajo de un peso es redondeo, no dinero del socio
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+// Las marcas se hacen de a una: un proceso de Node, así que una cola en memoria basta.
+let cola = Promise.resolve();
+const enFila = (fn) => { const r = cola.then(fn, fn); cola = r.catch(() => {}); return r; };
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
 const redondear = (n) => parseFloat(num(n).toFixed(2));
@@ -61,6 +89,9 @@ async function guardarManuales(fila, mapa) {
 }
 
 const esManual = (registroId) => String(registroId || '').startsWith(PREFIJO_MANUAL);
+
+/** Referencia fija del ahorro que sale de un saldo: `SAF-SOL19-manual-1` o `SAF-SOL26-R7` (motor). */
+const referenciaDe = (idVm, registroId) => `SAF-${idVm}-${esManual(registroId) ? registroId : `R${registroId}`}`;
 
 /** Lo que sobró en un registro, según sea reajuste o reparto. */
 const sobranteDe = (registro) => {
@@ -96,7 +127,7 @@ async function saldosAFavor() {
             registroId: r.id, fecha: r.createdAt, politica: r.politica,
         };
         const marca = mapa[r.idVm];
-        if (marca && marca.registroId === r.id) devueltos.push({ ...item, devueltoEl: marca.fecha, devueltoPor: marca.por });
+        if (marca && marca.registroId === r.id) devueltos.push({ ...item, devueltoEl: marca.fecha, devueltoPor: marca.por, ahorroId: marca.ahorroId || null });
         else pendientes.push(item);
     }
     for (const [registroId, m] of anotados) {
@@ -104,7 +135,7 @@ async function saldosAFavor() {
             idVm: m.idVm, clientId: m.clientId, socio: nombre.get(m.clientId) || '—', valor: redondear(m.valor),
             registroId, fecha: m.fecha, politica: 'manual', motivo: m.motivo, anotadoPor: m.por,
         };
-        if (m.devueltoEl) devueltos.push({ ...item, devueltoEl: m.devueltoEl, devueltoPor: m.devueltoPor });
+        if (m.devueltoEl) devueltos.push({ ...item, devueltoEl: m.devueltoEl, devueltoPor: m.devueltoPor, ahorroId: m.ahorroId || null });
         else pendientes.push(item);
     }
     return { pendientes, devueltos, totalPendiente: redondear(pendientes.reduce((s, x) => s + x.valor, 0)) };
@@ -139,10 +170,15 @@ async function registrarManual({ idVm, valor, motivo, por = 'admin' }) {
 }
 
 /**
- * Marca como devuelto un saldo pendiente. Con `registroId` marca ese; sin él, el del motor
- * para ese préstamo (como antes) o, si no hay, el único anotado a mano. Devuelve `{ ok, ... }`.
+ * Marca como devuelto un saldo pendiente y lo abona al ahorro del socio. Con `registroId` marca
+ * ese; sin él, el del motor para ese préstamo (como antes) o, si no hay, el único anotado a mano.
+ * Devuelve `{ ok, ..., ahorro: { id, externalId, valor } | null }`.
  */
-async function marcarDevuelto({ idVm, registroId = null, por = 'admin' }) {
+function marcarDevuelto(args) {
+    return enFila(() => marcarDevueltoAhora(args));
+}
+
+async function marcarDevueltoAhora({ idVm, registroId = null, por = 'admin' }) {
     const { pendientes } = await saldosAFavor();
     const delPrestamo = pendientes.filter((p) => p.idVm === idVm);
     let item;
@@ -157,19 +193,97 @@ async function marcarDevuelto({ idVm, registroId = null, por = 'admin' }) {
         }
     }
     if (!item) return { ok: false, motivo: 'Ese préstamo no tiene un saldo a favor pendiente de devolver.' };
+    if (!item.clientId) return { ok: false, motivo: `No se sabe de qué socio es el saldo de ${idVm}.` };
 
-    const fecha = new Date().toISOString();
-    if (esManual(item.registroId)) {
-        const { fila, mapa } = await leerManuales();
-        mapa[item.registroId] = { ...mapa[item.registroId], devueltoEl: fecha, devueltoPor: String(por) };
-        await guardarManuales(fila, mapa);
-        return { ok: true, ...item };
+    const quien = String(por);
+    const referencia = referenciaDe(item.idVm, item.registroId);
+
+    // Lo que pasa al ahorro: el saldo entero, salvo lo que ya pasó desde el motor para este
+    // préstamo con un registro anterior (un reajuste rehace el sobrante entero).
+    let valorAhorro = item.valor;
+    if (!esManual(item.registroId)) {
+        const previos = await Saving.findAll({
+            where: { numeroTransaccion: { [Op.like]: `SAF-${item.idVm}-R%` } },
+            attributes: ['amount', 'numeroTransaccion'], raw: true,
+        });
+        const yaAbonado = previos.filter((f) => f.numeroTransaccion !== referencia).reduce((t, f) => t + num(f.amount), 0);
+        valorAhorro = redondear(item.valor - yaAbonado);
     }
-    const { fila, mapa } = await leerDevueltos();
-    mapa[idVm] = { registroId: item.registroId, valor: item.valor, fecha, por: String(por) };
-    if (fila) await fila.update({ value: JSON.stringify(mapa) });
-    else await AppSetting.create({ key: CLAVE, value: JSON.stringify(mapa) });
-    return { ok: true, ...item };
+
+    // El Id_VM se calcula antes de abrir la transacción (lee toda la tabla); las marcas van de a
+    // una, así que nadie más lo toma entre medio.
+    const { externalId } = await ahorros.proximoIdVm(ahorros.ESTADO_SALDO_A_FAVOR);
+
+    let creado = false;
+    const resultado = await sequelize.transaction(async (transaction) => {
+        let ahorro = await Saving.findOne({ where: { numeroTransaccion: referencia }, transaction });
+        if (!ahorro && valorAhorro >= MINIMO) {
+            const hoy = hoyISOFondo();
+            const [anio, mes] = hoy.split('-').map((x) => parseInt(x, 10));
+            ahorro = await Saving.create({
+                clientId: item.clientId,
+                externalId,
+                date: hoy,
+                year: anio,
+                month: MESES[mes - 1],
+                monthInt: mes,
+                mesAbonado: mes,
+                anioAbonado: anio,
+                type: 'Mensual',
+                status: ahorros.ESTADO_SALDO_A_FAVOR,
+                amount: valorAhorro,
+                valorAhorrado: valorAhorro,
+                penalizacion: 'NO',
+                diasPenalizacion: 0,
+                valorAPenalizar: 0,
+                itemQuantity: 1,
+                banco: 'N/A',
+                numeroTransaccion: referencia,
+                origen: 'Saldo a favor',
+                observaciones: `Saldo a favor del préstamo ${item.idVm} pasado al ahorro del socio.`
+                    + (item.motivo ? ` ${item.motivo}` : ''),
+            }, { transaction });
+            creado = true;
+        }
+        const resumenAhorro = ahorro ? { id: ahorro.id, externalId: ahorro.externalId, valor: redondear(ahorro.amount) } : null;
+        const marca = { devueltoEl: new Date().toISOString(), devueltoPor: quien, ahorroId: resumenAhorro && resumenAhorro.externalId };
+
+        if (esManual(item.registroId)) {
+            const fila = await AppSetting.findOne({ where: { key: CLAVE_MANUALES }, transaction });
+            let mapa = {};
+            try { mapa = JSON.parse((fila && fila.value) || '{}') || {}; } catch { mapa = {}; }
+            mapa[item.registroId] = { ...mapa[item.registroId], ...marca };
+            if (fila) await fila.update({ value: JSON.stringify(mapa) }, { transaction });
+            else await AppSetting.create({ key: CLAVE_MANUALES, value: JSON.stringify(mapa) }, { transaction });
+        } else {
+            const fila = await AppSetting.findOne({ where: { key: CLAVE }, transaction });
+            let mapa = {};
+            try { mapa = JSON.parse((fila && fila.value) || '{}') || {}; } catch { mapa = {}; }
+            mapa[idVm] = { registroId: item.registroId, valor: item.valor, fecha: marca.devueltoEl, por: quien, ahorroId: marca.ahorroId };
+            if (fila) await fila.update({ value: JSON.stringify(mapa) }, { transaction });
+            else await AppSetting.create({ key: CLAVE, value: JSON.stringify(mapa) }, { transaction });
+        }
+        return resumenAhorro;
+    });
+
+    // El mismo aviso que recibe el socio por cualquier ahorro registrado. Si falla, el ahorro ya
+    // quedó: no se deshace por un aviso.
+    if (creado && resultado) {
+        try {
+            const { createNotification } = require('./NotificationService');
+            await createNotification({
+                clientId: item.clientId,
+                type: 'saving_registered',
+                title: 'Se registró un nuevo ahorro',
+                message: `Se registró un ahorro de $${Math.round(resultado.valor).toLocaleString('es-CO')} a tu cuenta: el saldo a favor de tu préstamo ${item.idVm}.`,
+                link: '/dashboard/cuenta',
+            });
+        } catch (err) {
+            console.error('No se pudo avisar al socio del saldo a favor pasado al ahorro:', err.message);
+        }
+    }
+
+    return { ok: true, ...item, ahorro: resultado };
 }
 
 module.exports = { saldosAFavor, marcarDevuelto, registrarManual, CLAVE, CLAVE_MANUALES };

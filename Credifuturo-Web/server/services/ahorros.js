@@ -46,6 +46,17 @@ const esDevolucionAhorrosAnuales = (status) => {
  * saldo del formulario no puedan discrepar. Un movimiento negativo (devolución, descuento)
  * cae en la segunda rama y resta.
  */
+/**
+ * El estado con el que entra al ahorro del socio un SALDO A FAVOR de un préstamo que se marca
+ * como devuelto (services/saldoAFavor.js): lo que pagó de más no se le gira, se le abona a su
+ * ahorro. Suma al ahorro como cualquier abono, pero NO es su ahorro del mes: no cuenta como
+ * «ya pagó este mes» (que perdonaría la mora de su abono real) ni lleva penalización. Tiene su
+ * serie propia de Id_VM, «SF». Debe coincidir con `esAbonoSaldoAFavor` de
+ * client/src/utils/savingsCalculations.js: cámbialas juntas.
+ */
+const ESTADO_SALDO_A_FAVOR = 'Abono Saldo a Favor';
+const esAbonoSaldoAFavor = (status) => normalizarEstado(status).replace(/\s+/g, ' ').includes('saldo a favor');
+
 const netoDe = (s) => {
     const v = parseFloat(s.valorAhorrado);
     return v > 0 ? v : (parseFloat(s.amount) || 0);
@@ -95,10 +106,11 @@ function siguienteIdVm(filas, estado) {
         origen = 'estado';
     } else {
         // Respaldo: un estado sin ninguna fila. Los estados que ya tienen una serie propia
-        // asignada arrancan en ella (la devolución de ahorros anuales, «DA»); el resto, en la
+        // asignada arrancan en ella (la devolución de ahorros anuales, «DA»; el saldo a favor
+        // pasado al ahorro, «SF»); el resto, en la
         // serie AM de siempre. En los dos casos, a partir del mayor número de ESA serie en
         // toda la tabla.
-        prefijo = esDevolucionAhorrosAnuales(estado) ? 'DA' : 'AM';
+        prefijo = esDevolucionAhorrosAnuales(estado) ? 'DA' : esAbonoSaldoAFavor(estado) ? 'SF' : 'AM';
         const patron = new RegExp(`^${prefijo}(\\d+)$`);
         const nums = filas
             .map((f) => String(f.externalId || '').match(patron))
@@ -133,6 +145,7 @@ async function saldoDelSocio(clientId, opciones = {}) {
 }
 
 module.exports = {
-    normalizarEstado, mismoEstado, ESTADO_DEVOLUCION_ANUAL, esDevolucionAhorrosAnuales, netoDe, saldoAhorro,
+    normalizarEstado, mismoEstado, ESTADO_DEVOLUCION_ANUAL, esDevolucionAhorrosAnuales,
+    ESTADO_SALDO_A_FAVOR, esAbonoSaldoAFavor, netoDe, saldoAhorro,
     siguienteIdVm, proximoIdVm, saldoDelSocio,
 };
