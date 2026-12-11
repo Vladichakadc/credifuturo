@@ -494,3 +494,51 @@ test('un faltante de un ejercicio cerrado no se completa con dinero de hoy', () 
     assert.equal(sinFiltro.ok, true);
     assert.equal(sinFiltro.anteriores.length, 1, 'sin el filtro se seguía comportando como antes');
 });
+
+/** SOL26 tal como lo dejó producción el 11 dic 2026: $1.000.000 a 7 cuotas al 1,6 %, con la cuota 2 anotada por lo que se pagó. */
+function sol26ConValorSobrescrito() {
+    const filas = cronograma({ principal: 1000000, cuotas: 7, tasa: 0.016 });
+    pagarPorFormulario(filas, 1, valor(filas, 1));
+    filas[1].valorCuotaVariable = 160000;                                 // «Valor de la cuota» = lo que pagó el socio
+    pagarPorFormulario(filas, 2, 160000);                                 // el formulario calcula el saldo final con ese pago
+    pagarPorFormulario(filas, 3, valor(filas, 3));
+    pagarPorFormulario(filas, 4, valor(filas, 4) + 14143);
+    pagarPorFormulario(filas, 5, valor(filas, 5));
+    pagarPorFormulario(filas, 6, 286000);                                 // las dos últimas, casi
+    return filas;
+}
+
+test('SOL26: el corte de la cuota 2 se explica con su causa y con lo que el cronograma le pide', () => {
+    const filas = sol26ConValorSobrescrito();
+    const d = analizarCronograma(filas);
+    assert.equal(d.recalculable, false);
+    assert.equal(d.hallazgo.regla, 'encadenado');
+    assert.equal(d.hallazgo.causa, 'valor-igual-al-pago');
+    assert.equal(d.hallazgo.valorSegunCronograma, 156571.43);
+    assert.match(d.motivo, /sí corresponde a ese pago/);
+    assert.match(d.motivo, /el cronograma le pide \$156\.571/);
+    assert.match(d.motivo, /los \$3\.429 de más cuentan como abono/);
+    assert.doesNotMatch(d.motivo, /no corresponde a ese pago/);
+});
+
+test('SOL26: con el valor de la cuota 2 en lo que pide el cronograma, el préstamo se recalcula y se cancela', () => {
+    const filas = sol26ConValorSobrescrito();
+    filas[1].valorCuotaVariable = 156571.43;                              // la corrección que pide el mensaje
+    assert.equal(analizarCronograma(filas).recalculable, true);
+    const exc = abonosSinAplicar(filas).map((x) => r2(x.excedente));
+    assert.deepEqual(exc, [3428.57, 14143, 138571.43]);                   // los tres pagos de más que el valor escrito escondía
+    const plan = planificarReajuste({ cuotas: filas, politica: REDUCIR_CUOTA });
+    assert.equal(plan.ok, true, plan.motivo);
+    assert.equal(plan.cancelaElCredito, true);
+    assert.ok(Math.abs(plan.resumen.excedente - 156143) < 2);
+    assert.ok(Math.abs(plan.resumen.sobrante - 13966.79) < 3, `sobrante ${plan.resumen.sobrante}`);
+});
+
+test('un corte tras una cuota con pago atípico o sin pago conserva su mensaje de siempre', () => {
+    const filas = cronograma({ principal: 5000000, cuotas: 10, tasa: 0.016 });
+    alDia(filas, 2);
+    filas[3].saldoInicial += 50000;
+    const d = analizarCronograma(filas);
+    assert.equal(d.hallazgo.causa, null);
+    assert.match(d.motivo, /Ningún pago explica ese corte/);
+});

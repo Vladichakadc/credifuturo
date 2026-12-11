@@ -235,17 +235,37 @@ function analizarCronograma(cuotas) {
             : 'La primera cuota de este préstamo no tiene una tasa mensual utilizable, así que no hay con qué recalcular. Corrígela en la lista de pagos.';
     } else if (!encadenado) {
         const a = filas[corte.i]; const b = filas[corte.i + 1];
+        // Lo que el cronograma le pide a la cuota del corte: la diferencia entre el saldo
+        // con que ella arranca y el con que arranca la siguiente, más su interés.
+        const valorSegunCronograma = redondear(num(a.saldoInicial) - num(b.saldoInicial) + num(a.valorInteresesAmortizados));
+        // El caso que se vio en producción (SOL26, 11 dic 2026): el administrador escribió en
+        // «Valor de la cuota» lo que el socio pagó ($160.000) en vez de lo que el cronograma
+        // pide ($156.571). Entonces el pago «coincide» con la cuota, el sistema no ve ningún
+        // excedente, y el saldo final —que el formulario sí calculó con el pago— no empalma
+        // con la cuota siguiente. El saldo final SÍ corresponde al pago; lo que no cuadra
+        // es el valor anotado, y decir lo contrario manda a corregir lo que no es.
+        const valorIgualAlPago = tienePago(a) && saldoExplicadoPorPago(a)
+            && Math.abs(num(a.valorCuotaPago) - num(a.valorCuotaVariable)) <= TOLERANCIA
+            && Math.abs(num(a.valorCuotaVariable) - valorSegunCronograma) > TOLERANCIA;
         hallazgo = {
             regla: 'encadenado', cuota: etiquetaCuota(a), siguiente: etiquetaCuota(b),
             saldoFinal: num(a.saldoFinal), saldoInicialSiguiente: num(b.saldoInicial), diferencia: redondear(corte.desfase),
             pagado: tienePago(a) ? num(a.valorCuotaPago) : null, valorCuota: num(a.valorCuotaVariable),
+            valorSegunCronograma, causa: valorIgualAlPago ? 'valor-igual-al-pago' : null,
         };
         motivo = `El saldo se corta entre la cuota ${etiquetaCuota(a)} y la ${etiquetaCuota(b)}: la primera termina en ${pesosTxt(a.saldoFinal)} `
             + `y la segunda arranca en ${pesosTxt(b.saldoInicial)} (diferencia de ${pesosTxt(Math.abs(corte.desfase))}). `
-            + (tienePago(a)
-                ? `La cuota ${etiquetaCuota(a)} se pagó por ${pesosTxt(a.valorCuotaPago)} (valía ${pesosTxt(a.valorCuotaVariable)}) y su saldo final no corresponde a ese pago. `
-                : 'Ningún pago explica ese corte: parece una carga histórica o una cifra editada a mano. ')
-            + 'Corrige esas dos cuotas en la lista de pagos y el sistema recalcula solo.';
+            + (valorIgualAlPago
+                ? `La cuota ${etiquetaCuota(a)} quedó anotada por ${pesosTxt(a.valorCuotaPago)} y con ese mismo valor, y su saldo final sí corresponde a ese pago; `
+                    + `pero el cronograma le pide ${pesosTxt(valorSegunCronograma)}. `
+                    + (num(a.valorCuotaPago) > valorSegunCronograma
+                        ? `Si ${pesosTxt(a.valorCuotaPago)} es lo que el socio pagó, deja el valor de esa cuota en ${pesosTxt(valorSegunCronograma)} y el pago en ${pesosTxt(a.valorCuotaPago)}: `
+                            + `los ${pesosTxt(num(a.valorCuotaPago) - valorSegunCronograma)} de más cuentan como abono a capital y el sistema lo aplica solo.`
+                        : `Se anotó menos de lo que el cronograma pide (${pesosTxt(valorSegunCronograma)}): corrige el pago o el valor de esa cuota en la lista de pagos.`)
+                : (tienePago(a)
+                    ? `La cuota ${etiquetaCuota(a)} se pagó por ${pesosTxt(a.valorCuotaPago)} (valía ${pesosTxt(a.valorCuotaVariable)}) y su saldo final no corresponde a ese pago. `
+                    : 'Ningún pago explica ese corte: parece una carga histórica o una cifra editada a mano. ')
+                    + 'Corrige esas dos cuotas en la lista de pagos y el sistema recalcula solo.');
     } else if (!extingue) {
         hallazgo = { regla: 'extingue', cuota: etiquetaCuota(ultima), saldoFinal: num(ultima.saldoFinal) };
         motivo = `La última cuota (${etiquetaCuota(ultima)}) termina con ${pesosTxt(ultima.saldoFinal)} de saldo sin cancelar, así que no hay un plan de pagos completo sobre el cual recalcular. `

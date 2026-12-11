@@ -165,6 +165,7 @@ const sanoYEncadenado = async (idVm) => analizarCronograma((await leer(idVm)).ma
     const J = await sembrar({ idVm: 'VM_LEGADO', principal: 2000000, cuotas: 14, tasa: 0.016 }); // 3. reparto viejo
     const L = await sembrar({ idVm: 'VM_FALLO', principal: 3000000, cuotas: 6 });                    // 13. el recálculo falla tras guardar
     const M = await sembrar({ idVm: 'VM_RESTO', principal: 3000000, cuotas: 6 });                    // 14. el reparto se hace y el abono del resto falla
+    const N = await sembrar({ idVm: 'VM_SOL26B', principal: 1000000, cuotas: 7, tasa: 0.016 });   // 15. SOL26 tal como estaba en producción
     await Client.create({ name: 'Socio', apellido1: 'Raso', cedula: '52001999', customerId: '9', email: 'raso@prueba.local',
         password: bcrypt.hashSync(CLAVE, 10), role: 'user', estatus: 'Activo', mustChangePassword: false });
 
@@ -184,6 +185,23 @@ const sanoYEncadenado = async (idVm) => analizarCronograma((await leer(idVm)).ma
             estadoAnterior: JSON.stringify([{ id: f[2].id, antes: { valorCuotaPago: r2(tres) }, estado: 'Pago' }]),
             resumen: JSON.stringify({ cuotasSaldadas: 2, sobrante: 14143 }),
         });
+    }
+
+    // SOL26 tal como lo dejó producción el 11 dic 2026 (cifras del registro del servidor): un préstamo de
+    // $1.000.000 a 7 cuotas al 1,6 %. La cuota 2 quedó con «valor de la cuota» $160.000 —lo que el socio
+    // pagó— en vez de los $156.571,43 que pide el cronograma, así que el formulario le calculó el saldo
+    // final con ese pago y la cuota 3 siguió arrancando donde arrancaba. Otra cuota con $14.143 de más, y
+    // la cuota 6 pagada con $286.000 (las dos últimas, casi).
+    {
+        const f = await leer(N.idVm);
+        const formulario = (c, pagado) => Math.max(0, Math.round(num(c.saldoInicial) + num(c.valorInteresesAmortizados) - pagado));
+        await f[0].update({ estado: 'Pago', valorCuotaPago: f[0].valorCuotaVariable, saldoFinal: num(f[0].saldoFinal) });
+        await f[1].update({ estado: 'Pago', valorCuotaVariable: 160000, valorCuotaPago: 160000, saldoFinal: formulario(f[1], 160000) });
+        await f[2].update({ estado: 'Pago', valorCuotaPago: f[2].valorCuotaVariable });
+        const q4 = r2(num(f[3].valorCuotaVariable) + 14143);
+        await f[3].update({ estado: 'Pago', valorCuotaPago: q4, saldoFinal: formulario(f[3], q4) });
+        await f[4].update({ estado: 'Pago', valorCuotaPago: f[4].valorCuotaVariable });
+        await f[5].update({ estado: 'Pago', valorCuotaPago: 286000, saldoFinal: formulario(f[5], 286000) });
     }
 
     // Un cronograma roto de verdad (una carga histórica): ningún pago explica el corte.
@@ -484,6 +502,44 @@ const sanoYEncadenado = async (idVm) => analizarCronograma((await leer(idVm)).ma
         comprobar('el resto de $50.000 sigue a la vista como abono por aplicar', pendientes.length === 1 && cerca(pendientes[0].excedente, 50000, 1), JSON.stringify(pendientes.map((x) => x.excedente)));
         const ap = await fetch(`${BASE}/admin/payments/abonos/aplicar`, { method: 'POST', headers: H, body: JSON.stringify({ idVm: M.idVm }) }).then(async (x) => ({ status: x.status, body: await x.json() }));
         comprobar('y se aplica después', ap.status === 200 && (ap.body.aplicados || []).length === 1, JSON.stringify(ap.body).slice(0, 160));
+    }
+
+    console.log('\n15. SOL26 en producción: la cuota 2 anotada con el valor de lo pagado — el mensaje dice qué hacer y hacerlo desbloquea todo');
+    {
+        const lista = await fetch(`${BASE}/admin/payments/abonos`, { headers: H }).then((x) => x.json());
+        const b = (lista.bloqueados || []).find((x) => x.idVm === N.idVm);
+        comprobar('el préstamo figura como sin recalcular', Boolean(b), JSON.stringify((lista.bloqueados || []).map((x) => x.idVm)));
+        const h = b && (b.hallazgo || (b.diagnostico && b.diagnostico.hallazgo));
+        comprobar('señala el corte entre la cuota 2 y la 3', h && h.regla === 'encadenado' && /^2/.test(String(h.cuota)), JSON.stringify(h));
+        comprobar('reconoce que el valor anotado es el del pago', h && h.causa === 'valor-igual-al-pago', JSON.stringify(h));
+        comprobar('y dice cuánto pide el cronograma: $156.571', h && cerca(h.valorSegunCronograma, 156571.43, 1), JSON.stringify(h));
+        comprobar('el mensaje ya no dice que el saldo no corresponde al pago', b && !/no corresponde a ese pago/.test(b.motivo) && /156\.571/.test(b.motivo) && /sí corresponde/.test(b.motivo), b && b.motivo);
+
+        // La corrección que el mensaje pide: el valor de la cuota 2 vuelve a lo que dice el cronograma
+        // y el pago sigue siendo de $160.000.
+        const c2 = await cuota(N.idVm, 2);
+        const guardado = await guardar(N.idVm, 2, 160000, { valorCuotaVariable: '156571.43' });
+        comprobar('se guarda el valor corregido', guardado.status === 200, `HTTP ${guardado.status} ${JSON.stringify(guardado.body).slice(0, 200)}`);
+        const despuesDelPut = (await cuota(N.idVm, 2));
+        comprobar('la cuota 2 queda con valor $156.571 y pagada $160.000', cerca(despuesDelPut.valorCuotaVariable, 156571.43, 0.5) && cerca(despuesDelPut.valorCuotaPago, 160000, 0.5), `${despuesDelPut.valorCuotaVariable} / ${despuesDelPut.valorCuotaPago}`);
+
+        // Si el guardado no lo aplicó por sí solo, el botón (o el barrido de la noche) lo hace.
+        const sinAplicar = abonosSinAplicar((await leer(N.idVm)).map((c) => c.toJSON()));
+        if (sinAplicar.length > 0) {
+            const ap = await fetch(`${BASE}/admin/payments/abonos/aplicar`, { method: 'POST', headers: H, body: JSON.stringify({ idVm: N.idVm }) }).then(async (x) => ({ status: x.status, body: await x.json() }));
+            comprobar('se aplica con el botón', ap.status === 200 && (ap.body.aplicados || []).length === 1, JSON.stringify(ap.body).slice(0, 240));
+        }
+        const filas = (await leer(N.idVm)).map((c) => c.toJSON());
+        const reg = await AbonoAplicado.findOne({ where: { idVm: N.idVm, revertidoEn: null }, order: [['id', 'DESC']] });
+        const resumen = reg ? JSON.parse(reg.resumen || '{}') : {};
+        comprobar('el reajuste suma los tres excesos: $3.429 + $14.143 + $138.571', reg && cerca(reg.excedente, 156143, 2), reg && String(reg.excedente));
+        comprobar('la última cuota sobra y el crédito queda cancelado', (await estadoDelPrestamo(N.idVm)) === 'Cancelado' && filas[6].estado === 'Pago' && num(filas[6].valorCuotaPago) === 0, `${await estadoDelPrestamo(N.idVm)} / ${filas[6].estado}`);
+        comprobar('lo que sobra es del socio: ~$13.967', cerca(resumen.sobrante, 13966.79, 3), JSON.stringify(resumen.sobrante));
+        comprobar('el cronograma queda sano', (await sanoYEncadenado(N.idVm)).recalculable === true || (await estadoDelPrestamo(N.idVm)) === 'Cancelado');
+        comprobar('ya no figura entre los pendientes ni entre los bloqueados', await (async () => {
+            const l2 = await fetch(`${BASE}/admin/payments/abonos`, { headers: H }).then((x) => x.json());
+            return ![...(l2.pendientes || []), ...(l2.bloqueados || [])].some((x) => x.idVm === N.idVm);
+        })());
     }
 
     console.log('\n──────────────────────────────────────────────');
