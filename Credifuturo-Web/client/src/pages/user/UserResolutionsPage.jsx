@@ -102,8 +102,40 @@ const resolutions = [
         description: 'Siempre debe quedar mínimo el 20% de capital en el fondo.',
         approved: true,
         votes: { si: 17, no: 0 }
+    },
+    {
+        // Tercer informe 2026. Es una encuesta de opción múltiple (se podía marcar más de una opción),
+        // no un Sí/No: por eso lleva `opciones` en vez de `votes`, y las barras se miden contra la más votada.
+        id: 15,
+        title: 'Aumento de la Penalización de Mora en Aportes y Préstamos',
+        description: 'Encuesta de karol Xiomara: «Aprueba el aumento de la penalización de mora en los aportes y préstamos». Se podía marcar una opción o más. La opción más votada fue $1.500.',
+        approved: true,
+        opciones: [
+            { label: '$1.500', votos: 10 },
+            { label: '$2.000', votos: 6 }
+        ]
     }
 ];
+
+/** Las barras de una encuesta de opciones se miden contra la opción más votada, como en la encuesta original. */
+const OpcionesDeVotacion = ({ opciones }) => {
+    const mayor = Math.max(...opciones.map((o) => o.votos), 1);
+    return (
+        <ul className="mt-4 space-y-3" aria-label="Resultado de la votación por opción">
+            {opciones.map((o) => (
+                <li key={o.label}>
+                    <div className="flex items-baseline justify-between text-sm">
+                        <span className="font-semibold text-gray-800">{o.label}</span>
+                        <span className="text-xs font-medium text-gray-500">{o.votos} {o.votos === 1 ? 'voto' : 'votos'}</span>
+                    </div>
+                    <div className="mt-1 h-2.5 w-full rounded-full bg-gray-100" role="presentation">
+                        <div className="h-2.5 rounded-full bg-green-600" style={{ width: `${(o.votos / mayor) * 100}%` }} />
+                    </div>
+                </li>
+            ))}
+        </ul>
+    );
+};
 
 const UserResolutionsPage = () => {
     const user = (() => {
@@ -133,8 +165,9 @@ const UserResolutionsPage = () => {
 
             {/* Segments of resolutions */}
             {[
-                { title: 'Aprobaciones 2025', data: resolutions.filter(r => r.id !== 12) },
-                { title: 'Primer informe 2026', data: resolutions.filter(r => r.id === 12) }
+                { title: 'Aprobaciones 2025', data: resolutions.filter(r => r.id !== 12 && r.id !== 15) },
+                { title: 'Primer informe 2026', data: resolutions.filter(r => r.id === 12) },
+                { title: 'Tercer informe 2026', data: resolutions.filter(r => r.id === 15) }
             ].map((section, idx) => (
                 <div key={idx} className={`space-y-4 ${idx > 0 ? 'pt-6' : ''}`}>
                     <h2 className="text-lg font-bold text-brand-primary border-b-2 border-gray-100 pb-2">
@@ -156,9 +189,9 @@ const UserResolutionsPage = () => {
                                 )}>
                                     <div className="flex items-center gap-3">
                                         {res.approved ? (
-                                            <CheckCircle className="h-5 w-5 text-green-600" />
+                                            <CheckCircle className="h-5 w-5 shrink-0 text-green-600" />
                                         ) : (
-                                            <XCircle className="h-5 w-5 text-red-500" />
+                                            <XCircle className="h-5 w-5 shrink-0 text-red-500" />
                                         )}
                                         <h3 className={cn(
                                             "font-semibold",
@@ -176,11 +209,17 @@ const UserResolutionsPage = () => {
                                         )}>
                                             {res.approved ? 'Aprobado' : 'Rechazado'}
                                         </span>
-                                        <div className="flex items-center gap-2 text-gray-500 text-xs font-medium">
-                                            <span className="text-green-600">Sí: {res.votes.si}</span>
-                                            <span className="text-gray-300">|</span>
-                                            <span className="text-red-500">No: {res.votes.no}</span>
-                                        </div>
+                                        {res.opciones ? (
+                                            <div className="text-gray-500 text-xs font-medium">
+                                                Ganó <span className="text-green-700 font-bold">{res.opciones.reduce((a, b) => (b.votos > a.votos ? b : a)).label}</span>
+                                            </div>
+                                        ) : (
+                                            <div className="flex items-center gap-2 text-gray-500 text-xs font-medium">
+                                                <span className="text-green-600">Sí: {res.votes.si}</span>
+                                                <span className="text-gray-300">|</span>
+                                                <span className="text-red-500">No: {res.votes.no}</span>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 
@@ -189,6 +228,7 @@ const UserResolutionsPage = () => {
                                     <div className="text-sm text-gray-700 leading-relaxed whitespace-pre-line">
                                         {res.description}
                                     </div>
+                                    {res.opciones && <OpcionesDeVotacion opciones={res.opciones} />}
                                     {res.note && (
                                         <div className="mt-4 text-xs font-medium text-red-600 bg-red-50 p-3 rounded-md border border-red-100">
                                             Nota: {res.note}
