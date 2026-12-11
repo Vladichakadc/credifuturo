@@ -288,6 +288,70 @@ const MoraDetailModal = ({ isOpen, onClose, items }) => {
 };
 
 
+/**
+ * Saldo a favor: lo que cada socio pagó de más sobre toda su deuda y hay que devolverle.
+ * La cifra es la que calculó el motor al recalcular el préstamo; aquí solo se lista y se
+ * marca cuando alguien ya hizo la devolución (el sistema no mueve dinero).
+ */
+const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcando }) => {
+    if (!isOpen) return null;
+    return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <div role="dialog" aria-label="Saldo a favor de los socios" className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
+                <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
+                    <div>
+                        <h3 className="text-xl font-bold text-gray-900">Saldo a favor de los socios</h3>
+                        <p className="text-sm text-gray-500">Lo que pagaron de más sobre toda su deuda y hay que devolverles</p>
+                    </div>
+                    <button onClick={onClose} aria-label="Cerrar" className="p-2 hover:bg-gray-100 rounded-full text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
+                </div>
+                <div className="max-h-[60vh] overflow-y-auto">
+                    {items.length === 0 ? (
+                        <div className="p-12 text-center text-gray-400">No hay saldos a favor pendientes de devolver.</div>
+                    ) : (
+                        <ul className="divide-y divide-gray-100">
+                            {items.map((it) => (
+                                <li key={it.registroId} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                                    <div>
+                                        <div className="font-semibold text-gray-900">{it.socio}</div>
+                                        <div className="text-[11px] text-gray-400">{it.idVm} · recalculado el {formatDate(it.fecha)}</div>
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <span className="font-mono font-bold text-teal-700 tabular-nums">{formatCurrency(it.valor)}</span>
+                                        <button
+                                            type="button"
+                                            disabled={marcando === it.idVm}
+                                            onClick={() => onMarcar(it)}
+                                            className="rounded-lg border border-teal-600 px-3 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-50 disabled:opacity-50"
+                                        >
+                                            {marcando === it.idVm ? 'Marcando…' : 'Marcar devuelto'}
+                                        </button>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {devueltos.length > 0 && (
+                        <div className="border-t border-gray-100 bg-gray-50/60 p-4">
+                            <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">Ya devueltos</p>
+                            {devueltos.map((it) => (
+                                <p key={it.registroId} className="text-xs text-gray-500">
+                                    {it.socio} ({it.idVm}) — {formatCurrency(it.valor)} · devuelto el {formatDate(it.devueltoEl)}
+                                </p>
+                            ))}
+                        </div>
+                    )}
+                </div>
+                <div className="p-5 bg-gray-50 border-t border-gray-100 flex justify-between items-center">
+                    <span className="text-xs text-gray-500 font-medium">TOTAL POR DEVOLVER ({items.length})</span>
+                    <span className="text-lg font-black text-teal-700 tabular-nums">{formatCurrency(items.reduce((t, it) => t + it.valor, 0))}</span>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+
 // ────────────────────────────────────────────────────────────────────────────
 // NOTA DE ARQUITECTURA — 1-orders_table_estado_prestamos
 //   - 'id'               → PK autoincremental interno de DB (técnico)
@@ -620,6 +684,9 @@ const PaymentsListPage = () => {
     useEffect(() => { guardarPref('pagos.panelAbierto', panelAbierto); }, [panelAbierto]);
     useEffect(() => { guardarPref('pagos.vistaColumnas', vistaColumnas); }, [vistaColumnas]);
     const [showMoraDetail, setShowMoraDetail] = useState(false);
+    const [saldosAFavor, setSaldosAFavor] = useState({ pendientes: [], devueltos: [], totalPendiente: 0 });
+    const [showSaldoDetail, setShowSaldoDetail] = useState(false);
+    const [marcandoSaldo, setMarcandoSaldo] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
 
     // Revisa qué pagos por encima de la cuota siguen sin abonarse a capital.
@@ -638,7 +705,27 @@ const PaymentsListPage = () => {
         } catch {
             setHistorialAbonos([]);
         }
+        try {
+            const res = await api.get('/admin/payments/saldo-a-favor');
+            setSaldosAFavor({ pendientes: res.data.pendientes || [], devueltos: res.data.devueltos || [], totalPendiente: res.data.totalPendiente || 0 });
+        } catch {
+            setSaldosAFavor({ pendientes: [], devueltos: [], totalPendiente: 0 });
+        }
     }, []);
+
+    const handleMarcarDevuelto = useCallback(async (item) => {
+        if (!window.confirm(`¿Confirmas que ya le devolviste ${formatCurrency(item.valor)} a ${item.socio} (${item.idVm})?\n\nEl sistema no mueve dinero: esto solo lo anota y baja la tarjeta.`)) return;
+        setMarcandoSaldo(item.idVm);
+        try {
+            await api.post('/admin/payments/saldo-a-favor/devuelto', { idVm: item.idVm });
+            await fetchAbonos();
+            toast.success(`${item.idVm}: saldo a favor marcado como devuelto.`);
+        } catch (err) {
+            toast.error('No se pudo marcar: ' + (err.response?.data?.error || err.message || ''));
+        } finally {
+            setMarcandoSaldo(null);
+        }
+    }, [fetchAbonos, toast]);
 
     const fetchPayments = useCallback(async () => {
         setLoading(true);
@@ -1390,7 +1477,7 @@ const PaymentsListPage = () => {
     const stats = useMemo(() => {
         const acc = {
             totalIntereses: 0, totalValorPrestado: 0, totalCuotas: 0, cuotasPagadas: 0,
-            totalRecaudo: 0, carteraActiva: 0, moraCartera: 0, moraItems: [],
+            totalRecaudo: 0, carteraActiva: 0, moraCartera: 0, moraItems: [], saldoAFavor: 0, saldoItems: [],
         };
         const prestamos = new Set();
 
@@ -1424,8 +1511,12 @@ const PaymentsListPage = () => {
                 }
             }
         }
+        // Saldo a favor: el de los préstamos que se ven con los filtros actuales, como todas las tarjetas.
+        for (const it of saldosAFavor.pendientes) {
+            if (prestamos.has(it.idVm)) { acc.saldoAFavor += it.valor; acc.saldoItems.push(it); }
+        }
         return acc;
-    }, [filteredPayments, ctxAnalitica]);
+    }, [filteredPayments, ctxAnalitica, saldosAFavor]);
 
 
     // Formato de las tarjetas y de la tabla: pesos enteros (utils/pesos.js).
@@ -1937,7 +2028,7 @@ const PaymentsListPage = () => {
                 />
             </div>
 
-            <div className="grid grid-cols-3 gap-2 sm:gap-4 mt-3 sm:mt-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4 mt-3 sm:mt-4">
                 <KpiCard
                     title="Cuotas Totales"
                     numero={stats.totalCuotas}
@@ -1971,6 +2062,17 @@ const PaymentsListPage = () => {
                     onClick={() => alternarSituaciones(['alDia', 'mora', 'otra'])}
                     active={situacionesActivas(['alDia', 'mora', 'otra'])}
                     accion="Ver solo las pendientes"
+                />
+                <KpiCard
+                    title="Saldo a favor"
+                    numero={stats.saldoAFavor} formato={fmtPesos}
+                    description={stats.saldoItems.length > 0
+                        ? `${stats.saldoItems.length} ${stats.saldoItems.length === 1 ? 'socio' : 'socios'} por devolverle`
+                        : 'Nada por devolver a los socios'}
+                    icon={Wallet}
+                    color="text-teal-600"
+                    onClick={() => setShowSaldoDetail(true)}
+                    accion="Ver a quién se le debe"
                 />
             </div>
 
@@ -2259,6 +2361,14 @@ const PaymentsListPage = () => {
             </div>
 
             {/* Modals */}
+            <SaldoAFavorModal
+                isOpen={showSaldoDetail}
+                onClose={() => setShowSaldoDetail(false)}
+                items={stats.saldoItems}
+                devueltos={saldosAFavor.devueltos}
+                onMarcar={handleMarcarDevuelto}
+                marcando={marcandoSaldo}
+            />
             <MoraDetailModal
                 isOpen={showMoraDetail}
                 onClose={() => setShowMoraDetail(false)}
