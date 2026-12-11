@@ -293,8 +293,13 @@ const MoraDetailModal = ({ isOpen, onClose, items }) => {
  * La cifra es la que calculó el motor al recalcular el préstamo; aquí solo se lista y se
  * marca cuando alguien ya hizo la devolución (el sistema no mueve dinero).
  */
-const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcando }) => {
+const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcando, onAnotar, anotando }) => {
+    const [nuevo, setNuevo] = useState({ idVm: '', valor: '', motivo: '' });
     if (!isOpen) return null;
+    const anotar = async (e) => {
+        e.preventDefault();
+        if (await onAnotar(nuevo)) setNuevo({ idVm: '', valor: '', motivo: '' });
+    };
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
             <div role="dialog" aria-label="Saldo a favor de los socios" className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
@@ -314,17 +319,20 @@ const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcand
                                 <li key={it.registroId} className="flex flex-wrap items-center justify-between gap-3 p-4">
                                     <div>
                                         <div className="font-semibold text-gray-900">{it.socio}</div>
-                                        <div className="text-[11px] text-gray-400">{it.idVm} · recalculado el {formatDate(it.fecha)}</div>
+                                        <div className="text-[11px] text-gray-400">
+                                            {it.idVm} · {it.politica === 'manual' ? `anotado a mano el ${formatDate(it.fecha)}` : `recalculado el ${formatDate(it.fecha)}`}
+                                        </div>
+                                        {it.motivo && <div className="text-[11px] text-gray-500">{it.motivo}</div>}
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <span className="font-mono font-bold text-teal-700 tabular-nums">{formatCurrency(it.valor)}</span>
                                         <button
                                             type="button"
-                                            disabled={marcando === it.idVm}
+                                            disabled={marcando === it.registroId}
                                             onClick={() => onMarcar(it)}
                                             className="rounded-lg border border-teal-600 px-3 py-1.5 text-xs font-bold text-teal-700 hover:bg-teal-50 disabled:opacity-50"
                                         >
-                                            {marcando === it.idVm ? 'Marcando…' : 'Marcar devuelto'}
+                                            {marcando === it.registroId ? 'Marcando…' : 'Marcar devuelto'}
                                         </button>
                                     </div>
                                 </li>
@@ -341,6 +349,44 @@ const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcand
                             ))}
                         </div>
                     )}
+                    {/* Sobrepagos que el motor no reparte (p. ej. en un préstamo ya cerrado): el
+                        administrador decide dejarlos a favor del socio y los anota aquí. */}
+                    <form onSubmit={anotar} className="border-t border-gray-100 p-4 space-y-2">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Anotar un saldo a favor a mano</p>
+                        <div className="flex flex-wrap gap-2">
+                            <input
+                                aria-label="Préstamo (Id_VM)"
+                                placeholder="SOL19"
+                                value={nuevo.idVm}
+                                onChange={(e) => setNuevo((n) => ({ ...n, idVm: e.target.value }))}
+                                className="w-28 rounded-lg border border-gray-200 px-3 py-1.5 text-sm"
+                            />
+                            <PesosInput
+                                as="input"
+                                aria-label="Valor"
+                                placeholder="$200"
+                                value={nuevo.valor}
+                                onChange={(e) => setNuevo((n) => ({ ...n, valor: e.target.value }))}
+                                className="w-32 rounded-lg border border-gray-200 px-3 py-1.5 text-sm"
+                            />
+                            <input
+                                aria-label="Motivo"
+                                placeholder="Por qué queda a favor del socio"
+                                maxLength={300}
+                                value={nuevo.motivo}
+                                onChange={(e) => setNuevo((n) => ({ ...n, motivo: e.target.value }))}
+                                className="min-w-[12rem] flex-1 rounded-lg border border-gray-200 px-3 py-1.5 text-sm"
+                            />
+                            <button
+                                type="submit"
+                                disabled={anotando || !nuevo.idVm.trim() || !nuevo.valor || !nuevo.motivo.trim()}
+                                className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-700 disabled:opacity-50"
+                            >
+                                {anotando ? 'Anotando…' : 'Anotar'}
+                            </button>
+                        </div>
+                        <p className="text-[11px] text-gray-400">Solo lo anota para esta tarjeta: no cambia cuotas ni saldos.</p>
+                    </form>
                 </div>
                 <div className="p-5 bg-gray-50 border-t border-gray-100 flex justify-between items-center">
                     <span className="text-xs text-gray-500 font-medium">TOTAL POR DEVOLVER ({items.length})</span>
@@ -687,6 +733,7 @@ const PaymentsListPage = () => {
     const [saldosAFavor, setSaldosAFavor] = useState({ pendientes: [], devueltos: [], totalPendiente: 0 });
     const [showSaldoDetail, setShowSaldoDetail] = useState(false);
     const [marcandoSaldo, setMarcandoSaldo] = useState(null);
+    const [anotandoSaldo, setAnotandoSaldo] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
 
     // Revisa qué pagos por encima de la cuota siguen sin abonarse a capital.
@@ -715,15 +762,31 @@ const PaymentsListPage = () => {
 
     const handleMarcarDevuelto = useCallback(async (item) => {
         if (!window.confirm(`¿Confirmas que ya le devolviste ${formatCurrency(item.valor)} a ${item.socio} (${item.idVm})?\n\nEl sistema no mueve dinero: esto solo lo anota y baja la tarjeta.`)) return;
-        setMarcandoSaldo(item.idVm);
+        setMarcandoSaldo(item.registroId);
         try {
-            await api.post('/admin/payments/saldo-a-favor/devuelto', { idVm: item.idVm });
+            await api.post('/admin/payments/saldo-a-favor/devuelto', { idVm: item.idVm, registroId: item.registroId });
             await fetchAbonos();
             toast.success(`${item.idVm}: saldo a favor marcado como devuelto.`);
         } catch (err) {
             toast.error('No se pudo marcar: ' + (err.response?.data?.error || err.message || ''));
         } finally {
             setMarcandoSaldo(null);
+        }
+    }, [fetchAbonos, toast]);
+
+    // Anota un saldo a favor que el motor no calculó. Devuelve true si quedó anotado.
+    const handleAnotarSaldo = useCallback(async ({ idVm, valor, motivo }) => {
+        setAnotandoSaldo(true);
+        try {
+            const res = await api.post('/admin/payments/saldo-a-favor/manual', { idVm, valor, motivo });
+            await fetchAbonos();
+            toast.success(`${res.data.idVm}: saldo a favor de ${formatCurrency(res.data.valor)} anotado.`);
+            return true;
+        } catch (err) {
+            toast.error('No se pudo anotar: ' + (err.response?.data?.error || err.message || ''));
+            return false;
+        } finally {
+            setAnotandoSaldo(false);
         }
     }, [fetchAbonos, toast]);
 
@@ -2368,6 +2431,8 @@ const PaymentsListPage = () => {
                 devueltos={saldosAFavor.devueltos}
                 onMarcar={handleMarcarDevuelto}
                 marcando={marcandoSaldo}
+                onAnotar={handleAnotarSaldo}
+                anotando={anotandoSaldo}
             />
             <MoraDetailModal
                 isOpen={showMoraDetail}
