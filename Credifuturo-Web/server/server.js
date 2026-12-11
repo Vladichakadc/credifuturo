@@ -535,6 +535,19 @@ sequelize.sync().then(async () => {
                 console.warn('[ABONOS] No se pudo revisar los reajustes anotados con el acumulado:', e.message);
             }
 
+            // ── Lo que dejaron los repartos anteriores ─────────────────────
+            // «Cubrir cuotas» no rehacía el saldo final de la cuota de origen: el
+            // cronograma quedaba cortado y el préstamo sin recalcular, con un
+            // «no encadena: carga histórica» que no era cierto. Va ANTES del barrido
+            // de abonos (45 s después), para que ese barrido ya lo encuentre sano.
+            // Ver services/correccionReparto.js.
+            try {
+                const { corregirRepartosAnteriores, bitacora: bitacoraReparto } = require('./services/correccionReparto');
+                for (const linea of bitacoraReparto(await corregirRepartosAnteriores())) console.log('[ABONOS] %s', linea);
+            } catch (e) {
+                console.warn('[ABONOS] No se pudo revisar el saldo de los repartos anteriores:', e.message);
+            }
+
             // ── Cada informe, a nombre de quien debe el crédito ────────────
             // Después de lo anterior, para que el aviso salga ya con el título
             // corregido.

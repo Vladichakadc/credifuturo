@@ -11,6 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
     analizarCronograma, planificarReajuste, abonosSinAplicar, ordenarCuotas,
+    planificarPagoAdelantado, esPagoDeCuotasCompletas, aplicarCambiosAFilas, saldoPorPago,
     REDUCIR_CUOTA, REDUCIR_PLAZO,
 } = require('../services/amortizacion');
 
@@ -239,4 +240,257 @@ test('una cadena rota sin ningún sobrepago se sigue rechazando', () => {
     const filas = cronograma({ principal: 5000000, cuotas: 10, tasa: 0.016 });
     filas[4].saldoInicial += 50000;
     assert.equal(analizarCronograma(filas).encadenado, false);
+});
+
+
+// ── El pago de cuotas con dinero de más ─────────────────────────────────────────
+//
+// Caso real (diciembre de 2026): una socia pagó las dos últimas cuotas de su
+// préstamo y el sistema no recalculó nada. La pantalla decía «el saldo no
+// encadena: carga histórica», la última cuota seguía pendiente aunque ya estaba
+// pagada y el préstamo seguía vigente. Eran cuatro defectos distintos con el mismo
+// síntoma, y cada prueba de aquí reproduce uno.
+
+const valor = (filas, n) => filas.find((f) => f.itemQuantity === n).valorCuotaVariable;
+const alDia = (filas, hasta) => { for (let n = 1; n <= hasta; n++) pagarPorFormulario(filas, n, valor(filas, n)); };
+
+test('pagar las dos últimas cuotas juntas: el formulario guarda 0 y el cronograma sigue siendo sano', () => {
+    const filas = cronograma({ principal: 3000000, cuotas: 6, tasa: 0.014 });
+    alDia(filas, 4);
+    const c = pagarPorFormulario(filas, 5, valor(filas, 5) + valor(filas, 6));
+    // El pago supera la deuda: el saldo que saldría es negativo y el formulario guarda cero.
+    assert.equal(c.saldoFinal, 0);
+    const d = analizarCronograma(filas);
+    assert.equal(d.encadenado, true, d.motivo);
+    assert.equal(d.capitalConstante, true, d.motivo);
+    assert.equal(d.recalculable, true, d.motivo);
+});
+
+test('un pago que supera toda la deuda en una cuota intermedia también es recalculable', () => {
+    const filas = cronograma({ principal: 8000000, cuotas: 10, tasa: 0.016 });
+    alDia(filas, 2);
+    pagarPorFormulario(filas, 3, filas[2].saldoInicial + filas[2].valorInteresesAmortizados + 30000);
+    assert.equal(analizarCronograma(filas).recalculable, true);
+    const plan = planificarReajuste({ cuotas: filas, politica: REDUCIR_CUOTA });
+    assert.equal(plan.ok, true, plan.motivo);
+    assert.equal(plan.cancelaElCredito, true);
+    assert.equal(plan.resumen.sobrante, 30000);
+});
+
+test('el caso SOL26: $286.000 sobre una cuota de $147.428,57 deja la última en poco más de $4.000', () => {
+    const filas = cronograma({ principal: 2000000, cuotas: 14, tasa: 0.016 });
+    alDia(filas, 12);
+    const c = pagarPorFormulario(filas, 13, 286000);
+    assert.equal(c.saldoFinal, 4286);
+    assert.equal(analizarCronograma(filas).recalculable, true);
+    const plan = planificarReajuste({ cuotas: filas, politica: REDUCIR_CUOTA });
+    assert.equal(plan.ok, true, plan.motivo);
+    const ultima = plan.filas.find((f) => f.id === 14);
+    assert.ok(ultima.valorCuotaVariable > 4000 && ultima.valorCuotaVariable < 4500, `la última vale ${ultima.valorCuotaVariable}`);
+});
+
+test('dos cuotas que suman lo pagado son un pago de cuotas, no un abono a capital', () => {
+    const filas = cronograma({ principal: 3000000, cuotas: 6, tasa: 0.014 });
+    alDia(filas, 4);
+    pagarPorFormulario(filas, 5, valor(filas, 5) + valor(filas, 6));
+    const plan = planificarPagoAdelantado({ cuotas: filas });
+    assert.equal(plan.ok, true, plan.motivo);
+    assert.equal(plan.saldadas.length, 1);
+    assert.equal(plan.resumen.cancelaElCredito, true);
+    assert.equal(plan.resumen.sobranteADevolver, 0);
+    assert.equal(esPagoDeCuotasCompletas(plan), true);
+});
+
+test('el redondeo de quien consigna de más no vuelve el pago un abono, pero un resto grande sí', () => {
+    const base = () => { const f = cronograma({ principal: 3000000, cuotas: 6, tasa: 0.014 }); alDia(f, 4); return f; };
+    const redondeado = base();
+    pagarPorFormulario(redondeado, 5, valor(redondeado, 5) + valor(redondeado, 6) + 400);
+    assert.equal(esPagoDeCuotasCompletas(planificarPagoAdelantado({ cuotas: redondeado })), true, 'un resto de $400 es redondeo');
+    const conResto = base();
+    pagarPorFormulario(conResto, 4, valor(conResto, 4) + valor(conResto, 5) + 50000);
+    assert.equal(esPagoDeCuotasCompletas(planificarPagoAdelantado({ cuotas: conResto })), false, 'un resto de $50.000 es otra decisión');
+});
+
+test('el reparto rehace el saldo final de la cuota de origen: el cronograma no queda cortado', () => {
+    // Antes solo se tocaba el pago. La cuota de origen conservaba el saldo final de
+    // cuando tenía el pago ENTERO, el cronograma se cortaba entre ella y la
+    // siguiente, y el préstamo quedaba «sin recalcular» para siempre.
+    const filas = cronograma({ principal: 2000000, cuotas: 14, tasa: 0.016 });
+    alDia(filas, 2);
+    pagarPorFormulario(filas, 3, valor(filas, 3) + valor(filas, 4) + valor(filas, 5) + 14143);
+    const plan = planificarPagoAdelantado({ cuotas: filas });
+    assert.equal(plan.ok, true, plan.motivo);
+    assert.equal(plan.saldadas.length, 2);
+    assert.ok(Math.abs(plan.resumen.sobrante - 14143) < 0.05);
+
+    const despues = aplicarCambiosAFilas(filas, plan.cambios);
+    const origen = despues.find((f) => f.id === 3);
+    assert.ok(Math.abs(origen.saldoFinal - saldoPorPago(origen)) < 1, 'el saldo final corresponde al pago que le queda');
+    const d = analizarCronograma(despues);
+    assert.equal(d.encadenado, true, d.motivo);
+    assert.equal(d.recalculable, true, d.motivo);
+    // Y el resto de $14.143 es un abono que se puede aplicar.
+    const abono = planificarReajuste({ cuotas: despues, politica: REDUCIR_CUOTA });
+    assert.equal(abono.ok, true, abono.motivo);
+    assert.ok(Math.abs(abono.resumen.excedente - 14143) < 1, `abono de ${abono.resumen.excedente}`);
+});
+
+test('lo más antiguo se paga primero: el dinero de más completa la cuota que quedó corta', () => {
+    const filas = cronograma({ principal: 4000000, cuotas: 12, tasa: 0.014 });
+    alDia(filas, 3);
+    pagarPorFormulario(filas, 4, valor(filas, 4) - 14143);                // pagó de menos y se dio por pagada
+    for (const n of [5, 6]) pagarPorFormulario(filas, n, valor(filas, n));
+    pagarPorFormulario(filas, 7, valor(filas, 7) + 14143);                // y al mes siguiente lo compensó
+    const plan = planificarPagoAdelantado({ cuotas: filas });
+    assert.equal(plan.ok, true, plan.motivo);
+    assert.equal(plan.anteriores.length, 1);
+    assert.equal(plan.anteriores[0].numero, 4);
+    assert.ok(Math.abs(plan.anteriores[0].falta - 14143) < 0.05);
+    assert.equal(plan.saldadas.length, 0);
+    assert.equal(esPagoDeCuotasCompletas(plan), true);
+
+    const despues = aplicarCambiosAFilas(filas, plan.cambios);
+    assert.equal(abonosSinAplicar(despues).length, 0);
+    assert.equal(analizarCronograma(despues).recalculable, true);
+    for (const n of [4, 7]) {
+        const c = despues.find((f) => f.itemQuantity === n);
+        assert.ok(Math.abs(c.valorCuotaPago - c.valorCuotaVariable) < 0.05, `la cuota ${n} queda pagada por su valor`);
+    }
+});
+
+test('un pago corto ya no se lee como «carga histórica», y sigue sin recalcularse automáticamente', () => {
+    const filas = cronograma({ principal: 5000000, cuotas: 12, tasa: 0.014 });
+    alDia(filas, 1);
+    pagarPorFormulario(filas, 2, valor(filas, 2) - 7000);                 // marcada pagada por menos de su valor
+    pagarPorFormulario(filas, 4, valor(filas, 4) + 120000);
+    const d = analizarCronograma(filas);
+    assert.equal(d.encadenado, true, 'el corte lo explica el pago de la cuota 2');
+    const plan = planificarReajuste({ cuotas: filas, politica: REDUCIR_CUOTA });
+    assert.equal(plan.ok, false);
+    assert.match(plan.motivo, /por debajo de su valor/);
+});
+
+test('un pago anotado en la última fila cubre la penúltima, que seguía pendiente', () => {
+    const filas = cronograma({ principal: 3000000, cuotas: 6, tasa: 0.014 });
+    alDia(filas, 4);
+    pagarPorFormulario(filas, 6, valor(filas, 5) + valor(filas, 6));
+    const sin = abonosSinAplicar(filas);
+    assert.equal(sin.length, 1, 'el excedente de la última fila no puede darse por aplicado: hay una cuota en descubierto');
+    assert.equal(sin[0].cubreAtrasos, true);
+    const plan = planificarPagoAdelantado({ cuotas: filas });
+    assert.equal(plan.ok, true, plan.motivo);
+    assert.equal(plan.anteriores.length, 1);
+    assert.equal(plan.anteriores[0].numero, 5);
+    assert.equal(plan.resumen.cancelaElCredito, true);
+});
+
+test('una cuota cuyo abono ya se aplicó no se toma como origen de un reparto', () => {
+    // Su excedente sigue a la vista, pero ese dinero ya amortizó capital: repartirlo
+    // contaría lo mismo dos veces.
+    const filas = cronograma({ principal: 8000000, cuotas: 12, tasa: 0.014 });
+    pagarPorFormulario(filas, 1, valor(filas, 1) + 500000);
+    aplicar(filas, planificarReajuste({ cuotas: filas, politica: REDUCIR_CUOTA }));
+    assert.equal(abonosSinAplicar(filas).length, 0);
+    assert.equal(planificarPagoAdelantado({ cuotas: filas }).ok, false);
+
+    // Un pago posterior que sí cubre cuotas se reparte aunque la cuota 1 siga mostrando su excedente.
+    pagarPorFormulario(filas, 2, filas[1].valorCuotaVariable + filas[2].valorCuotaVariable + filas[3].valorCuotaVariable);
+    const plan = planificarPagoAdelantado({ cuotas: filas });
+    assert.equal(plan.ok, true, plan.motivo);
+    assert.equal(plan.origen.numero, 2);
+    assert.equal(plan.saldadas.length, 2);
+});
+
+test('un corte que ningún pago explica se sigue rechazando, y el mensaje dice dónde está', () => {
+    const filas = cronograma({ principal: 5000000, cuotas: 10, tasa: 0.016 });
+    alDia(filas, 2);
+    filas[3].saldoInicial += 50000;                                       // la cuota 4 arranca 50.000 más arriba de lo que termina la 3
+    const d = analizarCronograma(filas);
+    assert.equal(d.recalculable, false);
+    assert.equal(d.hallazgo.regla, 'encadenado');
+    assert.match(d.motivo, /entre la cuota 3 \(P3\) y la 4 \(P4\)/);
+    assert.match(d.motivo, /diferencia de \$50\.000/);
+    assert.match(d.motivo, /Ningún pago explica ese corte/);
+    assert.equal(d.hallazgo.cuota, '3 (P3)');
+});
+
+test('el mensaje de un interés incoherente nombra la cuota y las cifras', () => {
+    const filas = cronograma({ principal: 5000000, cuotas: 10, tasa: 0.016 });
+    filas[2].valorInteresesAmortizados += 9000;
+    const d = analizarCronograma(filas);
+    assert.equal(d.coherente, false);
+    assert.equal(d.hallazgo.regla, 'coherente');
+    assert.match(d.motivo, /cuota 3 \(P3\)/);
+    assert.match(d.motivo, /1,6 %/);
+});
+
+test('sin cuotas pendientes lo que sobra es del socio y el mensaje lo dice', () => {
+    const filas = cronograma({ principal: 1000000, cuotas: 2, tasa: 0.014 });
+    pagarPorFormulario(filas, 1, valor(filas, 1));
+    // Las dos pagadas y la última con $20.000 de más: no hay nada que recalcular, pero ese dinero no es del fondo.
+    pagarPorFormulario(filas, 2, valor(filas, 2) + 20000);
+    filas[0].valorCuotaPago = valor(filas, 1) + 20000;                    // el excedente quedó en la primera, ya no hay una «siguiente» pendiente
+    const plan = planificarReajuste({ cuotas: filas, politica: REDUCIR_CUOTA });
+    assert.equal(plan.ok, false);
+    assert.equal(plan.sinPendientes, true);
+});
+
+// Una simulación con semilla fija: préstamos al azar y, cuota a cuota, lo que hace el
+// formulario de pagos. Ninguno de los flujos corrientes del administrador puede dejar
+// al préstamo bloqueado por la guarda: si el motor se niega, tiene que ser por una
+// razón que nombre la cuota, no por una «carga histórica» que nunca existió.
+test('simulación: los flujos corrientes del administrador no bloquean un préstamo sano', () => {
+    let semilla = 20261211;
+    const azar = () => { semilla = (semilla * 1664525 + 1013904223) % 4294967296; return semilla / 4294967296; };
+    const entre = (a, b) => a + Math.floor(azar() * (b - a + 1));
+    const elegir = (xs) => xs[Math.floor(azar() * xs.length)];
+    const flujos = {
+        'las dos últimas juntas': (f, n) => { alDia(f, n - 2); pagarPorFormulario(f, n - 1, valor(f, n - 1) + valor(f, n)); },
+        'las tres últimas juntas': (f, n) => { alDia(f, n - 3); pagarPorFormulario(f, n - 2, valor(f, n - 2) + valor(f, n - 1) + valor(f, n)); },
+        'casi toda la deuda': (f, n) => { alDia(f, n - 2); const c = f[n - 2]; pagarPorFormulario(f, n - 1, Math.round((c.saldoInicial + c.valorInteresesAmortizados) * 0.985 / 1000) * 1000); },
+        'toda la deuda en una cuota intermedia': (f, n) => { const k = Math.floor(n / 2); alDia(f, k - 1); const c = f[k - 1]; pagarPorFormulario(f, k, c.saldoInicial + c.valorInteresesAmortizados); },
+        'más que toda la deuda': (f, n) => { const k = Math.floor(n / 2); alDia(f, k - 1); const c = f[k - 1]; pagarPorFormulario(f, k, c.saldoInicial + c.valorInteresesAmortizados + 30000); },
+        'un abono moderado': (f, n) => { const k = Math.floor(n / 2); alDia(f, k - 1); pagarPorFormulario(f, k, valor(f, k) + f[k - 1].saldoFinal * (0.1 + azar() * 0.5)); },
+    };
+    let casos = 0;
+    for (let t = 0; t < 120; t++) {
+        const principal = elegir([1000000, 2000000, 3000000, 5000000, 8000000]);
+        const n = elegir([6, 7, 10, 12, 14, 18, 24]);
+        const tasa = elegir([0.014, 0.016]);
+        for (const [nombre, aplicarFlujo] of Object.entries(flujos)) {
+            const filas = cronograma({ principal, cuotas: n, tasa });
+            aplicarFlujo(filas, n);
+            const d = analizarCronograma(filas);
+            assert.equal(d.recalculable, true, `${nombre} ($${principal} a ${n} cuotas al ${tasa * 100} %): ${d.motivo}`);
+            casos++;
+        }
+    }
+    assert.ok(casos >= 700);
+});
+
+test('un corte tras una cuota pagada EXACTA no lo explica su pago: se sigue rechazando', () => {
+    const filas = cronograma({ principal: 5000000, cuotas: 10, tasa: 0.016 });
+    alDia(filas, 3);                                                      // cuotas 1-3 pagadas por su valor
+    filas[3].saldoInicial += 50000;                                       // la 4 arranca 50.000 más arriba de lo que termina la 3
+    const d = analizarCronograma(filas);
+    assert.equal(d.recalculable, false);
+    assert.equal(d.hallazgo.regla, 'encadenado');
+});
+
+test('un faltante de un ejercicio cerrado no se completa con dinero de hoy', () => {
+    const filas = cronograma({ principal: 4000000, cuotas: 12, tasa: 0.014 });
+    alDia(filas, 3);
+    pagarPorFormulario(filas, 4, valor(filas, 4) - 14143);                // se dio por pagada de menos…
+    filas.find((f) => f.itemQuantity === 4).fechaPagoMax = '2025-06-10';  // …en un año ya cerrado
+    for (const n of [5, 6]) pagarPorFormulario(filas, n, valor(filas, n));
+    pagarPorFormulario(filas, 7, valor(filas, 7) + 14143);
+    const cerrado = (c) => !Number.isFinite(parseInt(String(c.fechaPagoMax).slice(0, 4), 10)) || parseInt(String(c.fechaPagoMax).slice(0, 4), 10) >= 2026;
+
+    const conFiltro = planificarPagoAdelantado({ cuotas: filas, atrasoValido: cerrado });
+    assert.equal(conFiltro.ok, false, 'sin atrasos vigentes, el dinero de más es un abono a capital');
+    assert.equal(abonosSinAplicar(filas, { atrasoValido: cerrado }).some((x) => x.cubreAtrasos), false);
+
+    const sinFiltro = planificarPagoAdelantado({ cuotas: filas });
+    assert.equal(sinFiltro.ok, true);
+    assert.equal(sinFiltro.anteriores.length, 1, 'sin el filtro se seguía comportando como antes');
 });

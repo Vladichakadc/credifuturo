@@ -106,20 +106,34 @@ async function normalizarEstados() {
  * Es la misma regla que ya se aplica al registrar o editar un pago; aquí
  * devuelve cuáles cerró en vez de solo cuántos.
  */
+/**
+ * Cierra UN préstamo si todas sus cuotas están pagadas. Devuelve el estado que
+ * tenía —para poder reabrirlo si lo que lo cerró se revierte— o null si no cerró
+ * nada. Es la única definición de «préstamo pagado»: la usan la revisión de toda
+ * la base y los reajustes que cancelan un crédito.
+ */
+async function cerrarPrestamoSiPagado(idVm) {
+    if (!idVm) return null;
+    const loan = await DisbursedLoan.findOne({ where: { idVm } });
+    if (!loan) return null;
+    const antes = (loan.estado || '').trim();
+    if (antes === 'Cancelado') return null;
+    const total = await LoanPayment.count({ where: { idVm } });
+    if (total === 0) return null;
+    const paid = await LoanPayment.count({ where: { idVm, estado: 'Pago' } });
+    if (paid !== total) return null;
+    await loan.update({ estado: 'Cancelado' });
+    await LoanPayment.update({ estadoPrestamo: 'Cancelado' }, { where: { idVm } });
+    console.log('✅ Préstamo %s marcado como Cancelado (%s/%s cuotas pagadas)', idVm, paid, total);
+    return antes || 'Vigente';
+}
+
 async function cerrarPrestamosPagados() {
-    const prestamos = await DisbursedLoan.findAll({ attributes: ['id', 'idVm', 'estado'] });
+    const prestamos = await DisbursedLoan.findAll({ attributes: ['idVm'] });
     const cerrados = [];
     for (const loan of prestamos) {
         if (!loan.idVm) continue;
-        if ((loan.estado || '').trim() === 'Cancelado') continue;
-        const total = await LoanPayment.count({ where: { idVm: loan.idVm } });
-        if (total === 0) continue;
-        const paid = await LoanPayment.count({ where: { idVm: loan.idVm, estado: 'Pago' } });
-        if (paid !== total) continue;
-        await loan.update({ estado: 'Cancelado' });
-        await LoanPayment.update({ estadoPrestamo: 'Cancelado' }, { where: { idVm: loan.idVm } });
-        cerrados.push(loan.idVm);
-        console.log(`✅ Préstamo ${loan.idVm} marcado como Cancelado (${paid}/${total} cuotas pagadas)`);
+        if (await cerrarPrestamoSiPagado(loan.idVm)) cerrados.push(loan.idVm);
     }
     return cerrados;
 }
@@ -265,5 +279,6 @@ module.exports = {
     contarTablas,
     normalizarEstados,
     cerrarPrestamosPagados,
+    cerrarPrestamoSiPagado,
     sincronizarEstadoEnCuotas,
 };

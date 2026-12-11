@@ -32,10 +32,12 @@ const AbonoAplicado = require('../models/AbonoAplicado');
 // Se registra arriba, no dentro de las funciones: el modelo tiene que estar
 // definido antes de que corra sequelize.sync(), o su tabla no se crea.
 const AppSetting = require('../models/AppSetting');
+const DisbursedLoan = require('../models/DisbursedLoan');
 const {
     REDUCIR_PLAZO, REDUCIR_CUOTA, TOLERANCIA,
     analizarCronograma, planificarReajuste, planificarPagoAdelantado,
-    abonosSinAplicar, ordenarCuotas, excedenteDe,
+    esPagoDeCuotasCompletas, aplicarCambiosAFilas, saldoPorPago,
+    abonosSinAplicar, ordenarCuotas,
 } = require('./amortizacion');
 
 // Columnas que el reajuste puede tocar. Todo lo demás —estado, lo que el socio
@@ -45,6 +47,13 @@ const COLUMNAS = ['saldoInicial', 'valorInteresesAmortizados', 'valorCuotaVariab
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
 const redondear = (n) => parseFloat(num(n).toFixed(2));
 const pesos = (n) => `$${Math.round(num(n)).toLocaleString('es-CO')}`;
+
+/**
+ * Una cuota como objeto plano. Las filas que devuelve Sequelize son instancias
+ * con captadores: copiarlas con `{ ...fila }` se lleva sus tripas internas y no
+ * sus columnas, así que lo que se simula sobre copias tiene que partir de aquí.
+ */
+const aPlano = (fila) => (fila && typeof fila.toJSON === 'function' ? fila.toJSON() : fila);
 
 // Por debajo de este importe el abono se aplica igual —la deuda tiene que
 // quedar exacta—, pero no se le publica un informe al socio. Quien consigna
@@ -114,6 +123,18 @@ function anioBogota(fecha = new Date()) {
 
 const anioDe = (cuota) => parseInt(String(cuota.fechaPagoMax || '').slice(0, 4), 10);
 
+/**
+ * ¿Un faltante en esta cuota todavía se puede completar con dinero de hoy?
+ * Los ejercicios cerrados ya repartieron sus intereses, y las cargas históricas
+ * traen cuotas «pagadas» de menos que nadie va a cobrar: si contaran como atrasos,
+ * el primer pago de más del socio se iría a «completarlas» en vez de abonar a capital.
+ * Una fecha ilegible no excluye (no se inventa un cierre).
+ */
+const atrasoDelPeriodo = (anio) => (cuota) => {
+    const a = anioDe(cuota);
+    return !Number.isFinite(a) || a >= anio;
+};
+
 const CLAVE_POLITICA = (idVm) => `abono.politica.${idVm}`;
 
 const politicaValida = (v) => (v === REDUCIR_PLAZO || v === REDUCIR_CUOTA ? v : null);
@@ -169,11 +190,24 @@ async function guardarPolitica(idVm, politica) {
  * Es el mismo cálculo que usa la aplicación real, así que lo que muestra el
  * diagnóstico es exactamente lo que quedará registrado si se confirma.
  */
-async function planificarPrestamo({ idVm, politica, anio = anioBogota(), cuotas = null, respetarReversion = true }) {
-    const filas = ordenarCuotas(cuotas || await LoanPayment.findAll({ where: { idVm } }));
+async function planificarPrestamo({ idVm, politica, anio = anioBogota(), cuotas = null, respetarReversion = true, intencion = null }) {
+    const filas = ordenarCuotas((cuotas || await LoanPayment.findAll({ where: { idVm } })).map(aPlano));
     if (filas.length === 0) return { idVm, aplicable: false, motivo: 'El préstamo no tiene cuotas registradas.' };
 
-    const sinAplicar = abonosSinAplicar(filas);
+    const atrasoValido = atrasoDelPeriodo(anio);
+    let sinAplicar = abonosSinAplicar(filas, { atrasoValido });
+    // Una cuota cuyo abono YA se aplicó sigue mostrando su pago de más; si una cuota
+    // anterior sigue debiendo, `cubreAtrasos` la volvería a marcar cada noche. Si hay
+    // un reajuste vigente que la consumió, no hay nada pendiente en ella.
+    if (sinAplicar.some((x) => x.cubreAtrasos)) {
+        const vigentes = await AbonoAplicado.findAll({ where: { idVm, revertidoEn: null, politica: { [Op.ne]: 'pago-adelantado' } } });
+        const consumidas = new Set();
+        for (const r of vigentes) {
+            if (r.loanPaymentId) consumidas.add(r.loanPaymentId);
+            for (const a of (resumenDe(r).abonos || [])) if (a && a.id) consumidas.add(a.id);
+        }
+        sinAplicar = sinAplicar.filter((x) => !(x.cubreAtrasos && consumidas.has(x.cuota.id)));
+    }
     if (sinAplicar.length === 0) {
         return { idVm, aplicable: false, yaAlDia: true, motivo: 'No hay abonos pendientes de aplicar en este préstamo.' };
     }
@@ -210,6 +244,36 @@ async function planificarPrestamo({ idVm, politica, anio = anioBogota(), cuotas 
         }
     }
 
+    // Un pago que equivale a cuotas completas no es un abono a capital: es el pago
+    // adelantado de esas cuotas, y tratarlo como abono le cambia las cifras al
+    // socio (le devuelve como «sobrante» el interés de cuotas que SÍ pagó). Lo
+    // decide una persona —desde «Cubrir cuotas»— y no el barrido nocturno, que no
+    // sabe qué quiso decir quien consignó. `intencion: 'abonar-capital'` es esa
+    // persona diciendo que sí fue un abono.
+    //
+    // Lo mismo si el dinero de más completa lo que una cuota ANTERIOR seguía
+    // debiendo: lo primero que se paga es lo más antiguo. Reajustar con una
+    // cuota anterior en descubierto convertía ese dinero en un «abono» y le
+    // inventaba al socio un saldo a favor que en realidad era el faltante.
+    if (intencion !== 'abonar-capital') {
+        const reparto = planificarPagoAdelantado({ cuotas: filas, atrasoValido });
+        if (reparto.ok && (esPagoDeCuotasCompletas(reparto) || reparto.anteriores.length > 0)) {
+            const n = reparto.resumen.cuotasSaldadas;
+            const atrasadas = reparto.anteriores.map((a) => a.numero || a.cuota).join(', ');
+            return {
+                idVm, aplicable: false, sugiereReparto: true,
+                excedente: sinAplicar.reduce((t, x) => t + x.excedente, 0),
+                resumenReparto: reparto.resumen,
+                motivo: (reparto.anteriores.length > 0
+                    ? `Lo que se pagó de más en la cuota ${reparto.origen.numero || reparto.origen.cuota} completa lo que seguía debiéndose en la${reparto.anteriores.length === 1 ? '' : 's'} cuota${reparto.anteriores.length === 1 ? '' : 's'} ${atrasadas}`
+                        + (n > reparto.anteriores.length ? ` y cubre ${n - reparto.anteriores.length} cuota${n - reparto.anteriores.length === 1 ? '' : 's'} más`  : '') + ': '
+                    : `Este pago cubre ${n} cuota${n === 1 ? '' : 's'} completa${n === 1 ? '' : 's'} (${pesos(reparto.resumen.repartido)}): `)
+                    + 'corresponde «Cubrir cuotas», no un abono a capital. '
+                    + 'Si de verdad fue un abono, aplícalo a capital desde esta lista.',
+            };
+        }
+    }
+
     const diagnostico = analizarCronograma(filas);
     if (!diagnostico.recalculable) {
         return {
@@ -225,7 +289,13 @@ async function planificarPrestamo({ idVm, politica, anio = anioBogota(), cuotas 
     // ese registro puede declarar un número de cuotas distinto del de filas
     // reales, y dividir por él anula cuotas que el socio sí debe.
     const plan = planificarReajuste({ cuotas: filas, politica: elegida.politica });
-    if (!plan.ok) return { idVm, aplicable: false, motivo: plan.motivo };
+    if (!plan.ok) {
+        return {
+            idVm, aplicable: false, motivo: plan.motivo,
+            excedente: sinAplicar.reduce((t, x) => t + x.excedente, 0),
+            ...(plan.sinPendientes ? { sinPendientes: true, aFavorDelSocio: plan.aFavorDelSocio } : {}),
+        };
+    }
 
     // Salvaguarda: nada anterior al primer abono puede moverse. Si el plan
     // cambia una cuota previa, es que el cronograma no era el que dice ser y
@@ -300,6 +370,61 @@ async function planificarPrestamo({ idVm, politica, anio = anioBogota(), cuotas 
 }
 
 /**
+ * Cierra el préstamo si el reajuste dejó todas sus cuotas pagadas. Devuelve el
+ * estado que tenía —para poder reabrirlo— o null si no cerró nada. No lanza: el
+ * reajuste ya está confirmado y un préstamo sin cerrar se cierra en la próxima
+ * revisión, que es lo que pasaba siempre antes.
+ */
+async function cerrarSiQuedoPagado(cancela, idVm) {
+    if (!cancela) return null;
+    try {
+        const antes = await require('./revisionBase').cerrarPrestamoSiPagado(idVm);
+        if (antes) return antes;
+        // La revisión global de préstamos pagados del guardado ANTERIOR corre sin
+        // esperar y puede haberlo cerrado en este mismo instante: el préstamo está
+        // cancelado igual, y quien pregunta quiere saber eso, no quién fue primero.
+        const prestamo = await DisbursedLoan.findOne({ where: { idVm }, attributes: ['estado'] });
+        if (prestamo && String(prestamo.estado || '').trim() === 'Cancelado') {
+            const porPagar = await LoanPayment.count({ where: { idVm, estado: { [Op.ne]: 'Pago' } } });
+            if (porPagar === 0) return 'Vigente';
+        }
+        return null;
+    } catch (e) {
+        console.warn('[ABONOS] %s: el reajuste cancela el crédito pero no se pudo cerrar el préstamo:', idVm, e.message);
+        return null;
+    }
+}
+
+/** Vuelve a abrir un préstamo que un reajuste había cerrado, al revertirse ese reajuste. */
+async function reabrirPrestamo(idVm, estado, transaction) {
+    const opc = transaction ? { transaction } : {};
+    const vivo = estado || 'Vigente';
+    await DisbursedLoan.update({ estado: vivo }, { where: { idVm }, ...opc });
+    await LoanPayment.update({ estadoPrestamo: vivo }, { where: { idVm }, ...opc });
+}
+
+/**
+ * Abre la transacción de escritura, reintentando un par de veces si la base está ocupada.
+ *
+ * SQLite admite una sola escritura a la vez, y `IMMEDIATE` pide ese turno desde el
+ * principio: si otra escritura lo tiene en ese instante —el barrido de la noche, un
+ * respaldo, la revisión de préstamos pagados— devuelve SQLITE_BUSY tras esperar un
+ * segundo. Quien guarda un pago no tiene por qué enterarse de un choque de milisegundos:
+ * reintentar cubre el caso corriente, y el que persista sí se cuenta.
+ */
+async function abrirTransaccion() {
+    for (let intento = 1; ; intento++) {
+        try {
+            return await sequelize.transaction({ type: 'IMMEDIATE' });
+        } catch (err) {
+            const ocupada = /SQLITE_BUSY|database is locked/i.test(String(err && err.message));
+            if (!ocupada || intento >= 4) throw err;
+            await new Promise((r) => setTimeout(r, 300 * intento));
+        }
+    }
+}
+
+/**
  * Persiste un plan ya calculado, dejando registro de cómo estaba antes.
  *
  * Toma una transacción IMMEDIATE: en SQLite una transacción diferida que
@@ -315,7 +440,7 @@ async function aplicarPlan(plan, { origen = 'barrido', aplicadoPor = 'sistema' }
     // vengan después, en vez de volver al defecto del fondo.
     if (plan.origenPolitica === 'pedida') await guardarPolitica(plan.idVm, plan.politica);
 
-    const t = await sequelize.transaction({ type: 'IMMEDIATE' });
+    const t = await abrirTransaccion();
     try {
         for (const cambio of plan.cambios) {
             const destino = await LoanPayment.findByPk(cambio.id, { transaction: t });
@@ -366,6 +491,18 @@ async function aplicarPlan(plan, { origen = 'barrido', aplicadoPor = 'sistema' }
 
         await t.commit();
 
+        // Un abono que cancela el crédito deja todas sus cuotas pagadas: el
+        // préstamo se cierra ahora y no cuando alguien vuelva a guardar otra
+        // cuota —que podía no ser nunca, y mientras tanto el socio que ya había
+        // pagado todo seguía figurando con un préstamo vigente—. Queda anotado
+        // para que, si el reajuste se revierte, el préstamo se vuelva a abrir.
+        let resumenFinal = resumenGuardado;
+        const cerrado = await cerrarSiQuedoPagado(plan.cancelaElCredito, plan.idVm);
+        if (cerrado) {
+            resumenFinal = { ...resumenGuardado, cerroElPrestamo: true, estadoPrestamoAnterior: cerrado };
+            await registro.update({ resumen: JSON.stringify(resumenFinal) });
+        }
+
         // ── El informe para el socio ────────────────────────────────────────
         //
         // Va DESPUÉS del commit y con su propio try/catch: el abono ya está
@@ -385,13 +522,13 @@ async function aplicarPlan(plan, { origen = 'barrido', aplicadoPor = 'sistema' }
                 informe = await publicarInforme({ plan, socio, idVm: plan.idVm });
                 // El reajuste anota qué informe publicó: si un día se
                 // revierte, hay que saber cuál retirar sin adivinarlo.
-                if (informe) await registro.update({ resumen: JSON.stringify({ ...resumenGuardado, informe }) });
+                if (informe) await registro.update({ resumen: JSON.stringify({ ...resumenFinal, informe }) });
             } catch (e) {
                 console.warn('[INFORME] No se pudo publicar el informe del abono:', e.message);
             }
         }
 
-        return { ...plan, aplicado: true, registroId: registro.id, informe };
+        return { ...plan, aplicado: true, registroId: registro.id, informe, prestamoCerrado: Boolean(cerrado) };
     } catch (err) {
         await t.rollback();
         throw err;
@@ -408,31 +545,54 @@ async function aplicarPlan(plan, { origen = 'barrido', aplicadoPor = 'sistema' }
  *
  * No escribe nada. Es el previo del reparto, y se lee igual que el del abono:
  * lo que muestra es exactamente lo que quedará registrado si se confirma.
+ *
+ * `cuotas` permite preguntarlo sobre filas que aún no se han guardado: es lo que
+ * hace la vista previa del formulario de pagos, que enseña el resultado ANTES de
+ * que el administrador pulse guardar.
  */
-async function planificarReparto({ idVm, anio = anioBogota() }) {
-    const filas = ordenarCuotas(await LoanPayment.findAll({ where: { idVm } }));
+async function planificarReparto({ idVm, anio = anioBogota(), cuotas = null }) {
+    const filas = ordenarCuotas((cuotas || await LoanPayment.findAll({ where: { idVm } })).map(aPlano));
     if (filas.length === 0) return { idVm, aplicable: false, motivo: 'El préstamo no tiene cuotas registradas.' };
 
-    // El reparto y el abono a capital se disputan el mismo dinero: si el abono
-    // ya se aplicó, repartir ahora contaría dos veces el excedente. Hay que
-    // revertirlo primero, que para eso existe el registro.
-    const aplicado = await AbonoAplicado.findOne({
-        where: { idVm, revertidoEn: null },
-        order: [['createdAt', 'DESC']],
-    });
-    if (aplicado) {
+    const plan = planificarPagoAdelantado({ cuotas: filas, atrasoValido: atrasoDelPeriodo(anio) });
+    if (!plan.ok) {
+        // Sin excedente que repartir, ¿es porque ya se aplicó a capital? Entonces
+        // repartirlo contaría dos veces el mismo dinero, y lo que corresponde es
+        // revertir ese reajuste primero. Antes se negaba el reparto en cuanto el
+        // préstamo tuviera CUALQUIER reajuste vigente, aunque fuera de otra cuota;
+        // ahora solo cuenta si no queda ningún excedente por repartir.
+        if (/Ninguna cuota se pagó por encima/.test(plan.motivo || '')) {
+            const aplicado = await AbonoAplicado.findOne({
+                where: { idVm, revertidoEn: null, politica: { [Op.ne]: 'pago-adelantado' } },
+                order: [['createdAt', 'DESC']],
+            });
+            if (aplicado) {
+                return {
+                    idVm, aplicable: false, requiereRevertir: true, registroId: aplicado.id,
+                    motivo: `El excedente de este préstamo ya se aplicó a capital el ${new Date(aplicado.createdAt).toLocaleDateString('es-CO')}. `
+                        + 'Para repartirlo entre las cuotas siguientes hay que revertir antes ese reajuste.',
+                };
+            }
+        }
+        return { idVm, aplicable: false, motivo: plan.motivo };
+    }
+
+    // Mirar solo las cifras no basta cuando el excedente cubre atrasos: un abono
+    // ya aplicado deja sus números al día y se vería como «sin destino». Si el
+    // reajuste que lo consumió sigue vigente, repartirlo contaría el dinero dos veces.
+    const vigentes = await AbonoAplicado.findAll({ where: { idVm, revertidoEn: null, politica: { [Op.ne]: 'pago-adelantado' } } });
+    const consumido = vigentes.find((r) => r.loanPaymentId === plan.origen.id
+        || (resumenDe(r).abonos || []).some((a) => a.id === plan.origen.id));
+    if (consumido) {
         return {
-            idVm, aplicable: false, requiereRevertir: true, registroId: aplicado.id,
-            motivo: `El excedente de este préstamo ya se aplicó a capital el ${new Date(aplicado.createdAt).toLocaleDateString('es-CO')}. `
-                + 'Para repartirlo entre las cuotas siguientes hay que revertir antes ese reajuste.',
+            idVm, aplicable: false, requiereRevertir: true, registroId: consumido.id,
+            motivo: `El excedente de esa cuota ya se aplicó a capital el ${new Date(consumido.createdAt).toLocaleDateString('es-CO')}. `
+                + 'Para repartirlo entre las cuotas hay que revertir antes ese reajuste.',
         };
     }
 
-    const plan = planificarPagoAdelantado({ cuotas: filas });
-    if (!plan.ok) return { idVm, aplicable: false, motivo: plan.motivo };
-
-    const primera = filas.find((c) => excedenteDe(c) > 0);
-    const anioCuota = anioDe(primera);
+    const origen = filas.find((c) => c.id === plan.origen.id);
+    const anioCuota = anioDe(origen);
     if (Number.isFinite(anioCuota) && anioCuota < anio) {
         return {
             idVm, aplicable: false, fueraDePeriodo: true,
@@ -446,26 +606,35 @@ async function planificarReparto({ idVm, anio = anioBogota() }) {
     };
 }
 
-/** Persiste el reparto, guardando cómo estaba cada cuota antes. */
+/**
+ * Persiste el reparto, guardando cómo estaba cada cuota antes.
+ *
+ * Escribe, además del pago de cada cuota, el SALDO FINAL de la cuota de origen y
+ * el de las que se completan: el formulario de pagos los había calculado con el
+ * pago entero, y si el reparto no los rehace el cronograma queda cortado entre la
+ * cuota de origen y la siguiente. Ese corte bloqueaba el préstamo con un «no
+ * encadena: carga histórica» para siempre, y con él cualquier abono posterior.
+ * El estado anterior incluye ese saldo, así que revertir devuelve todo tal cual.
+ */
 async function aplicarReparto(plan, { origen = 'manual', aplicadoPor = 'sistema' } = {}) {
     if (!plan.aplicable) return { ...plan, aplicado: false };
 
-    const t = await sequelize.transaction({ type: 'IMMEDIATE' });
+    const t = await abrirTransaccion();
     try {
         const antes = [];
-        const cuotaOrigen = await LoanPayment.findByPk(plan.origen.id, { transaction: t });
-        antes.push({ id: cuotaOrigen.id, antes: { valorCuotaPago: num(cuotaOrigen.valorCuotaPago) }, estado: cuotaOrigen.estado });
-        await cuotaOrigen.update({ valorCuotaPago: plan.pagoOrigen }, { transaction: t });
-
-        for (const s2 of plan.saldadas) {
-            const c = await LoanPayment.findByPk(s2.id, { transaction: t });
+        for (const cambio of plan.cambios) {
+            const c = await LoanPayment.findByPk(cambio.id, { transaction: t });
             if (!c) continue;
-            antes.push({ id: c.id, antes: { valorCuotaPago: num(c.valorCuotaPago) }, estado: c.estado });
-            await c.update({
-                estado: 'Pago',
-                valorCuotaPago: s2.valor,
-                observaciones: `Cubierta por el pago adelantado registrado en la cuota ${plan.origen.cuota}.`,
-            }, { transaction: t });
+            antes.push({
+                id: c.id,
+                // Lo que de verdad había en la base, no lo que el plan creía: es lo que se restaura.
+                antes: {
+                    valorCuotaPago: num(c.valorCuotaPago), saldoFinal: num(c.saldoFinal),
+                    observaciones: c.observaciones == null ? null : String(c.observaciones),
+                },
+                estado: c.estado,
+            });
+            await c.update(cambio.despues, { transaction: t });
         }
 
         const registro = await AbonoAplicado.create({
@@ -481,11 +650,180 @@ async function aplicarReparto(plan, { origen = 'manual', aplicadoPor = 'sistema'
         }, { transaction: t });
 
         await t.commit();
-        return { ...plan, aplicado: true, registroId: registro.id };
+
+        // Si el reparto dejó todas las cuotas pagadas, el préstamo se cierra.
+        const cerrado = await cerrarSiQuedoPagado(plan.resumen.cancelaElCredito, plan.idVm);
+        if (cerrado) {
+            await registro.update({ resumen: JSON.stringify({ ...plan.resumen, cerroElPrestamo: true, estadoPrestamoAnterior: cerrado }) });
+        }
+        return { ...plan, aplicado: true, registroId: registro.id, prestamoCerrado: Boolean(cerrado) };
     } catch (err) {
         await t.rollback();
         throw err;
     }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// QUÉ HACER CON UN PAGO QUE TRAE DINERO DE MÁS
+// ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Decide —y, salvo que sea una simulación, aplica— lo que corresponde a un pago
+ * recién anotado que supera su cuota.
+ *
+ * Dos cosas distintas pueden esconderse detrás de «pagó de más», y confundirlas
+ * le cambia las cifras al socio:
+ *
+ *   · REPARTO. Pagó cuotas completas (las dos últimas, tres seguidas) o completó
+ *     lo que una anterior seguía debiendo. El dinero va a esas cuotas, cada una
+ *     por su valor; el cronograma no se toca y no hay intereses que recalcular.
+ *   · ABONO. Entregó capital para deber menos. Rebaja los intereses que aún no se
+ *     han causado y se recalcula lo que queda.
+ *
+ * Se reparte primero —lo más antiguo se paga antes— y lo que sobre, si es más que
+ * un redondeo, se abona. `intencion` es el administrador diciendo cuál era:
+ * `'cubrir-cuotas'` fuerza el reparto aunque sobre algo; `'abonar-capital'` lo
+ * omite y trata todo como abono. Sin decirlo manda el criterio de arriba: un pago
+ * que equivale a cuotas completas es un reparto.
+ *
+ * Con `cuotas` se decide sobre filas hipotéticas y `simular: true` no escribe
+ * nada: es lo que usa la vista previa del formulario, que muestra el resultado
+ * con EL MISMO código que lo va a aplicar, no con una copia que pueda diferir.
+ */
+async function resolverPagoConExcedente({
+    idVm, politica = null, intencion = null, origen = 'edicion', aplicadoPor = 'sistema',
+    respetarReversion = true, cuotas = null, simular = false, anio = anioBogota(),
+}) {
+    let filas = ordenarCuotas((cuotas || await LoanPayment.findAll({ where: { idVm } })).map(aPlano));
+    const salida = { idVm, repartoPlan: null, reparto: null, abono: null, abonoAplicado: null };
+
+    if (intencion !== 'abonar-capital') {
+        const rep = await planificarReparto({ idVm, anio, cuotas: filas });
+        salida.repartoPlan = rep;
+        const reparte = rep.aplicable
+            && (intencion === 'cubrir-cuotas' || esPagoDeCuotasCompletas(rep) || rep.anteriores.length > 0);
+        if (reparte) {
+            if (simular) {
+                salida.reparto = { ...rep, aplicado: false };
+                filas = aplicarCambiosAFilas(filas, rep.cambios);
+            } else {
+                salida.reparto = await aplicarReparto(rep, { origen, aplicadoPor });
+                filas = ordenarCuotas((await LoanPayment.findAll({ where: { idVm } })).map(aPlano));
+            }
+        }
+    }
+
+    // Lo que quede, si queda algo, es un abono a capital: con el reparto ya hecho,
+    // `planificarPrestamo` solo ve el resto.
+    try {
+        const plan = await planificarPrestamo({ idVm, politica, anio, cuotas: filas, respetarReversion, intencion: 'abonar-capital' });
+        salida.abono = plan;
+        if (plan.aplicable && !simular) salida.abonoAplicado = await aplicarPlan(plan, { origen, aplicadoPor });
+    } catch (err) {
+        // Con el reparto YA confirmado, un fallo del abono del resto no puede borrar lo
+        // que sí se hizo: se devuelve el reparto y se marca que el resto quedó pendiente.
+        // Sin reparto hecho, el llamador cuenta el fallo entero.
+        if (simular || !salida.reparto || !salida.reparto.aplicado) throw err;
+        console.error('[ABONOS] %s: el reparto se aplicó, pero el abono del resto falló:', idVm, err.message);
+        salida.abonoFallo = true;
+    }
+    return salida;
+}
+
+/** Lo que se le enseña al administrador de una resolución: sin planes completos, solo lo que decide. */
+function resumirResolucion(r) {
+    const salida = { reparto: null, abono: null, bloqueo: null };
+    const rep = r.reparto;
+    if (rep) {
+        salida.reparto = {
+            cuotasSaldadas: rep.resumen.cuotasSaldadas,
+            cuotasCompletadas: rep.resumen.cuotasCompletadas,
+            repartido: rep.resumen.repartido,
+            sobrante: rep.resumen.sobrante,
+            cancelaElCredito: rep.resumen.cancelaElCredito,
+            sobranteADevolver: rep.resumen.sobranteADevolver,
+            cuotas: [
+                ...rep.anteriores.map((a) => ({ numero: a.numero, cuota: a.cuota, valor: a.valor, completa: true })),
+                ...rep.saldadas.map((a) => ({ numero: a.numero, cuota: a.cuota, valor: a.valor, completa: false })),
+            ],
+        };
+    }
+    const ab = r.abono;
+    if (ab) {
+        if (ab.aplicable) {
+            const primera = ab.cambios.find((c) => c.estado === 'Pendiente' && !c.cancelar && c.despues.valorCuotaVariable > 0);
+            salida.abono = {
+                excedente: ab.resumen.excedente,
+                politica: ab.politica,
+                ahorroInteres: ab.resumen.ahorroInteres,
+                interesReintegrado: ab.resumen.interesReintegrado,
+                cuotasAntes: ab.resumen.cuotasAntes,
+                cuotasDespues: ab.resumen.cuotasDespues,
+                sobrante: ab.resumen.sobrante,
+                cancelaElCredito: ab.cancelaElCredito,
+                nuevaCuota: primera ? { numero: primera.itemQuantity, antes: primera.antes.valorCuotaVariable, despues: primera.despues.valorCuotaVariable } : null,
+            };
+        } else if (!ab.yaAlDia) {
+            salida.bloqueo = {
+                motivo: ab.motivo,
+                hallazgo: (ab.diagnostico && ab.diagnostico.hallazgo) || null,
+                fueraDePeriodo: Boolean(ab.fueraDePeriodo),
+                revertido: Boolean(ab.revertido),
+                aFavorDelSocio: ab.aFavorDelSocio || 0,
+            };
+        }
+    }
+    return salida;
+}
+
+/**
+ * Qué pasaría al guardar este pago, sin guardarlo.
+ *
+ * Toma las cuotas del préstamo, anota el pago como lo dejaría el formulario
+ * (cuota pagada, saldo final recalculado y con tope en cero) y pregunta al mismo
+ * código que lo aplicará de verdad. Devuelve el resultado según cada intención
+ * posible, para que el formulario muestre la que el servidor aplicaría por su
+ * cuenta y deje al administrador elegir la otra cuando hay dos.
+ */
+async function previsualizarPago({ idVm, cuotaId, valorCuotaPago, fechaPagoMax = null, politica = null }) {
+    const filas = (await LoanPayment.findAll({ where: { idVm } })).map(aPlano);
+    const objetivo = filas.find((c) => c.id === cuotaId);
+    if (!objetivo) return { ok: false, motivo: 'No encuentro esa cuota en el préstamo.' };
+
+    const pagado = num(valorCuotaPago);
+    const valor = num(objetivo.valorCuotaVariable);
+    const hipotetica = { ...objetivo, estado: 'Pago', valorCuotaPago: pagado, ...(fechaPagoMax ? { fechaPagoMax } : {}) };
+    hipotetica.saldoFinal = saldoPorPago(hipotetica);
+    const hipotesis = filas.map((c) => (c.id === cuotaId ? hipotetica : c));
+
+    const excedente = redondear(pagado - valor);
+    // Lo que hacía falta para cancelar el crédito entero en esta cuota.
+    const hastaCancelar = redondear(num(objetivo.saldoInicial) + num(objetivo.valorInteresesAmortizados));
+    const base = {
+        ok: true, valorCuota: valor, pagado,
+        excedente: excedente > TOLERANCIA ? excedente : 0,
+        sobreLaDeuda: pagado > hastaCancelar + TOLERANCIA ? redondear(pagado - hastaCancelar) : 0,
+    };
+    if (!(excedente > TOLERANCIA)) return { ...base, decision: 'nada' };
+
+    // Una reversión anterior frena al barrido, no a quien registra el pago ahora:
+    // al guardar, una cuota que pasa a «Pago» lo pide expresamente.
+    const respetarReversion = String(objetivo.estado) === 'Pago';
+    const comun = { idVm, politica, cuotas: hipotesis, simular: true, respetarReversion };
+    const automatica = await resolverPagoConExcedente({ ...comun });
+    const cubrir = await resolverPagoConExcedente({ ...comun, intencion: 'cubrir-cuotas' });
+    const abonar = await resolverPagoConExcedente({ ...comun, intencion: 'abonar-capital' });
+
+    const puedeCubrir = Boolean(cubrir.reparto);
+    return {
+        ...base,
+        // Lo que el servidor haría si el administrador no dice nada.
+        decision: automatica.reparto ? 'cubrir-cuotas' : 'abonar-capital',
+        opciones: { puedeCubrir, puedeAbonar: true },
+        cubrir: puedeCubrir ? resumirResolucion(cubrir) : null,
+        abonar: resumirResolucion(abonar),
+        automatica: resumirResolucion(automatica),
+    };
 }
 
 /** Una observación sin la nota que el reajuste le antepone a la cuota abonada. */
@@ -524,7 +862,7 @@ async function revertir(registroId, { revertidoPor = 'sistema', transaction: ext
     }
 
     const filas = JSON.parse(registro.estadoAnterior || '[]');
-    const t = externa || await sequelize.transaction({ type: 'IMMEDIATE' });
+    const t = externa || await abrirTransaccion();
     try {
         for (const fila of filas) {
             const destino = await LoanPayment.findByPk(fila.id, { transaction: t });
@@ -538,7 +876,9 @@ async function revertir(registroId, { revertidoPor = 'sistema', transaction: ext
                 // Un reparto no cancela cuotas: las salda. Al revertirlo hay que
                 // devolverlas al estado que tenían, o quedarían pagadas sin dinero.
                 datos.estado = fila.estado;
-                datos.observaciones = null;
+                // Los repartos nuevos guardan las observaciones que había; los
+                // antiguos no, y a esas se les quita la nota del reparto.
+                if (!Object.prototype.hasOwnProperty.call(fila.antes || {}, 'observaciones')) datos.observaciones = null;
             }
             await destino.update(datos, { transaction: t });
         }
@@ -557,6 +897,22 @@ async function revertir(registroId, { revertidoPor = 'sistema', transaction: ext
                     await abonada.update({ observaciones: sinNotaDeAbono(obs) }, { transaction: t });
                 }
             }
+        }
+        // Un préstamo cancelado con cuotas otra vez pendientes es una contradicción:
+        // si el reajuste que se deshace fue el que lo cerró, se reabre. No se mira
+        // solo la marca que dejó el reajuste, porque otra revisión pudo cerrarlo
+        // antes y entonces la marca no existe; «cancelado con cuotas por pagar» no
+        // puede ser el estado de nadie, así que basta con eso.
+        const anotado = resumenDe(registro);
+        const prestamo = await DisbursedLoan.findOne({ where: { idVm: registro.idVm }, transaction: t });
+        if (prestamo && String(prestamo.estado || '').trim() === 'Cancelado') {
+            const porPagar = await LoanPayment.count({ where: { idVm: registro.idVm, estado: { [Op.ne]: 'Pago' } }, transaction: t });
+            // Un préstamo cancelado por refinanciación NO se reabre aquí: reabrirlo dejaría
+            // al socio con dos créditos vivos. Deshacer un retanqueo es otra operación.
+            const refinanciado = await LoanPayment.count({
+                where: { idVm: registro.idVm, observaciones: { [Op.like]: '%refinanciación %' } }, transaction: t,
+            });
+            if (porPagar > 0 && refinanciado === 0) await reabrirPrestamo(registro.idVm, anotado.estadoPrestamoAnterior, t);
         }
         await registro.update({ revertidoEn: new Date(), revertidoPor: String(revertidoPor) }, { transaction: t });
         if (!externa) await t.commit();
@@ -688,7 +1044,20 @@ async function barrer({ anio = anioBogota(), aplicar = false, origen = 'barrido'
                 // `revertido` viaja aparte del motivo: esos no están bloqueados por
                 // sus cifras sino por una decisión, y la pantalla ofrece volver a
                 // aplicarlos en vez de solo listarlos.
-                else resultado.bloqueados.push({ idVm, motivo: plan.motivo, excedente: plan.excedente || 0, revertido: Boolean(plan.revertido) });
+                else {
+                    // «Cubrir cuotas» es la salida de un pago de cuotas completas o que
+                    // completa atrasos; se ofrece también a los bloqueados por otro
+                    // motivo si el reparto sí se puede hacer, que es lo que de verdad
+                    // los destraba.
+                    const rep = plan.sugiereReparto ? null : await planificarReparto({ idVm, anio }).catch(() => null);
+                    resultado.bloqueados.push({
+                        idVm, motivo: plan.motivo, excedente: plan.excedente || 0, revertido: Boolean(plan.revertido),
+                        sugiereReparto: Boolean(plan.sugiereReparto),
+                        repartible: Boolean(plan.sugiereReparto || (rep && rep.aplicable)),
+                        hallazgo: (plan.diagnostico && plan.diagnostico.hallazgo) || null,
+                        aFavorDelSocio: plan.aFavorDelSocio || 0,
+                    });
+                }
                 continue;
             }
             if (!aplicar) { resultado.pendientes.push(plan); continue; }
@@ -861,6 +1230,8 @@ module.exports = {
     anioBogota,
     planificarReparto,
     aplicarReparto,
+    resolverPagoConExcedente,
+    previsualizarPago,
     mensajeParaElSocio,
     resolverPolitica,
     guardarPolitica,
