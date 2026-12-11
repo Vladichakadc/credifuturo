@@ -6,12 +6,7 @@ import { NOMBRE_MES } from '../../utils/reparto';
 import { pesos } from '../../utils/pesos';
 
 const fmt = pesos;
-const fmtCorto = (n) => {
-    const v = Math.abs(Number(n) || 0);
-    if (v >= 1_000_000) return `$${(n / 1_000_000).toFixed(1).replace('.', ',')}M`;
-    if (v >= 1_000) return `$${Math.round(n / 1_000)}k`;
-    return `$${Math.round(n)}`;
-};
+const fmtCorto = pesos;
 
 /**
  * El peso de cada mes de ahorro del socio.
@@ -67,7 +62,7 @@ export default function PesoPorMes({ porMes = [], periodo, altura = 240 }) {
                     {/* Arranca en cero siempre: recortar la base exageraría la
                         diferencia entre un mes y otro. */}
                     <YAxis tickFormatter={fmtCorto} tick={{ fontSize: 10, fill: '#9ca3af' }}
-                        axisLine={false} tickLine={false} width={52} />
+                        axisLine={false} tickLine={false} width={80} />
                     <Tooltip
                         cursor={{ fill: 'rgba(0,0,0,.04)' }}
                         contentStyle={{ borderRadius: 12, border: '1px solid #e5e7eb', fontSize: 12, boxShadow: '0 8px 24px rgba(0,0,0,.08)' }}

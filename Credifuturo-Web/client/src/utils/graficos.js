@@ -211,3 +211,21 @@ export function desgloseScore(componentes) {
     const conFalta = filas.filter((f) => f.falta > 0.05).sort((a, b) => b.falta - a.falta);
     return { filas, penalizacion, oportunidad: conFalta[0] || null, maximo: filas.reduce((t, f) => t + f.max, 0) };
 }
+
+/**
+ * Cómo dibujar una cifra larga encima de su barra sin montarse sobre la vecina. Los gráficos
+ * llevan sus números a la vista (no solo en el tooltip), así que nunca se esconde: primero se
+ * achica la letra hasta 7 px para que quepa en su hueco; si aun así no cabe (muchas barras en
+ * un teléfono), las etiquetas se escalonan, una arriba y la siguiente un renglón más arriba,
+ * con lo que cada una tiene el doble de ancho. `cuantos` es el número de categorías del eje X;
+ * el hueco es el ancho del gráfico (menos ~100 px de eje y márgenes) repartido entre ellas.
+ */
+export const acomodarEtiqueta = ({ texto, fontSize, index, cuantos, lienzo, barra = 0 }) => {
+    const largo = String(texto).length * 0.56;
+    const hueco = cuantos > 0 && lienzo > 0 ? Math.max(barra, (lienzo - 100) / cuantos) - 4 : 0;
+    if (!hueco || largo * fontSize <= hueco) return { tamano: fontSize, subir: 0 };
+    const tamano = Math.max(7, Math.min(fontSize, hueco / largo));
+    if (largo * tamano <= hueco) return { tamano, subir: 0 };
+    const tamano2 = Math.max(7, Math.min(fontSize, (2 * hueco) / largo));
+    return { tamano: tamano2, subir: Number(index) % 2 ? tamano2 + 2 : 0 };
+};

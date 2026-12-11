@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, Cell } from 'recharts';
 import { pesos } from '../../utils/pesos';
+import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
 const fmtCOP = pesos;
 
@@ -309,7 +310,7 @@ const UserContributionsListPage = () => {
                             ) : (
                                 <div style={{ height: stats.barData.length === 1 ? 140 : 200 }}>
                                     <ResponsiveContainer width="100%" height="100%">
-                                        <BarChart data={stats.barData} margin={{ top: 28, right: 16, left: 8, bottom: 4 }} barSize={stats.barData.length <= 3 ? 48 : 36}>
+                                        <BarChart data={stats.barData} margin={{ top: 38, right: 16, left: 8, bottom: 4 }} barSize={stats.barData.length <= 3 ? 48 : 36}>
                                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
                                             <XAxis
                                                 dataKey="anio"
@@ -319,20 +320,15 @@ const UserContributionsListPage = () => {
                                             <YAxis
                                                 axisLine={false} tickLine={false}
                                                 tick={{ fill: '#9ca3af', fontSize: 10 }}
-                                                tickFormatter={v => `$${(v / 1000).toFixed(0)}k`}
-                                                width={52}
+                                                tickFormatter={pesos}
+                                                width={80}
                                             />
                                             <Tooltip content={<BarTooltip />} cursor={{ fill: '#f0fdf4' }} />
                                             <Bar dataKey="valor" radius={[6, 6, 0, 0]}>
                                                 {stats.barData.map((_, i) => (
                                                     <Cell key={i} fill={BAR_COLORS[i % BAR_COLORS.length]} />
                                                 ))}
-                                                <LabelList
-                                                    dataKey="valor"
-                                                    position="top"
-                                                    style={{ fill: '#374151', fontSize: 10, fontWeight: 700 }}
-                                                    formatter={v => fmtCOP(v)}
-                                                />
+                                                <LabelList dataKey="valor" content={<EtiquetaBarraPesos tamano={10} peso={700} color="#374151" cuantos={stats.barData.length} />} />
                                             </Bar>
                                         </BarChart>
                                     </ResponsiveContainer>

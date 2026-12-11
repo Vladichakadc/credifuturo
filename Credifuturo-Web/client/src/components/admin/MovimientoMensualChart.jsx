@@ -25,7 +25,7 @@ const MovimientoMensualChart = ({ serie, subtitulo = 'Abonos en verde · retiros
                     <XAxis dataKey="label" axisLine={false} tickLine={false}
                         tick={{ fill: '#94a3b8', fontSize: 9.5, fontWeight: 600 }} minTickGap={14} />
                     <YAxis axisLine={false} tickLine={false} tickFormatter={fmtCorto}
-                        tick={{ fill: '#94a3b8', fontSize: 10 }} width={52} />
+                        tick={{ fill: '#94a3b8', fontSize: 10 }} width={80} />
                     <RechartsTooltip
                         content={({ active, payload, label }) => {
                             if (active && payload && payload.length) {

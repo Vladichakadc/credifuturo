@@ -288,8 +288,8 @@ const ClientDetailPage = () => {
                                     tick={{ fontSize: 11, fill: '#9ca3af' }}
                                     tickLine={false}
                                     axisLine={false}
-                                    width={70}
-                                    tickFormatter={(v) => v >= 1000 ? `${pesos((v / 1000))}k` : `$${v}`}
+                                    width={88}
+                                    tickFormatter={pesos}
                                 />
                                 <Tooltip
                                     cursor={{ fill: 'rgba(16,185,129,0.06)' }}

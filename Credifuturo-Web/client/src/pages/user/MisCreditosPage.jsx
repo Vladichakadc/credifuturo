@@ -16,9 +16,10 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 import AmortizacionCredito from '../../components/user/AmortizacionCredito';
 import EstadoPrestamosSection from '../../components/EstadoPrestamosSection';
 import { pesos } from '../../utils/pesos';
+import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
 const fmtCOP = pesos;
-const fmtCorto = (v) => { const n = Number(v) || 0; if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1).replace('.', ',')}M`; if (n >= 1_000) return `$${Math.round(n / 1_000)}k`; return `$${n}`; };
+const fmtCorto = pesos;
 
 const LOAN_BAR_COLORS = ['#166534', '#fbbf24', '#1a7a42', '#d97706', '#2d9652', '#f5c518', '#052e16'];
 
@@ -641,14 +642,14 @@ const MisCreditosPage = () => {
                                         ) : (
                                             <div style={{ height: loanStats.barData.length <= 2 ? 160 : 220 }}>
                                                 <ResponsiveContainer width="100%" height="100%">
-                                                    <BarChart data={loanStats.barData} margin={{ top: 30, right: 16, left: 8, bottom: 4 }} barSize={loanStats.barData.length <= 4 ? 44 : 32}>
+                                                    <BarChart data={loanStats.barData} margin={{ top: 40, right: 16, left: 8, bottom: 4 }} barSize={loanStats.barData.length <= 4 ? 44 : 32}>
                                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
                                                         <XAxis dataKey="id" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 11, fontWeight: 600 }} />
-                                                        <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 10 }} tickFormatter={v => `$${(v / 1000000).toFixed(1)}M`} width={56} />
+                                                        <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 10 }} tickFormatter={pesos} width={80} />
                                                         <Tooltip content={<LoanBarTooltip />} cursor={{ fill: '#f0fdf4' }} />
                                                         <Bar dataKey="valor" radius={[6, 6, 0, 0]}>
                                                             {loanStats.barData.map((_, i) => <Cell key={i} fill={LOAN_BAR_COLORS[i % LOAN_BAR_COLORS.length]} />)}
-                                                            <LabelList dataKey="valor" position="top" style={{ fill: '#374151', fontSize: 10, fontWeight: 700 }} formatter={v => fmtCOP(v)} />
+                                                            <LabelList dataKey="valor" content={<EtiquetaBarraPesos tamano={10} peso={700} color="#374151" cuantos={loanStats.barData.length} />} />
                                                         </Bar>
                                                     </BarChart>
                                                 </ResponsiveContainer>

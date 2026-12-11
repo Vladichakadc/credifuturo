@@ -451,11 +451,7 @@ const AccountSummaryChart = ({ stats }) => {
         { name: 'Aportes', value: stats?.totalInitialContributions || 0, color: '#f59e0b' },
     ].filter(d => d.value > 0);
 
-    const fmtShort = (v) => {
-        if (v >= 1000000) return `$${(v / 1000000).toFixed(1)}M`;
-        if (v >= 1000) return `$${(v / 1000).toFixed(0)}k`;
-        return `$${v}`;
-    };
+    const fmtShort = pesos;
     const fmtFull = pesos;
 
     if (!stats || stats.totalAhorradoGeneral === 0) return null;
@@ -473,7 +469,7 @@ const AccountSummaryChart = ({ stats }) => {
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10, fontWeight: 600 }} dy={6} />
-                        <YAxis tickFormatter={fmtShort} axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 10 }} width={55} />
+                        <YAxis tickFormatter={fmtShort} axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 10 }} width={80} />
                         <RechartsTooltip cursor={{ fill: 'rgba(99,102,241,0.04)', radius: 8 }} content={<PowerBITooltip showLabel={false} />} />
                         <Bar dataKey="valor" radius={[8, 8, 4, 4]} isAnimationActive={false}
                             label={{ position: 'top', fill: '#334155', fontSize: 11, fontWeight: 700, formatter: fmtFull, offset: 8 }}>
@@ -538,7 +534,7 @@ const MonthlySavingsTrendChart = ({ data }) => {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 9, fontWeight: 600 }} interval={0} padding={{ left: 10, right: 10 }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#cbd5e1', fontSize: 9 }} tickFormatter={(v) => v > 0 ? `$${(v / 1000).toFixed(0)}k` : '0'} width={45} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#cbd5e1', fontSize: 9 }} tickFormatter={(v) => (v > 0 ? pesos(v) : '$0')} width={74} />
                     <RechartsTooltip content={<PowerBITooltip />} />
                     <Area type="monotone" dataKey="monto" name="Ahorro Mensual" stroke="#6366f1" strokeWidth={2.5} fillOpacity={1} fill="url(#areaGradAcct)" isAnimationActive={false}
                         dot={(props) => {

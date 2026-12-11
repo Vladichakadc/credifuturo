@@ -64,15 +64,8 @@ const TABLE_COLUMNS = [
 ];
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
-const fmtCOP = (n, compact = false) => {
-    const val = Number(n) || 0;
-    if (compact) {
-        if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(1)}M`;
-        if (val >= 1_000) return `$${Math.round(val / 1_000)}k`;
-        return `$${val}`;
-    }
-    return `${pesos(val)}`;
-};
+// Siempre el formato completo («$1.206.913»), también en el gráfico.
+const fmtCOP = (n) => pesos(n);
 
 const ITEMS_PER_PAGE = 25;
 
@@ -405,7 +398,7 @@ const InitialContributionsListPage = () => {
                                         tick={{ fill: '#9ca3af', fontSize: 11, fontWeight: 600 }} />
                                     <YAxis axisLine={false} tickLine={false}
                                         tick={{ fill: '#d1d5db', fontSize: 10 }}
-                                        tickFormatter={v => fmtCOP(v, true)} />
+                                        tickFormatter={v => fmtCOP(v, true)} width={80} />
                                     <Tooltip content={<BarTooltip />} cursor={{ fill: '#f0fdf4', radius: 6 }} />
                                     <Bar dataKey="val" radius={[8, 8, 0, 0]}>
                                         {stats.chartData.map((_, i) => (

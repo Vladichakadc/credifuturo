@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
 import { darFormatoPesos } from '../../utils/excelUtils';
+import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
 /**
  * DetalleCuentaPage — vista única de Ahorros del socio.
@@ -878,7 +879,7 @@ const DetalleCuentaPage = () => {
                                     <LineChart data={trend12.rows} margin={{ top: 26, right: 24, left: 8, bottom: 4 }}>
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
                                         <XAxis dataKey="mes" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 11 }} />
-                                        <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 10 }} tickFormatter={v => `$${(v / 1000).toFixed(0)}k`} width={52} />
+                                        <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 10 }} tickFormatter={pesos} width={80} />
                                         <RTooltip formatter={(v) => fmt(v)} labelFormatter={(l) => `Mes ${l}`} contentStyle={{ borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 12 }} />
                                         {trend12.avg > 0 && <ReferenceLine y={trend12.avg} stroke="#94a3b8" strokeDasharray="4 4" label={{ value: `Prom: ${fmt(trend12.avg)}`, position: 'insideTopRight', fill: '#94a3b8', fontSize: 10 }} />}
                                         <Line type="monotone" dataKey="valor" name="Neto acreditado" stroke="#166534" strokeWidth={2.5} dot={{ fill: '#166534', r: 4 }} activeDot={{ r: 6 }} />
@@ -895,13 +896,13 @@ const DetalleCuentaPage = () => {
                             </h2>
                             <div className="flex-1 min-h-[180px]">
                                 <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={porAnio} margin={{ top: 26, right: 20, left: 8, bottom: 4 }}>
+                                    <BarChart data={porAnio} margin={{ top: 36, right: 20, left: 8, bottom: 4 }}>
                                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
                                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} />
-                                        <YAxis axisLine={false} tickLine={false} tickFormatter={v => v > 0 ? `$${(v / 1000000).toFixed(1)}M` : '$0'} tick={{ fill: '#9ca3af', fontSize: 10 }} width={48} />
+                                        <YAxis axisLine={false} tickLine={false} tickFormatter={pesos} tick={{ fill: '#9ca3af', fontSize: 10 }} width={80} />
                                         <RTooltip formatter={(v) => [fmt(v), 'Ahorros']} cursor={{ fill: 'rgba(22,101,52,0.06)' }} contentStyle={{ borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 12 }} />
                                         <Bar dataKey="ahorros" fill="#166534" radius={[4, 4, 0, 0]}>
-                                            <LabelList dataKey="ahorros" position="top" fill="#052e16" fontSize={10} fontWeight="bold" formatter={(v) => fmt(v)} />
+                                            <LabelList dataKey="ahorros" content={<EtiquetaBarraPesos tamano={10} peso={700} color="#052e16" cuantos={porAnio.length} />} />
                                         </Bar>
                                     </BarChart>
                                 </ResponsiveContainer>

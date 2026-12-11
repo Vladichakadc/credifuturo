@@ -65,7 +65,7 @@ export default function GraficoReparto({ filas = [], yoId = null, monto = 0, onS
         <div>
             {/* ── Una barra por socio ── */}
                 <ResponsiveContainer width="100%" height={Math.max(200, datos.length * 30 + 58)}>
-                    <BarChart data={datos} layout="vertical" margin={{ top: 18, right: 64, left: 4, bottom: 4 }}>
+                    <BarChart data={datos} layout="vertical" margin={{ top: 18, right: 84, left: 4, bottom: 4 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" horizontal={false} />
                         {/* Arranca en cero: recortar la base exageraría la diferencia
                             entre un socio y otro, que es justo lo que este gráfico

@@ -416,11 +416,7 @@ export const AccountSummaryChart = ({ stats }) => {
         { name: 'Aportes', value: stats?.totalInitialContributions || 0, color: '#f59e0b' },
     ].filter(d => d.value > 0), [stats]);
 
-    const fmtShort = (v) => {
-        if (v >= 1000000) return `$${(v / 1000000).toFixed(1).replace('.', ',')}M`;
-        if (v >= 1000) return `$${(v / 1000).toFixed(0)}k`;
-        return `$${v}`;
-    };
+    const fmtShort = pesos;
 
     const renderPieLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
         if (percent < 0.07) return null;
@@ -455,7 +451,7 @@ export const AccountSummaryChart = ({ stats }) => {
                         <XAxis dataKey="name" axisLine={false} tickLine={false}
                             tick={{ fill: '#64748b', fontSize: 10, fontWeight: 600 }} dy={6} />
                         <YAxis tickFormatter={fmtShort} axisLine={false} tickLine={false}
-                            tick={{ fill: '#94a3b8', fontSize: 10 }} width={55} domain={[0, 'auto']} />
+                            tick={{ fill: '#94a3b8', fontSize: 10 }} width={80} domain={[0, 'auto']} />
                         <RechartsTooltip cursor={{ fill: 'rgba(22,101,52,0.05)', radius: 8 }}
                             content={<PowerBITooltip showLabel={false} />} />
                         <Bar dataKey="valor" radius={[10, 10, 3, 3]} isAnimationActive={false}
@@ -519,19 +515,8 @@ export const MonthlySavingsTrendChart = ({ data, availableYears, selectedYear })
     const OTHER_COLORS = ['#f59e0b', '#94a3b8', '#cbd5e1'];
 
     // Formateadores con signo: las devoluciones (negativos) se muestran, no se ocultan
-    const fmtLabel = (v) => {
-        if (!v || v === 0) return '';
-        const abs = Math.abs(v), s = v < 0 ? '−' : '';
-        if (abs >= 1000000) return `${s}$${(abs / 1000000).toFixed(1).replace('.0', '')}M`;
-        if (abs >= 1000)    return `${s}$${(abs / 1000).toFixed(0)}k`;
-        return `${s}$${abs}`;
-    };
-    const fmtTick = (v) => {
-        if (!v || v === 0) return '$0';
-        const abs = Math.abs(v), s = v < 0 ? '−' : '';
-        if (abs >= 1000000) return `${s}$${(abs / 1000000).toFixed(1)}M`;
-        return `${s}$${(abs / 1000).toFixed(0)}k`;
-    };
+    const fmtLabel = (v) => (!v ? '' : pesos(v));
+    const fmtTick = pesos;
 
     // Solo los meses SIN movimiento (0) pasan a null para no dibujar línea plana falsa.
     // Los negativos (retiros/devoluciones) se conservan: son eventos financieros reales.
@@ -620,7 +605,7 @@ export const MonthlySavingsTrendChart = ({ data, availableYears, selectedYear })
                         tickFormatter={fmtTick}
                         domain={[(dataMin) => Math.min(0, dataMin || 0), 'auto']}
                         allowDataOverflow={false}
-                        width={50} />
+                        width={80} />
 
                     <RechartsTooltip content={<PowerBITooltip />} />
 

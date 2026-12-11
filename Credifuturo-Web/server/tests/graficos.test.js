@@ -236,3 +236,22 @@ test('desglose del score: la oportunidad es el componente con más puntos por ga
     assert.equal(desgloseScore([comp('a', 35, 35)]).oportunidad, null);
     assert.equal(desgloseScore(null).filas.length, 0);
 });
+
+test('acomodarEtiqueta: una cifra que no cabe se achica y luego se escalona, nunca se esconde', async () => {
+    const { acomodarEtiqueta } = await cargar();
+    // Cabe: queda igual.
+    assert.deepEqual(acomodarEtiqueta({ texto: '$1.234.567', fontSize: 10, index: 1, cuantos: 4, lienzo: 700 }), { tamano: 10, subir: 0 });
+    // Sin datos del lienzo no se toca.
+    assert.deepEqual(acomodarEtiqueta({ texto: '$1.234.567', fontSize: 10, index: 1, cuantos: 12, lienzo: 0 }), { tamano: 10, subir: 0 });
+    // Un poco justo: letra más chica, sin escalonar.
+    const justo = acomodarEtiqueta({ texto: '$1.234.567', fontSize: 10, index: 1, cuantos: 12, lienzo: 760 });
+    assert.ok(justo.tamano < 10 && justo.tamano >= 7);
+    assert.equal(justo.subir, 0);
+    // Doce meses en un teléfono: se escalonan; las pares abajo, las impares un renglón arriba.
+    const par = acomodarEtiqueta({ texto: '$12.345.678', fontSize: 10, index: 0, cuantos: 12, lienzo: 360 });
+    const impar = acomodarEtiqueta({ texto: '$12.345.678', fontSize: 10, index: 1, cuantos: 12, lienzo: 360 });
+    assert.equal(par.subir, 0);
+    assert.ok(impar.subir > 0);
+    assert.ok(par.tamano >= 7);
+});
+

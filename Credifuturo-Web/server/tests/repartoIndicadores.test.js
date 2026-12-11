@@ -1,7 +1,7 @@
 /**
  * Pruebas de las cifras de la cabecera del Reparto de Utilidades
- * (client/src/utils/repartoIndicadores.js) y del formato corto de pesos
- * (fmtCorto en client/src/utils/savingsSeries.js).
+ * (client/src/utils/repartoIndicadores.js) y del formato de pesos de las
+ * etiquetas de los gráficos (fmtCorto en client/src/utils/savingsSeries.js).
  *
  *     npm test            (desde Credifuturo-Web/server)
  *
@@ -84,15 +84,17 @@ test('pctCo escribe con coma decimal', async () => {
     assert.equal(pctCo(0.1, 1), '10,0%');
 });
 
-test('fmtCorto: los cortes se miden sobre la cifra redondeada', async () => {
+test('fmtCorto: las etiquetas de los gráficos van en pesos completos', async () => {
+    // Antes era un formato corto («$1,0M», «$250k»); desde dic. 2026 el gráfico muestra la
+    // cifra completa, igual que el resto de la app.
     const { fmtCorto } = await cargar('savingsSeries.js');
-    assert.equal(fmtCorto(999_600), '$1,0M');  // antes «$1000k»
-    assert.equal(fmtCorto(999_499), '$999k');
-    assert.equal(fmtCorto(12_345_678), '$12,3M');
-    assert.equal(fmtCorto(999.6), '$1k');      // antes «$999.6»
-    assert.equal(fmtCorto(12.4), '$12');       // antes «$12.4»
-    assert.equal(fmtCorto(-250_000), '−$250k');
-    assert.equal(fmtCorto(-0.2), '$0');        // sin «−$0»
+    assert.equal(fmtCorto(999_600), '$999.600');
+    assert.equal(fmtCorto(999_499), '$999.499');
+    assert.equal(fmtCorto(12_345_678), '$12.345.678');
+    assert.equal(fmtCorto(999.6), '$1.000');
+    assert.equal(fmtCorto(12.4), '$12');
+    assert.equal(fmtCorto(-250_000), '-$250.000');
+    assert.equal(fmtCorto(-0.2), '$0');        // sin «-$0»
     assert.equal(fmtCorto(0), '$0');
     assert.equal(fmtCorto(null), '$0');
 });

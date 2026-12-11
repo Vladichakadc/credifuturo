@@ -9,6 +9,7 @@ import { COLOR_CONCEPTO, ticksBonitos, tendenciaMismoCorte, textoCorte, acumulad
 import AhorroAcumulado from '../../components/user/AhorroAcumulado';
 import { hoyISO } from '../../utils/fechas';
 import { pesos } from '../../utils/pesos';
+import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
 const StatCard = ({ title, value, description, icon: Icon, color, isDark = false, textColor }) => (
     <Card className="transition-all duration-200 overflow-hidden relative">
@@ -171,7 +172,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
                                             <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e5e7eb" />
                                             <XAxis type="number" domain={[0, topeComparacion]} ticks={ticksComparacion} axisLine={false} tickLine={false}
                                                 tick={{ fill: '#9ca3af', fontSize: 11 }}
-                                                tickFormatter={(v) => v === 0 ? '$0' : v >= 1000000 ? `$${+(v / 1000000).toFixed(1)}M`.replace('.', ',') : `$${Math.round(v / 1000)}k`} />
+                                                tickFormatter={pesos} />
                                             <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} width={84} tick={{ fill: "#374151", fontSize: 12, fontWeight: 600 }} />
                                             <Tooltip content={<TooltipComparacion />} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
                                             <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={34} animationDuration={900}>
@@ -201,7 +202,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
                         ) : (
                             <div className="h-[260px] w-full">
                                 <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={savingsData} margin={{ top: 25, right: 10, left: 0, bottom: 0 }}>
+                                    <BarChart data={savingsData} margin={{ top: 35, right: 10, left: 0, bottom: 0 }}>
                                         <defs>
                                             <linearGradient id="barGradBI" x1="0" y1="0" x2="0" y2="1">
                                                 <stop offset="0%" stopColor="#10b981" />
@@ -213,15 +214,15 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
                                         <YAxis
                                             axisLine={false}
                                             tickLine={false}
-                                            width={48}
+                                            width={88}
                                             domain={[0, ticksAhorro.tope]}
                                             ticks={ticksAhorro.ticks}
                                             tick={{ fill: '#9ca3af', fontSize: 11 }}
-                                            tickFormatter={(v) => v === 0 ? '$0' : v >= 1000000 ? `$${+(v / 1000000).toFixed(1)}M`.replace('.', ',') : `$${Math.round(v / 1000)}k`}
+                                            tickFormatter={pesos}
                                         />
                                         <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'rgba(16, 185, 129, 0.05)' }} />
                                         <Bar dataKey="ahorros" fill="url(#barGradBI)" radius={[6, 6, 0, 0]} maxBarSize={45} animationDuration={1500} animationEasing="ease-out">
-                                            <LabelList dataKey="ahorros" position="top" style={{ fill: '#374151', fontSize: 10, fontWeight: 700 }} formatter={(v) => `${pesos(v)}`} offset={8} />
+                                            <LabelList dataKey="ahorros" content={<EtiquetaBarraPesos tamano={10} peso={700} color="#374151" separacion={10} cuantos={savingsData.length} />} />
                                         </Bar>
                                     </BarChart>
                                 </ResponsiveContainer>

@@ -21,6 +21,7 @@ import { hoyISO } from '../../utils/fechas';
 import KpiCard from '../../components/ui/KpiCard';
 import { pesos, miles, leerPesos } from '../../utils/pesos';
 import { PesosInput } from '../../components/ui/PesosInput';
+import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
 const monthNames = [
     'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -121,13 +122,8 @@ const CellValue = ({ column, value }) => {
 // Los tooltips se definen FUERA del panel: dentro, cada render crea un componente
 // nuevo y Recharts lo desmonta y vuelve a montar mientras se pasa el cursor.
 const fmtCOP = pesos;
-// Abreviado ($5,5M, $750k) para las etiquetas y el eje: el importe completo no cabe sobre una barra.
-const fmtCorto = (n) => {
-    const v = Math.abs(Number(n) || 0);
-    if (v >= 1e6) return `$${(v / 1e6).toFixed(1).replace('.', ',')}M`;
-    if (v >= 1e3) return `$${Math.round(v / 1e3)}k`;
-    return `$${Math.round(v)}`;
-};
+// Etiquetas y eje del gráfico con el formato completo de la app («$5.500.000»).
+const fmtCorto = (n) => pesos(Math.abs(Number(n) || 0));
 
 const DonutTooltip = ({ active, payload, total }) => {
     if (!active || !payload || !payload.length) return null;
@@ -495,7 +491,7 @@ const LoansBIPanel = ({
                     <p className="mb-4 text-center text-[11px] text-gray-400">Color pleno = años en la tabla · toca una barra para sumarla o quitarla</p>
                     <div style={{ height: 220 }}>
                         <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={barData} margin={{ top: 20, right: 20, left: 10, bottom: 5 }}>
+                            <BarChart data={barData} margin={{ top: 30, right: 20, left: 10, bottom: 5 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
                                 <XAxis
                                     dataKey="anio"
@@ -505,8 +501,7 @@ const LoansBIPanel = ({
                                 <YAxis
                                     axisLine={false} tickLine={false}
                                     tick={{ fill: '#9ca3af', fontSize: 10 }}
-                                    tickFormatter={fmtCorto}
-                                />
+                                    tickFormatter={fmtCorto} width={80} />
                                 <Tooltip content={<BarTooltip />} cursor={{ fill: '#f0fdf4' }} />
                                 <Bar
                                     dataKey="valor" fill="#10b981" radius={[4, 4, 0, 0]} barSize={52} cursor="pointer"
@@ -518,12 +513,7 @@ const LoansBIPanel = ({
                                             fillOpacity={selectedYears && selectedYears.length > 0 && !selectedYears.includes(parseInt(d.anio, 10)) ? 0.3 : 1}
                                         />
                                     ))}
-                                    <LabelList
-                                        dataKey="valor"
-                                        position="top"
-                                        style={{ fill: '#374151', fontSize: 10, fontWeight: 700 }}
-                                        formatter={v => fmtCorto(v)}
-                                    />
+                                    <LabelList dataKey="valor" content={<EtiquetaBarraPesos tamano={10} peso={700} color="#374151" cuantos={barData.length} />} />
                                 </Bar>
                             </BarChart>
                         </ResponsiveContainer>

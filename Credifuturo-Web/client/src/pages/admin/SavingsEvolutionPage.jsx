@@ -199,7 +199,7 @@ const SavingsEvolutionPage = ({ user }) => {
                                     <XAxis dataKey="label" axisLine={false} tickLine={false}
                                         tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 600 }} minTickGap={18} />
                                     <YAxis axisLine={false} tickLine={false} tickFormatter={fmtCorto}
-                                        tick={{ fill: '#94a3b8', fontSize: 10 }} width={52}
+                                        tick={{ fill: '#94a3b8', fontSize: 10 }} width={80}
                                         domain={[(dataMin) => Math.min(0, dataMin), 'auto']} />
                                     <RechartsTooltip content={<TooltipStock />} />
                                     <Area type="monotone" dataKey="acumCausado" name="Saldo causado"
