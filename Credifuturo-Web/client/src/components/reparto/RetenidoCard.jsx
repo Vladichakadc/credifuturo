@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Archive, Loader2, AlertTriangle } from 'lucide-react';
 import api from '../../config/api';
-
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+import { fmt } from '../../utils/savingsSeries';
 const MESES = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const fechaCorta = (iso) => {
     if (!iso) return '';
@@ -10,7 +9,7 @@ const fechaCorta = (iso) => {
     return `${Number(d)} ${MESES[Number(m)] || ''} ${a}`;
 };
 const reglaEnTexto = (f) => {
-    const cuanto = f.tipo === 'porcentaje' ? `${Number(f.valor)}%` : fmt(f.valor);
+    const cuanto = f.tipo === 'porcentaje' ? `${String(Number(f.valor)).replace('.', ',')}%` : fmt(f.valor);
     return f.alcance === 'porSocio' ? `${cuanto} de cada socio` : `${cuanto} de la ganancia`;
 };
 
@@ -31,7 +30,7 @@ const reglaEnTexto = (f) => {
  * `refrescar` cambia cuando PanelJunta acaba de registrar una retención, para
  * volver a leer la tabla sin recargar la página.
  */
-export default function RetenidoCard({ anio, retenidoEnVivo = 0, refrescar = 0 }) {
+export default function RetenidoCard({ anio, retenidoEnVivo = 0, refrescar = 0, esAnioActual = true }) {
     const [datos, setDatos] = useState(null);
     const [error, setError] = useState('');
 
@@ -59,7 +58,11 @@ export default function RetenidoCard({ anio, retenidoEnVivo = 0, refrescar = 0 }
     }
 
     const delAnio = datos.porAnio.find((f) => f.anio === anio) || null;
-    const difiere = delAnio && Math.round(retenidoEnVivo) !== delAnio.montoRetenido;
+    // Solo se compara en el año en curso: la cifra «en vivo» sale siempre de la
+    // ganancia de HOY, así que frente al registro de un año cerrado siempre
+    // diferiría, y el aviso de «se actualiza al volver a guardar» sería falso —
+    // un año cerrado ya no se puede volver a registrar.
+    const difiere = esAnioActual && delAnio && Math.round(retenidoEnVivo) !== delAnio.montoRetenido;
     const otrosAnios = datos.porAnio.filter((f) => f.anio !== anio);
 
     return (
@@ -68,7 +71,9 @@ export default function RetenidoCard({ anio, retenidoEnVivo = 0, refrescar = 0 }
                 <div className="flex items-center gap-2">
                     <div className="bg-slate-100 rounded-lg p-1.5"><Archive className="h-4 w-4 text-slate-600" /></div>
                     <div>
-                        <h3 className="text-sm font-bold text-gray-800">Total retenido</h3>
+                        <h3 className="text-sm font-bold text-gray-800">
+                            Total retenido{datos.porAnio.length > 1 && <span className="font-normal text-gray-400"> · todos los años</span>}
+                        </h3>
                         <p className="text-[11px] text-gray-500">Lo descontado antes de repartir, tal como quedó registrado.</p>
                     </div>
                 </div>

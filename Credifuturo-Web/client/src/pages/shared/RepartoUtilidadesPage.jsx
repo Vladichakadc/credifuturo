@@ -13,14 +13,9 @@ import PanelJunta from '../../components/reparto/PanelJunta';
 import Retencion from '../../components/reparto/Retencion';
 import RetenidoCard from '../../components/reparto/RetenidoCard';
 import DescuentoSocio from '../../components/reparto/DescuentoSocio';
+import { fmt, fmtCorto } from '../../utils/savingsSeries';
+import { indicadoresCabecera, pctCo } from '../../utils/repartoIndicadores';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
-const fmtCorto = (n) => {
-    const v = Math.abs(Number(n) || 0);
-    if (v >= 1_000_000) return `$${(n / 1_000_000).toFixed(1).replace('.', ',')}M`;
-    if (v >= 1_000) return `$${Math.round(n / 1_000)}k`;
-    return `$${Math.round(n)}`;
-};
 const MESES_LARGO = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const enLetras = (iso) => {
     if (!iso) return '';
@@ -161,12 +156,13 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
 
     const yo = useMemo(() => reparto?.filas.find(f => f.id === datos?.yoId) || null, [reparto, datos]);
 
-    // Lo que rindió el capital que de verdad trabajó. Es la cifra con la que abre
-    // el extracto de cualquier fondo, y ahora es la MISMA que el "Retorno del
-    // Capital" del Panel de Administración: los dos dividen la ganancia de
-    // fundProjection entre el capital ponderado que calcula services/reparto.js.
-    const rentabilidadFondo = reparto?.totalCapitalPonderado > 0
-        ? ganancia.monto / reparto.totalCapitalPonderado : 0;
+    // Las tres cifras de la cabecera (utils/repartoIndicadores.js). La
+    // rentabilidad es lo que rindió el capital que de verdad trabajó: la cifra
+    // con la que abre el extracto de cualquier fondo, y la MISMA que el "Retorno
+    // del Capital" del Panel de Administración (ganancia de fundProjection entre
+    // el capital ponderado de services/reparto.js). El promedio por socio se mide
+    // contra lo que de verdad se reparte, igual que la línea del gráfico.
+    const cab = useMemo(() => indicadoresCabecera(reparto), [reparto]);
     // La del socio se mide sobre lo que AHORRÓ, no sobre lo ponderado: por eso
     // varía según cuándo entró su dinero, que es lo que él puede cambiar.
     const rentabilidadPropia = yo && yo.capitalBase > 0 ? yo.utilidad / yo.capitalBase : 0;
@@ -194,7 +190,6 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     }
 
     const { periodo, puedeVerTodo } = datos;
-    const conParte = reparto.filas.filter(f => f.base > 0).length;
     const esAdmin = (JSON.parse(localStorage.getItem('user') || '{}')).role === 'admin';
     // El gerente gobierna el reparto desde su propia ruta; la Junta que no es
     // admin no tiene otra, así que su panel vive aquí. Pintarlo en los dos sitios
@@ -243,20 +238,58 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                         trabajó, y entre cuántos se divide. El capital ponderado
                         salió de aquí porque ya es el denominador de la
                         rentabilidad, y la fecha de corte la dice el aviso de
-                        abajo — repetirla era decir dos veces lo mismo. */}
+                        abajo — repetirla era decir dos veces lo mismo.
+
+                        Cada tarjeta lleva la cifra corta en grande y la exacta
+                        debajo: en la pantalla con la que se gobierna el reparto,
+                        «$12,3M» sirve para leer de un vistazo pero no para
+                        copiar en un acta. Cuando hay retención o descuentos, el
+                        pie dice también lo que de verdad llega a los socios, sin
+                        cambiar la cifra grande. */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
                         {[
-                            { icono: Coins, etiqueta: 'Ganancia del fondo', valor: fmtCorto(ganancia.monto), pie: `en ${periodo.anio}` },
-                            { icono: TrendingUp, etiqueta: 'Rindió el fondo', valor: `${(rentabilidadFondo * 100).toFixed(2).replace('.', ',')}%`, pie: 'sobre el capital que trabajó' },
-                            { icono: Users, etiqueta: 'Se reparte entre', valor: `${conParte} socios`, pie: `promedio ${fmtCorto(conParte ? ganancia.monto / conParte : 0)}` },
+                            {
+                                icono: Coins, etiqueta: 'Ganancia del fondo', valor: fmtCorto(cab.ganancia),
+                                ayuda: 'Intereses cobrados + rendimiento de la cuenta NU + recargos por mora, tal como los muestra el Panel de Administración.',
+                                pies: [
+                                    // La ganancia del panel es siempre la del año en curso;
+                                    // decir «en 2025» sobre ella sería repartir un año con la
+                                    // ganancia de otro sin avisarlo.
+                                    periodo.esAnioActual === false
+                                        ? { texto: `⚠ es la del año en curso, no la de ${periodo.anio}`, aviso: true }
+                                        : { texto: `${fmt(cab.ganancia)} ${periodo.cerrado ? `en ${periodo.anio}` : `en ${periodo.anio} hasta hoy`}` },
+                                    cab.retenido > 0 ? { texto: `se reparten ${fmt(cab.repartido)}` } : null,
+                                ],
+                            },
+                            {
+                                icono: TrendingUp, etiqueta: 'Rindió el fondo', valor: pctCo(cab.rentabilidad),
+                                ayuda: 'Ganancia del fondo dividida entre el capital ponderado: lo que rindió cada peso por los días que estuvo trabajando.',
+                                pies: [
+                                    { texto: cab.rentabilidad == null ? 'todavía no hay capital que haya trabajado' : 'sobre el capital que trabajó' },
+                                    cab.retenido > 0 && cab.rentabilidadSocios != null
+                                        ? { texto: `a los socios les llega ${pctCo(cab.rentabilidadSocios)}` } : null,
+                                ],
+                            },
+                            {
+                                icono: Users, etiqueta: 'Se reparte entre',
+                                valor: `${cab.receptores} ${cab.receptores === 1 ? 'socio' : 'socios'}`,
+                                ayuda: 'Socios que reciben algo en este reparto. El promedio es lo repartido entre ellos, la misma línea de promedio del gráfico.',
+                                pies: [
+                                    { texto: `promedio ${fmt(cab.promedio)} por socio` },
+                                    cab.sinParte > 0
+                                        ? { texto: `${cab.sinParte} más ${cab.sinParte === 1 ? 'queda' : 'quedan'} en cero por descuento`, aviso: true } : null,
+                                ],
+                            },
                         ].map(k => (
-                            <div key={k.etiqueta} className="bg-white/10 rounded-xl px-3 py-2.5 border border-white/10">
-                                <div className="flex items-center gap-1.5 text-white/60">
-                                    <k.icono className="h-3 w-3" />
-                                    <span className="text-[9px] font-black uppercase tracking-wider">{k.etiqueta}</span>
+                            <div key={k.etiqueta} title={k.ayuda} className="bg-white/10 rounded-xl px-3 py-2.5 border border-white/10">
+                                <div className="flex items-center gap-1.5 text-white/70">
+                                    <k.icono className="h-3.5 w-3.5" />
+                                    <span className="text-[10px] font-black uppercase tracking-wider">{k.etiqueta}</span>
                                 </div>
-                                <p className="text-base font-black mt-0.5 tabular-nums leading-tight">{k.valor}</p>
-                                <p className="text-[9px] text-white/50 leading-tight">{k.pie}</p>
+                                <p className="text-xl font-black mt-0.5 tabular-nums leading-tight">{k.valor}</p>
+                                {k.pies.filter(Boolean).map(p => (
+                                    <p key={p.texto} className={`text-[10px] leading-snug tabular-nums ${p.aviso ? 'text-brand-gold font-bold' : 'text-white/70'}`}>{p.texto}</p>
+                                ))}
                             </div>
                         ))}
                     </div>
@@ -370,7 +403,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                             ganancia={reparto.ganancia} retenido={reparto.retenido} aRepartir={reparto.aRepartir}
                             reparto={reparto} />
                         <div className="mt-3">
-                            <RetenidoCard anio={periodo.anio} refrescar={retencionesVersion}
+                            <RetenidoCard anio={periodo.anio} refrescar={retencionesVersion} esAnioActual={periodo.esAnioActual !== false}
                                 retenidoEnVivo={(reparto.retenido || 0) + (reparto.totalAporteGeneral || 0)} />
                         </div>
                     </div>

@@ -7,7 +7,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "lint": "eslint .",
-    "test": "node --test tests/abonos.test.js tests/informeAbono.test.js tests/pagosAnalitica.test.js tests/porcentaje.test.js tests/ahorros.test.js tests/tasaSocio.test.js tests/deuda.test.js tests/limpiezaAvisosTasa.test.js tests/ahorroPorAnio.test.js tests/graficos.test.js tests/carteraFondo.test.js tests/utilidadesSocio.test.js tests/retenciones.test.js"
+    "test": "node --test tests/abonos.test.js tests/informeAbono.test.js tests/pagosAnalitica.test.js tests/porcentaje.test.js tests/ahorros.test.js tests/tasaSocio.test.js tests/deuda.test.js tests/limpiezaAvisosTasa.test.js tests/ahorroPorAnio.test.js tests/graficos.test.js tests/carteraFondo.test.js tests/utilidadesSocio.test.js tests/retenciones.test.js tests/repartoIndicadores.test.js"
   },
   "dependencies": {
     "archiver": "^8.0.0",
