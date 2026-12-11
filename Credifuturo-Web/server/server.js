@@ -55,6 +55,10 @@ const AbonoAplicado = require('./models/AbonoAplicado');
 // contenedor y la actividad en un Map— y se perdían enteras en cada despliegue.
 const SecurityEvent = require('./models/SecurityEvent');
 const SessionActivity = require('./models/SessionActivity');
+// Lo que el fondo retuvo del reparto de utilidades, año por año. Va aquí por el
+// mismo motivo: es una tabla nueva y sync() solo la crea si el modelo ya está
+// definido cuando corre.
+require('./models/RetencionReparto');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
