@@ -762,6 +762,18 @@ function resumirResolucion(r) {
                 sobrante: ab.resumen.sobrante,
                 cancelaElCredito: ab.cancelaElCredito,
                 nuevaCuota: primera ? { numero: primera.itemQuantity, antes: primera.antes.valorCuotaVariable, despues: primera.despues.valorCuotaVariable } : null,
+                // Cómo quedan los intereses y el valor de cada cuota que cambia: lo que el administrador
+                // quiere ver ANTES de guardar. Las ya pagadas figuran porque su interés también se
+                // recalcula —sobre el saldo real—; las que sobran, como canceladas.
+                cuotas: ab.cambios
+                    .filter((c) => c.cancelar || Math.abs(c.antes.valorInteresesAmortizados - c.despues.valorInteresesAmortizados) > 0.5
+                        || Math.abs(c.antes.valorCuotaVariable - c.despues.valorCuotaVariable) > 0.5)
+                    .map((c) => ({
+                        numero: c.itemQuantity, cuota: c.cuota, pagada: c.estado === 'Pago' && !c.cancelar, cancelada: Boolean(c.cancelar),
+                        interesAntes: c.antes.valorInteresesAmortizados, interesDespues: c.despues.valorInteresesAmortizados,
+                        valorAntes: c.antes.valorCuotaVariable, valorDespues: c.despues.valorCuotaVariable,
+                        saldoFinalDespues: c.despues.saldoFinal,
+                    })),
             };
         } else if (!ab.yaAlDia) {
             salida.bloqueo = {
@@ -1233,6 +1245,7 @@ module.exports = {
     resolverPagoConExcedente,
     previsualizarPago,
     mensajeParaElSocio,
+    copiaDeSeguridad,
     resolverPolitica,
     guardarPolitica,
     planificarPrestamo,

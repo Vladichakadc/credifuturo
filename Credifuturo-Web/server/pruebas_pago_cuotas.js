@@ -35,6 +35,8 @@ const AbonoAplicado = require('./models/AbonoAplicado');
 const abonos = require('./services/abonoCapital');
 const { analizarCronograma, abonosSinAplicar } = require('./services/amortizacion');
 const { corregirRepartosAnteriores } = require('./services/correccionReparto');
+const { corregirValoresDeCuota, bitacora: bitacoraValor } = require('./services/correccionValorCuota');
+const Notification = require('./models/Notification');
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
 const r2 = (n) => parseFloat(num(n).toFixed(2));
@@ -166,6 +168,8 @@ const sanoYEncadenado = async (idVm) => analizarCronograma((await leer(idVm)).ma
     const L = await sembrar({ idVm: 'VM_FALLO', principal: 3000000, cuotas: 6 });                    // 13. el recálculo falla tras guardar
     const M = await sembrar({ idVm: 'VM_RESTO', principal: 3000000, cuotas: 6 });                    // 14. el reparto se hace y el abono del resto falla
     const N = await sembrar({ idVm: 'VM_SOL26B', principal: 1000000, cuotas: 7, tasa: 0.016 });   // 15. SOL26 tal como estaba en producción
+    const R = await sembrar({ idVm: 'VM_RUTH26', principal: 1000000, cuotas: 7, tasa: 0.016 });     // 16. la corrección automática, con las siete filas de la pantalla
+    const R2 = await sembrar({ idVm: 'VM_RUTH26B', principal: 1000000, cuotas: 7, tasa: 0.016 });   // 16. y una que ya no está como se describió
     await Client.create({ name: 'Socio', apellido1: 'Raso', cedula: '52001999', customerId: '9', email: 'raso@prueba.local',
         password: bcrypt.hashSync(CLAVE, 10), role: 'user', estatus: 'Activo', mustChangePassword: false });
 
@@ -202,6 +206,17 @@ const sanoYEncadenado = async (idVm) => analizarCronograma((await leer(idVm)).ma
         await f[3].update({ estado: 'Pago', valorCuotaPago: q4, saldoFinal: formulario(f[3], q4) });
         await f[4].update({ estado: 'Pago', valorCuotaPago: f[4].valorCuotaVariable });
         await f[5].update({ estado: 'Pago', valorCuotaPago: 286000, saldoFinal: formulario(f[5], 286000) });
+    }
+
+    // Las siete filas de SOL26 como las mostró la pantalla de Pagos de producción el 11 dic 2026.
+    for (const L of [R, R2]) {
+        const f = await leer(L.idVm);
+        const pagos = [159000, 160000, 160000, 160000, 150000, 286000];
+        for (let i = 0; i < 6; i++) {
+            const c = f[i];
+            const sf = Math.max(0, Math.round(num(c.saldoInicial) + num(c.valorInteresesAmortizados) - pagos[i]));
+            await c.update({ estado: 'Pago', valorCuotaPago: pagos[i], saldoFinal: sf, ...(i === 1 ? { valorCuotaVariable: 160000 } : {}) });
+        }
     }
 
     // Un cronograma roto de verdad (una carga histórica): ningún pago explica el corte.
@@ -385,6 +400,9 @@ const sanoYEncadenado = async (idVm) => analizarCronograma((await leer(idVm)).ma
         comprobar('dice a cuánto baja la cuota siguiente', abono.body.automatica.abono && abono.body.automatica.abono.nuevaCuota && abono.body.automatica.abono.nuevaCuota.despues < abono.body.automatica.abono.nuevaCuota.antes,
             JSON.stringify(abono.body.automatica.abono));
         comprobar('no ofrece cubrir cuotas, porque no alcanza para una entera', abono.body.opciones.puedeCubrir === false);
+        const tabla = abono.body.automatica.abono && abono.body.automatica.abono.cuotas;
+        comprobar('y enseña cómo se recalculan los intereses y el valor de cada cuota que cambia', Array.isArray(tabla) && tabla.length >= 1
+            && tabla.every((c) => c.numero > 5 && c.interesDespues < c.interesAntes && c.valorDespues < c.valorAntes), JSON.stringify(tabla));
 
         const justo = await previsualizar(G.idVm, f[4].id, v5);
         comprobar('un pago justo no dispara nada', justo.body.decision === 'nada');
@@ -540,6 +558,49 @@ const sanoYEncadenado = async (idVm) => analizarCronograma((await leer(idVm)).ma
             const l2 = await fetch(`${BASE}/admin/payments/abonos`, { headers: H }).then((x) => x.json());
             return ![...(l2.pendientes || []), ...(l2.bloqueados || [])].some((x) => x.idVm === N.idVm);
         })());
+    }
+
+    console.log('\n16. Corrección automática de SOL26: cuota 2 con el valor del pago → se corrige, se recalcula todo y se puede revertir');
+    {
+        // Una que ya no está como se describió: no se toca ni un campo.
+        const intacta = await corregirValoresDeCuota({ correcciones: [{ idVm: R2.idVm, externalId: `${R2.idVm}-C2`, valorGuardado: 150000 }] });
+        comprobar('si la cuota no está como se describió, se omite', intacta[0].estado === 'omitido' && /cambi/.test(intacta[0].motivo), JSON.stringify(intacta));
+        comprobar('y no se escribió nada', num((await cuota(R2.idVm, 2)).valorCuotaVariable) === 160000 && (await AbonoAplicado.count({ where: { idVm: R2.idVm } })) === 0);
+        const inexistente = await corregirValoresDeCuota({ correcciones: [{ idVm: 'NO_EXISTE', externalId: 'X', valorGuardado: 1 }] });
+        comprobar('un préstamo que no está en esta base se omite sin ruido', inexistente[0].estado === 'omitido' && bitacoraValor(inexistente).length === 0);
+
+        const caso = [{ idVm: R.idVm, externalId: `${R.idVm}-C2`, valorGuardado: 160000, motivo: 'prueba' }];
+        const antes = await sanoYEncadenado(R.idVm);
+        comprobar('antes: el motor lo rechaza por «valor igual al pago»', antes.recalculable === false && antes.hallazgo.causa === 'valor-igual-al-pago');
+        const res = await corregirValoresDeCuota({ correcciones: caso });
+        const r = res[0];
+        comprobar('se corrige', r.estado === 'corregido', JSON.stringify(r));
+        comprobar('el valor de la cuota 2 pasa de $160.000 a $156.571,43', cerca((await cuota(R.idVm, 2)).valorCuotaVariable, 156571.43, 0.5) && r.antes === 160000, String((await cuota(R.idVm, 2)).valorCuotaVariable));
+        comprobar('el reajuste aplica $156.143 a capital', cerca(r.excedente, 156142.87, 2), String(r.excedente));
+        comprobar('el crédito queda cancelado', (await estadoDelPrestamo(R.idVm)) === 'Cancelado' && r.cancelaElCredito === true);
+        comprobar('le sobran a la socia $14.063,59', cerca(r.sobrante, 14063.59, 3), String(r.sobrante));
+        const f = await leer(R.idVm);
+        comprobar('la cuota 6 cierra en cero y la 7 queda cancelada por abono', num(f[5].saldoFinal) === 0 && f[6].estado === 'Pago' && f[6].esPrepago === true);
+        comprobar('los intereses se recalcularon sobre el saldo real (cuota 3: $11.371,39)', cerca(f[2].valorInteresesAmortizados, 11371.39, 0.05), String(f[2].valorInteresesAmortizados));
+        const reg = await AbonoAplicado.findOne({ where: { idVm: R.idVm } });
+        comprobar('queda en el historial, como manual y con quién lo hizo', reg && reg.origen === 'manual' && /corrección/.test(reg.aplicadoPor), reg && reg.aplicadoPor);
+        const anotadas = await require('./models/AppSetting').findOne({ where: { key: 'correcciones.valorCuota' } });
+        comprobar('queda anotada en AppSettings con el valor de antes', anotadas && JSON.parse(anotadas.value)[0].antes === 160000);
+        comprobar('la socia recibe aviso y los administradores también, con lo que hay que devolver', (await Notification.count({ where: { clientId: R.socio.id, type: 'abono_capital' } })) >= 1
+            && (await Notification.count({ where: { type: 'abono_capital', title: { [require('sequelize').Op.like]: '%quedó cancelado%' } } })) >= 1);
+        comprobar('la bitácora lo cuenta', bitacoraValor(res).some((l) => /160\.000 → \$156\.571/.test(l) && /a favor del socio/.test(l)), JSON.stringify(bitacoraValor(res)));
+
+        const otraVez = await corregirValoresDeCuota({ correcciones: caso });
+        comprobar('es idempotente: la segunda vez no hace nada', otraVez[0].estado === 'omitido' && /ya se hizo/.test(otraVez[0].motivo));
+        comprobar('y no duplica el reajuste', (await AbonoAplicado.count({ where: { idVm: R.idVm } })) === 1);
+
+        // Revertir devuelve TAMBIÉN el valor que tenía la cuota 2.
+        const rv = await abonos.revertir(r.registroId, { revertidoPor: 'prueba', notificar: false });
+        comprobar('se puede revertir', rv.ok === true, JSON.stringify(rv));
+        comprobar('revertir devuelve el valor $160.000 a la cuota 2', num((await cuota(R.idVm, 2)).valorCuotaVariable) === 160000);
+        comprobar('y reabre el préstamo con la cuota 7 pendiente', (await estadoDelPrestamo(R.idVm)) === 'Vigente' && (await cuota(R.idVm, 7)).estado === 'Pendiente');
+        const reintento = await corregirValoresDeCuota({ correcciones: caso });
+        comprobar('una vez revertido no se vuelve a aplicar solo: la decisión de la persona manda', reintento[0].estado === 'omitido');
     }
 
     console.log('\n──────────────────────────────────────────────');
