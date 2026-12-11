@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
     esDevolucionAhorrosAnuales, ESTADO_DEVOLUCION_ANUAL, mismoEstado, netoDe, saldoAhorro, siguienteIdVm,
+    ESTADO_SALDO_A_FAVOR, esAbonoSaldoAFavor,
 } = require('../services/ahorros');
 
 const fila = (id, externalId, status, extra = {}) => ({ id, externalId, status, ...extra });
@@ -222,4 +223,31 @@ test('la regla de permanencia del reparto reconoce «Devolución Ahorros Anuales
     assert.ok(!esDevolucion('Distribucion Intereses Ahorros Mensuales'), 'un reparto no es un retiro');
     assert.ok(esDistribucion('Distribucion Intereses Ahorros Mensuales', 800), 'sigue siendo una acreditación');
     assert.ok(!esDistribucion('Devolución Ahorros Anuales', -5000));
+});
+
+// ── Saldo a favor pasado al ahorro ─────────────────────────────────────────
+test('el saldo a favor pasado al ahorro tiene su propia serie «SF» y suma al ahorro', () => {
+    const filas = [fila(1, 'AM338', 'Abono'), fila(2, 'DA1', ESTADO_DEVOLUCION_ANUAL)];
+    assert.equal(siguienteIdVm(filas, ESTADO_SALDO_A_FAVOR).externalId, 'SF1');
+    assert.equal(siguienteIdVm([...filas, fila(3, 'SF1', ESTADO_SALDO_A_FAVOR)], ESTADO_SALDO_A_FAVOR).externalId, 'SF2');
+    assert.equal(saldoAhorro([fila(1, 'AM1', 'Abono', { amount: 100000, valorAhorrado: 100000 }),
+        fila(2, 'SF1', ESTADO_SALDO_A_FAVOR, { amount: 200, valorAhorrado: 200 })]), 100200);
+    assert.ok(esAbonoSaldoAFavor(ESTADO_SALDO_A_FAVOR) && esAbonoSaldoAFavor('abono  saldo a FAVOR'));
+    assert.ok(!esAbonoSaldoAFavor('Abono') && !esDevolucionAhorrosAnuales(ESTADO_SALDO_A_FAVOR));
+});
+
+test('el cliente y el servidor reconocen el mismo estado «Abono Saldo a Favor»', async () => {
+    const cliente = await cargarCliente();
+    assert.equal(cliente.ESTADO_SALDO_A_FAVOR, ESTADO_SALDO_A_FAVOR);
+    for (const m of [ESTADO_SALDO_A_FAVOR, 'abono saldo a favor', 'Abono', 'Devolución Ahorros Anuales', null]) {
+        assert.equal(cliente.esAbonoSaldoAFavor(m), esAbonoSaldoAFavor(m), `desacuerdo con «${m}»`);
+    }
+});
+
+test('un saldo a favor en el mismo mes no cuenta como «ya pagó este mes» (no perdona la mora)', async () => {
+    const cliente = await cargarCliente();
+    const savings = [{ clientId: 1, year: 2026, month: 'Diciembre', type: 'Mensual', status: ESTADO_SALDO_A_FAVOR, externalId: 'SF1' }];
+    const r = cliente.calcularAhorro({ date: '2026-12-15', month: 'Diciembre', anioAbonado: 2026, amount: 100000, clientId: 1, isEditing: false, externalId: 'AM9', savings });
+    assert.equal(r.pagoAdicionalInfo, null);
+    assert.equal(r.penalizacion, 'SI');
 });

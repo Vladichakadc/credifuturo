@@ -581,6 +581,9 @@ const ES_ABONO_DEL_SOCIO = () => {
                         { [Op.notLike]: '%istribuc%' },
                         { [Op.notLike]: '%escuent%' },
                         { [Op.notLike]: '%enaliz%' },
+                        // Un saldo a favor de un préstamo pasado al ahorro suma, pero no es el
+                        // ahorro del mes del socio (services/ahorros.js, ESTADO_SALDO_A_FAVOR).
+                        { [Op.notLike]: '%aldo a favor%' },
                     ],
                 },
             ],
@@ -4665,7 +4668,7 @@ router.get('/payments/saldo-a-favor', saldoAFavorLimiter, verifyToken, requireFr
     }
 });
 
-/** Marca como devuelto el saldo a favor vigente de un préstamo: la devolución la hace una persona, esto solo lo anota. */
+/** Marca como devuelto el saldo a favor vigente de un préstamo y lo abona al ahorro del socio (services/saldoAFavor.js). */
 router.post('/payments/saldo-a-favor/devuelto', saldoAFavorLimiter, verifyToken, requireFreshPassword, requireRole('admin'), async (req, res) => {
     try {
         const idVm = String((req.body && req.body.idVm) || '').trim();

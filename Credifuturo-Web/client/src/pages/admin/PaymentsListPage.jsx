@@ -290,8 +290,8 @@ const MoraDetailModal = ({ isOpen, onClose, items }) => {
 
 /**
  * Saldo a favor: lo que cada socio pagó de más sobre toda su deuda y hay que devolverle.
- * La cifra es la que calculó el motor al recalcular el préstamo; aquí solo se lista y se
- * marca cuando alguien ya hizo la devolución (el sistema no mueve dinero).
+ * La cifra es la que calculó el motor al recalcular el préstamo (o la que se anotó a mano).
+ * Marcarlo como devuelto lo abona al ahorro del socio (services/saldoAFavor.js).
  */
 const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcando, onAnotar, anotando }) => {
     const [nuevo, setNuevo] = useState({ idVm: '', valor: '', motivo: '' });
@@ -345,6 +345,7 @@ const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcand
                             {devueltos.map((it) => (
                                 <p key={it.registroId} className="text-xs text-gray-500">
                                     {it.socio} ({it.idVm}) — {formatCurrency(it.valor)} · devuelto el {formatDate(it.devueltoEl)}
+                                    {it.ahorroId ? ` · pasó a su ahorro (${it.ahorroId})` : ''}
                                 </p>
                             ))}
                         </div>
@@ -761,12 +762,14 @@ const PaymentsListPage = () => {
     }, []);
 
     const handleMarcarDevuelto = useCallback(async (item) => {
-        if (!window.confirm(`¿Confirmas que ya le devolviste ${formatCurrency(item.valor)} a ${item.socio} (${item.idVm})?\n\nEl sistema no mueve dinero: esto solo lo anota y baja la tarjeta.`)) return;
+        if (!window.confirm(`¿Marcar como devuelto el saldo a favor de ${formatCurrency(item.valor)} de ${item.socio} (${item.idVm})?\n\nSe registra como un ahorro del socio con la fecha de hoy y el saldo a favor queda en cero.`)) return;
         setMarcandoSaldo(item.registroId);
         try {
-            await api.post('/admin/payments/saldo-a-favor/devuelto', { idVm: item.idVm, registroId: item.registroId });
+            const { data } = await api.post('/admin/payments/saldo-a-favor/devuelto', { idVm: item.idVm, registroId: item.registroId });
             await fetchAbonos();
-            toast.success(`${item.idVm}: saldo a favor marcado como devuelto.`);
+            toast.success(data?.ahorro
+                ? `${item.idVm}: ${formatCurrency(data.ahorro.valor)} registrados como ahorro del socio (${data.ahorro.externalId}).`
+                : `${item.idVm}: saldo a favor marcado como devuelto (ya estaba en su ahorro).`);
         } catch (err) {
             toast.error('No se pudo marcar: ' + (err.response?.data?.error || err.message || ''));
         } finally {
