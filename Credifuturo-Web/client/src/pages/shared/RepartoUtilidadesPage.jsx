@@ -176,13 +176,13 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     // el capital ponderado de services/reparto.js). El promedio por socio se mide
     // contra lo que de verdad se reparte, igual que la línea del gráfico.
     const cab = useMemo(() => indicadoresCabecera(reparto), [reparto]);
-    // Las cuatro tarjetas del año del fondo (solo vista de administración). Las
+    // Las tres tarjetas del año del fondo (solo vista de administración). Las
     // cifras son las de computeFondoIndicadores, la misma fuente del Panel
     // Principal y el Ejecutivo; repartoFondo.js solo las ordena para pintar.
     const tarjetasFondo = useMemo(() => {
         if (!esVistaAdmin || !fondo || !reparto) return null;
         const ind = computeFondoIndicadores({ stats: fondo.stats, execStats: fondo.exec, yearCmp: fondo.yearCmp });
-        return tarjetasDelFondo({ ind, stats: fondo.stats, capitalPonderado: reparto.totalCapitalPonderado });
+        return tarjetasDelFondo({ ind, stats: fondo.stats });
     }, [esVistaAdmin, fondo, reparto]);
     // La del socio se mide sobre lo que AHORRÓ, no sobre lo ponderado: por eso
     // varía según cuándo entró su dinero, que es lo que él puede cambiar.
@@ -329,9 +329,11 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             </Tarjeta>
 
             {/* ── Cómo va el año del fondo — solo en la vista de administración ──
-                La ganancia de arriba es lo que hay hoy; estas cuatro tarjetas
-                dicen adónde va (proyección), cómo se compara (año anterior), de
-                qué está hecha (fuentes) y qué la puede recortar (mora). */}
+                La ganancia de arriba es lo que hay hoy; estas tres tarjetas
+                dicen cómo se compara (año anterior), de qué está hecha
+                (fuentes) y qué la puede recortar (mora). Sin estimado al
+                cierre: el gerente lo quitó de los paneles el 8 de diciembre de
+                2026 y de aquí el 11. */}
             {esVistaAdmin && (
                 <Tarjeta className="overflow-hidden">
                     <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
