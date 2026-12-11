@@ -25,8 +25,9 @@ import {
     Clock,
     XCircle
 } from 'lucide-react';
+import { pesos, miles } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 const MESES_ABR = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const fmtFecha = (d) => d ? `${d.getDate()} ${MESES_ABR[d.getMonth()]} ${d.getFullYear()}` : '—';
 
@@ -377,7 +378,7 @@ const CapacidadBetaPage = () => {
                                 <input
                                     type="text"
                                     inputMode="numeric"
-                                    value={montoRaw ? Number(String(montoRaw).replace(/\D/g, '') || 0).toLocaleString('es-CO') : ''}
+                                    value={montoRaw ? miles(montoRaw) : ''}
                                     onChange={e => setMontoRaw(e.target.value.replace(/\D/g, ''))}
                                     placeholder="0"
                                     className="w-full h-12 pl-8 pr-4 rounded-xl border-2 border-gray-200 focus:border-brand-primary focus:outline-none text-lg font-black text-gray-800 tabular-nums"

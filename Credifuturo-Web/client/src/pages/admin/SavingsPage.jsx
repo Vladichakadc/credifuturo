@@ -9,6 +9,7 @@ import DataTable from '../../components/ui/DataTable';
 import SavingFormModal from '../../components/admin/SavingFormModal';
 import * as XLSX from 'xlsx';
 import { useUi } from '../../context/UiContext';
+import { pesos } from '../../utils/pesos';
 
 // ——— Small reusable select ———
 const FilterSelect = ({ id, label, value, onChange, options, allLabel = 'Todos' }) => (
@@ -236,7 +237,7 @@ const SavingsPage = () => {
         {
             header: 'Monto',
             accessorKey: 'amount',
-            render: (row) => <span className="font-bold text-gray-800">${parseFloat(row.amount || 0).toLocaleString('es-CO')}</span>,
+            render: (row) => <span className="font-bold text-gray-800">{pesos(parseFloat(row.amount || 0))}</span>,
         },
         {
             header: 'Estado',
@@ -361,7 +362,7 @@ const SavingsPage = () => {
                 const kpis = [
                     {
                         label: 'Ahorro Promedio / Socio',
-                        value: `$${Math.round(ahorroPromedio).toLocaleString('es-CO')}`,
+                        value: `${pesos(ahorroPromedio)}`,
                         sub: `${sociosConAhorro.length} socios con ahorros en ${currentYear}`,
                         color: 'border-l-emerald-400', icon: '👤',
                     },
@@ -374,7 +375,7 @@ const SavingsPage = () => {
                     },
                     {
                         label: `Penalidades ${currentYear}`,
-                        value: penalidades > 0 ? `$${Math.round(penalidades).toLocaleString('es-CO')}` : '$0',
+                        value: penalidades > 0 ? `${pesos(penalidades)}` : '$0',
                         sub: penalidades > 0 ? `${sociosConPenalidad} socio(s) con retraso` : 'Sin recargos por mora este año',
                         color: penalidades > 0 ? 'border-l-amber-400' : 'border-l-emerald-400', icon: penalidades > 0 ? '⚠️' : '✓',
                     },

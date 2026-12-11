@@ -22,14 +22,11 @@ import { JUNTA_CEDULAS_NO_ADMIN } from '../../utils/juntaAccess';
 import GlosarioFondo, { TerminoAyuda } from '../../components/admin/GlosarioFondo';
 import MiPosicionFondo from '../../components/admin/MiPosicionFondo';
 import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
+import { pesos } from '../../utils/pesos';
+import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
-const fmtCorto = (n) => {
-    const v = Number(n) || 0;
-    if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(1).replace('.', ',')}M`;
-    if (v >= 1_000) return `$${Math.round(v / 1_000)}k`;
-    return `$${v}`;
-};
+const fmt = pesos;
+const fmtCorto = pesos;
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const mesLabel = (ym) => {
@@ -140,7 +137,7 @@ const MiniYearBars = ({ title, data, currentYear }) => (
         ) : (
             <div className="h-[150px]">
                 <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data} margin={{ top: 22, right: 4, left: 4, bottom: 0 }}>
+                    <BarChart data={data} margin={{ top: 32, right: 4, left: 4, bottom: 0 }}>
                         <XAxis dataKey="anio" axisLine={false} tickLine={false}
                             tick={{ fill: '#64748b', fontSize: 10, fontWeight: 700 }} />
                         <YAxis hide domain={[0, 'auto']} />
@@ -149,8 +146,7 @@ const MiniYearBars = ({ title, data, currentYear }) => (
                             {data.map((d, i) => (
                                 <Cell key={i} fill={String(d.anio) === String(currentYear) ? '#166534' : '#cbd5e1'} />
                             ))}
-                            <LabelList dataKey="total" position="top" formatter={fmtCorto}
-                                style={{ fill: '#374151', fontSize: 9.5, fontWeight: 700 }} />
+                            <LabelList dataKey="total" content={<EtiquetaBarraPesos tamano={9.5} peso={700} color="#374151" cuantos={data.length} />} />
                         </Bar>
                     </BarChart>
                 </ResponsiveContainer>
@@ -981,7 +977,7 @@ const ExecutivePanelPage = () => {
                                 <XAxis dataKey="label" axisLine={false} tickLine={false}
                                     tick={{ fill: '#94a3b8', fontSize: 10 }} interval="preserveStartEnd" />
                                 <YAxis tickFormatter={fmtCorto} axisLine={false} tickLine={false}
-                                    tick={{ fill: '#94a3b8', fontSize: 10 }} width={48} domain={['auto', 'auto']} />
+                                    tick={{ fill: '#94a3b8', fontSize: 10 }} width={80} domain={['auto', 'auto']} />
                                 <RechartsTooltip formatter={(v) => [fmt(v), 'Acumulado']} />
                                 <Area type="monotone" dataKey="acumulado" stroke="#166534" strokeWidth={2}
                                     fill="url(#patrimonioGradient)" isAnimationActive={false} />
@@ -1218,19 +1214,18 @@ const ExecutivePanelPage = () => {
                     ) : (
                         <div className="h-[220px]">
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={vencimientos} margin={{ top: 24, right: 8, left: 0, bottom: 0 }}>
+                                <BarChart data={vencimientos} margin={{ top: 34, right: 8, left: 0, bottom: 0 }}>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                                     <XAxis dataKey="mes" tickFormatter={mesLabel} axisLine={false} tickLine={false}
                                         tick={{ fill: '#64748b', fontSize: 11, fontWeight: 600 }} />
                                     <YAxis tickFormatter={fmtCorto} axisLine={false} tickLine={false}
-                                        tick={{ fill: '#94a3b8', fontSize: 10 }} width={48} domain={[0, 'auto']} />
+                                        tick={{ fill: '#94a3b8', fontSize: 10 }} width={80} domain={[0, 'auto']} />
                                     <RechartsTooltip
                                         formatter={(v, _n, p) => [`${fmt(v)} · ${p.payload.cuotas} cuota(s)`, 'Por recaudar']}
                                         labelFormatter={mesLabel}
                                     />
                                     <Bar dataKey="valor" fill="#166534" radius={[6, 6, 0, 0]} maxBarSize={44} isAnimationActive={false}>
-                                        <LabelList dataKey="valor" position="top" formatter={fmtCorto}
-                                            style={{ fill: '#374151', fontSize: 10, fontWeight: 700 }} />
+                                        <LabelList dataKey="valor" content={<EtiquetaBarraPesos tamano={10} peso={700} color="#374151" cuantos={vencimientos.length} />} />
                                     </Bar>
                                 </BarChart>
                             </ResponsiveContainer>

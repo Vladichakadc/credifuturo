@@ -1,7 +1,8 @@
 import React from 'react';
 import { Percent, DollarSign, X } from 'lucide-react';
+import { pesos, leerPesos } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 /**
  * El descuento sobre la parte de UN socio.
@@ -63,12 +64,12 @@ export default function DescuentoSocio({ socio, regla, onCambio, retencion = nul
                     inputMode="numeric"
                     value={r.tipo === 'porcentaje'
                         ? String(r.valor ?? '')
-                        : Number(String(r.valor ?? '').replace(/\D/g, '') || 0).toLocaleString('es-CO')}
+                        : pesos(String(r.valor ?? '').replace(/\D/g, ''))}
                     onChange={(e) => {
                         const crudo = e.target.value.replace(/[^\d.,]/g, '').replace(',', '.');
                         const n = r.tipo === 'porcentaje'
                             ? Math.min(100, Math.max(0, Number(crudo) || 0))
-                            : Number(crudo.replace(/\./g, '')) || 0;
+                            : Math.abs(Number(leerPesos(e.target.value)) || 0);
                         set({ valor: n });
                     }}
                     className="rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500"

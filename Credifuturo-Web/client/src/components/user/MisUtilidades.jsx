@@ -7,7 +7,7 @@ import { COLOR_MARCA, TEMA_GRAFICO, ticksBonitos } from '../../utils/graficos';
 import { NOMBRE_MES } from '../../utils/reparto';
 import { computeFundProjection } from '../../utils/fundProjection';
 import { hoyISO } from '../../utils/fechas';
-import { Medidor, PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TablaDeDatos, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
+import { EtiquetaBarraPesos, Medidor, PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TablaDeDatos, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
 
 // «Tu parte de las utilidades» — lo que le corresponde a ESTE socio del reparto y cómo se forma. Solo ve lo suyo: la ruta
 // `GET /admin/my/utilidades` reparte en el servidor con las bases de todos pero devuelve únicamente la fila del que
@@ -105,13 +105,13 @@ export default function MisUtilidades() {
                     <p className="text-[11px] text-gray-500 mb-2">Cada peso cuenta según los días que trabajará hasta el 31 de diciembre: el de enero casi completo, el de diciembre casi nada.</p>
                     <div className="h-48">
                         <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={meses} margin={{ top: 18, right: 4, bottom: 0, left: 0 }} barCategoryGap="30%">
+                            <BarChart data={meses} margin={{ top: 30, right: 4, bottom: 0, left: 0 }} barCategoryGap="30%">
                                 <CartesianGrid {...PROPS_GRILLA} />
                                 <XAxis dataKey="etiqueta" interval={0} {...PROPS_EJE_X} tick={{ fontSize: 10, fill: TEMA_GRAFICO.ejeTexto }} />
                                 <YAxis ticks={ticks} domain={[0, tope]} tickFormatter={fmtCorto} {...PROPS_EJE_Y} />
                                 <Tooltip content={<TooltipMes />} cursor={{ fill: 'rgba(15,23,42,0.04)' }} />
                                 <Bar dataKey="ponderado" maxBarSize={24} isAnimationActive={false} shape={SegmentoMes}>
-                                    <LabelList dataKey="ponderado" position="top" formatter={fmtCorto} style={{ fontSize: 10, fontWeight: 600, fill: TEMA_GRAFICO.tinta }} />
+                                    <LabelList dataKey="ponderado" content={<EtiquetaBarraPesos tamano={10} peso={600} color={TEMA_GRAFICO.tinta} cuantos={meses.length} />} />
                                 </Bar>
                             </BarChart>
                         </ResponsiveContainer>

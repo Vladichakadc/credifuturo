@@ -1,8 +1,9 @@
 import React from 'react';
 import { PiggyBank, Database, BarChart3, TrendingUp, CheckCircle, Clock } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
 
 // Helper to format currency
-const fmt = (v) => `$${Number(v || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+const fmt = pesos;
 const fmtDate = (d) => new Date(d).toLocaleDateString('es-CO', { year: 'numeric', month: 'long', day: 'numeric' });
 const fmtTime = (d) => new Date(d).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
 

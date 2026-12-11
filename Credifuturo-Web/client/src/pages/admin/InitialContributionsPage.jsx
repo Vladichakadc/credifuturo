@@ -10,6 +10,7 @@ import { useUi } from '../../context/UiContext';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { MONTH_NAMES as monthNames, autoIncrementId } from '../../utils/savingsCalculations';
 import { hoyISO } from '../../utils/fechas';
+import { PesosInput } from '../../components/ui/PesosInput';
 
 const InitialContributionsPage = () => {
     const { toast } = useUi();
@@ -244,17 +245,13 @@ const InitialContributionsPage = () => {
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             <FormField label="Valor">
-                                <div className="relative">
-                                    <span className="absolute left-3 top-3 text-gray-500 font-bold">$</span>
-                                    <Input
-                                        type="number"
-                                        value={form.amount}
-                                        onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                                        className="pl-8 font-bold text-lg text-brand-primary"
-                                        required
-                                        placeholder="0.00"
-                                    />
-                                </div>
+                                <PesosInput
+                                    value={form.amount}
+                                    onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                                    className="font-bold text-lg text-brand-primary"
+                                    required
+                                    placeholder="$0"
+                                />
                             </FormField>
                             <FormField label="Item_Quantity">
                                 <Input

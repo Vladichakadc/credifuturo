@@ -1,6 +1,8 @@
 import React, { useMemo, useId } from 'react';
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LabelList } from 'recharts';
 import { Maximize2, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
+import { EtiquetaBarraPesos } from '../charts/ChartKit';
 
 /**
  * Tarjeta de avance anual de un indicador del fondo.
@@ -44,22 +46,10 @@ const TONOS = {
     rojo: { anterior: AMBAR_MORA, actual: '#b91c1c', siguiente: PIZARRA },
 };
 
-const fmtCOP = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
-// Formato corto para el eje y para las etiquetas sobre las barras: a esta
-// escala el número exacto no aporta —el valor al peso ya está en el tooltip y
-// en la lista de abajo—, y "$1,2M" se lee de un vistazo donde "$1.206.913" no.
-// Coma decimal, que es la convención en Colombia.
-const fmtEje = (v) => {
-    const n = Number(v) || 0;
-    if (Math.abs(n) >= 1_000_000) {
-        // Se redondea ANTES de decidir si lleva decimal: 2.010.000 debe salir
-        // como "$2M", no como "$2,0M" (un decimal que siempre es cero).
-        const millones = Math.round((n / 1_000_000) * 10) / 10;
-        return `$${Number.isInteger(millones) ? millones : String(millones).replace('.', ',')}M`;
-    }
-    if (Math.abs(n) >= 1_000) return `$${Math.round(n / 1_000)}k`;
-    return `$${n}`;
-};
+const fmtCOP = pesos;
+// El eje usa el formato completo de la app («$1.206.913»), como pidió Vladi
+// el 11 dic 2026, en vez de «$1,2M».
+const fmtEje = pesos;
 // Un crecimiento muy grande se lee mejor como múltiplo: "2,3×" comunica una
 // magnitud; "+126,4%" a partir de cierto tamaño parece un error del sistema.
 const fmtCambio = (pct) => {
@@ -180,7 +170,7 @@ const YearProgressCard = ({
         <ResponsiveContainer width="100%" height="100%">
             {/* `top: 24` deja aire para la etiqueta de valor sobre la barra más
                 alta, que si no queda recortada por el borde del lienzo. */}
-            <ComposedChart data={m.barras} margin={{ top: 24, right: 8, left: 0, bottom: 0 }}>
+            <ComposedChart data={m.barras} margin={{ top: 34, right: 8, left: 0, bottom: 0 }}>
                 <defs>
                     <filter id={filtroId}>
                         <feDropShadow dx="0" dy="1" stdDeviation="2" floodColor={colores.actual} floodOpacity="0.3" />
@@ -191,7 +181,7 @@ const YearProgressCard = ({
                 <XAxis dataKey="eje" tick={{ fontSize: 10, fontWeight: 700, fill: '#6b7280' }}
                     axisLine={{ stroke: '#e5e7eb' }} tickLine={false} interval={0} />
                 <YAxis tickFormatter={fmtEje} tick={{ fontSize: 10, fontWeight: 700, fill: '#9ca3af' }}
-                    axisLine={false} tickLine={false} width={52} domain={[0, 'auto']} />
+                    axisLine={false} tickLine={false} width={80} domain={[0, 'auto']} />
                 <Tooltip content={<TooltipBarra />} cursor={{ fill: '#f8fafc' }} />
                 <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={44}>
                     {m.barras.map((b, i) => <Cell key={i} fill={colores[b.rol]} />)}
@@ -201,11 +191,7 @@ const YearProgressCard = ({
                         color de la serie: el color lo lleva la barra, no el número.
                         El desplazamiento salva el punto de la línea, que cae
                         exactamente sobre la cima. */}
-                    <LabelList
-                        dataKey="value" position="top" offset={12}
-                        formatter={fmtEje}
-                        style={{ fontSize: 11, fontWeight: 800, fill: '#374151' }}
-                    />
+                    <LabelList dataKey="value" content={<EtiquetaBarraPesos tamano={11} peso={800} color="#374151" separacion={14} cuantos={m.barras.length} />} />
                 </Bar>
                 {m.barras.length > 1 && (
                     <Line dataKey="value" type="monotone" stroke={colores.actual} strokeWidth={2}

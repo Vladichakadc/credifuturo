@@ -1,4 +1,30 @@
 import * as XLSX from 'xlsx';
+import { FORMATO_PESOS_EXCEL } from './pesos.js';
+
+/**
+ * Da a las columnas de dinero el formato de la app en Excel («$1.234.568»).
+ * La celda conserva el valor exacto: solo cambia cómo se ve. Si una cifra llegó
+ * como texto («24267.53»), pasa a número para que Excel la pueda formatear y sumar.
+ */
+export const darFormatoPesos = (worksheet, encabezados, formato = FORMATO_PESOS_EXCEL) => {
+    if (!worksheet?.['!ref'] || !encabezados?.length) return worksheet;
+    const range = XLSX.utils.decode_range(worksheet['!ref']);
+    const headerRow = range.s.r;
+    for (let C = range.s.c; C <= range.e.c; ++C) {
+        const headCell = worksheet[XLSX.utils.encode_cell({ c: C, r: headerRow })];
+        if (!headCell || !encabezados.includes(headCell.v)) continue;
+        for (let R = headerRow + 1; R <= range.e.r; ++R) {
+            const cell = worksheet[XLSX.utils.encode_cell({ c: C, r: R })];
+            if (!cell) continue;
+            if (cell.t === 's' && /^-?\d+(\.\d+)?$/.test(String(cell.v).trim())) {
+                cell.t = 'n';
+                cell.v = Number(cell.v);
+            }
+            if (cell.t === 'n') cell.z = formato;
+        }
+    }
+    return worksheet;
+};
 
 /**
  * Formatea cualquier fecha al formato dd-mm-aaaa

@@ -11,8 +11,9 @@ import {
     ClipboardCheck, Loader2, Clock, Users, Calendar,
     Vote, Calculator, Inbox, History, Banknote, ShieldCheck
 } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 const fmtFecha = (d) => d ? new Date(d).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
 const ESTADO_BADGE = {

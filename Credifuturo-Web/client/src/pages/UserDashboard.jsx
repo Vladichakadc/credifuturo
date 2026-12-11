@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../config/api';
 import logo from '../assets/logo.jpg';
+import { pesos } from '../utils/pesos';
 
 const UserDashboard = ({ user }) => {
     const [data, setData] = useState(null);
@@ -36,7 +37,7 @@ const UserDashboard = ({ user }) => {
                     <div className="px-4 py-5 sm:p-6">
                         <dt className="text-sm font-medium text-gray-500 truncate">Total Ahorrado</dt>
                         <dd className="mt-1 text-3xl font-semibold text-brand-primary">
-                            ${data.totalSavings.toLocaleString('es-CO')}
+                            {pesos(data.totalSavings)}
                         </dd>
                         <p className="mt-2 text-sm text-gray-600">Aportes acumulados</p>
                     </div>
@@ -63,7 +64,7 @@ const UserDashboard = ({ user }) => {
                         <li key={saving.id} className="px-4 py-4 sm:px-6 hover:bg-gray-50">
                             <div className="flex items-center justify-between">
                                 <p className="text-sm font-medium text-brand-blue truncate">
-                                    ${parseFloat(saving.amount).toLocaleString('es-CO')}
+                                    {pesos(parseFloat(saving.amount))}
                                 </p>
                                 <div className="ml-2 flex-shrink-0 flex">
                                     <p className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
@@ -103,7 +104,7 @@ const UserDashboard = ({ user }) => {
                             {data.loans.map((loan) => (
                                 <tr key={loan.id}>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                        ${parseFloat(loan.amount).toLocaleString('es-CO')}
+                                        {pesos(parseFloat(loan.amount))}
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                         {loan.date}

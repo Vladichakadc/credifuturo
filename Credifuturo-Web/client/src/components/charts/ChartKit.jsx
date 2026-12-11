@@ -1,12 +1,34 @@
-import { TEMA_GRAFICO } from '../../utils/graficos';
+import { TEMA_GRAFICO, acomodarEtiqueta } from '../../utils/graficos';
+import { pesos } from '../../utils/pesos';
 
 // Piezas comunes de todos los gráficos nuevos (marcas, tooltip, tabla gemela, barra segmentada, medidor), para que
 // ninguno se vea de otra familia. Las reglas vienen del skill `dataviz`; los números, de ejecutar su validador.
 
 /** Props de ejes: grilla horizontal sólida y recesiva (nunca punteada), sin línea vertical, texto secundario. */
 export const PROPS_EJE_X = { tickLine: false, axisLine: { stroke: TEMA_GRAFICO.grilla }, tick: { fontSize: 11, fill: TEMA_GRAFICO.ejeTexto } };
-export const PROPS_EJE_Y = { tickLine: false, axisLine: false, tick: { fontSize: 11, fill: TEMA_GRAFICO.ejeTexto }, width: 48 };
+export const PROPS_EJE_Y = { tickLine: false, axisLine: false, tick: { fontSize: 11, fill: TEMA_GRAFICO.ejeTexto }, width: 88 };
 export const PROPS_GRILLA = { vertical: false, stroke: TEMA_GRAFICO.grilla, strokeDasharray: undefined };
+
+/**
+ * Etiqueta de valor encima de una barra, en pesos completos («$1.234.568»). Se usa como
+ * `content={<EtiquetaBarraPesos cuantos={datos.length} />}` en un LabelList; ver
+ * `acomodarEtiqueta` (utils/graficos.js) para cuando no cabe. Las props no se llaman `fill`,
+ * `fontSize` ni `offset` porque el LabelList pasa las suyas con esos nombres y las pisaría.
+ */
+export const EtiquetaBarraPesos = ({ x, y, width, value, index, parentViewBox, cuantos = 0, tamano = 10, peso = 700, color = '#374151', separacion = 6, formato = pesos, mostrarCero = false }) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || (!n && !mostrarCero)) return null;
+    const texto = formato(n);
+    if (!texto) return null;
+    const barra = Number(width) || 0;
+    const { tamano: letra, subir } = acomodarEtiqueta({ texto, fontSize: tamano, index, cuantos, lienzo: Number(parentViewBox?.width) || 0, barra });
+    return (
+        <text x={Number(x) + barra / 2} y={Number(y) - separacion - subir} textAnchor="middle"
+            fontSize={letra} fontWeight={peso} fill={color}>
+            {texto}
+        </text>
+    );
+};
 
 /**
  * Tooltip: el VALOR manda (tinta fuerte) y la etiqueta acompaña; cada fila lleva una raya corta del color de la serie

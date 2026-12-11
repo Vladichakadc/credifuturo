@@ -8,7 +8,7 @@ import {
     Filter, X
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { formatDate } from '../../utils/excelUtils';
+import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
 import {
@@ -17,6 +17,7 @@ import {
 } from 'recharts';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import MultiSelect from '../../components/ui/MultiSelect';
+import { pesos } from '../../utils/pesos';
 
 // ─── Paleta corporativa ────────────────────────────────────────────────────────
 const BRAND = {
@@ -63,15 +64,8 @@ const TABLE_COLUMNS = [
 ];
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
-const fmtCOP = (n, compact = false) => {
-    const val = Number(n) || 0;
-    if (compact) {
-        if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(1)}M`;
-        if (val >= 1_000) return `$${Math.round(val / 1_000)}k`;
-        return `$${val}`;
-    }
-    return `$${val.toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
-};
+// Siempre el formato completo («$1.206.913»), también en el gráfico.
+const fmtCOP = (n) => pesos(n);
 
 const ITEMS_PER_PAGE = 25;
 
@@ -246,6 +240,7 @@ const InitialContributionsListPage = () => {
             'Año': s.year, 'Mes': s.month, 'Valor ($)': s.amount,
             'Banco': s.banco, '# Transacción': s.numeroTransaccion, 'Origen': s.origen
         })));
+        darFormatoPesos(ws, ['Valor ($)']);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Aportes Iniciales');
         XLSX.writeFile(wb, `Aportes_Iniciales_${new Date().toISOString().slice(0,10)}.xlsx`);
@@ -403,7 +398,7 @@ const InitialContributionsListPage = () => {
                                         tick={{ fill: '#9ca3af', fontSize: 11, fontWeight: 600 }} />
                                     <YAxis axisLine={false} tickLine={false}
                                         tick={{ fill: '#d1d5db', fontSize: 10 }}
-                                        tickFormatter={v => fmtCOP(v, true)} />
+                                        tickFormatter={v => fmtCOP(v, true)} width={80} />
                                     <Tooltip content={<BarTooltip />} cursor={{ fill: '#f0fdf4', radius: 6 }} />
                                     <Bar dataKey="val" radius={[8, 8, 0, 0]}>
                                         {stats.chartData.map((_, i) => (

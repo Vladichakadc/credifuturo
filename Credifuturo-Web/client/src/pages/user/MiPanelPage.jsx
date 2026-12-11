@@ -26,16 +26,12 @@ import {
     Users,
     ShieldCheck
 } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
-// Abreviatura compacta para etiquetas de barras ($1,2M / $145k)
-const fmtCorto = (n) => {
-    const v = Number(n) || 0;
-    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1).replace('.', ',')}M`;
-    if (v >= 1_000) return `${Math.round(v / 1_000)}k`;
-    return v > 0 ? String(Math.round(v)) : '';
-};
+// Etiquetas de barras con el formato completo de la app («$1.206.913»); sin valor, nada.
+const fmtCorto = (n) => ((Number(n) || 0) > 0 ? pesos(n) : '');
 
 const MESES_ABR = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MESES_NOMBRE = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];

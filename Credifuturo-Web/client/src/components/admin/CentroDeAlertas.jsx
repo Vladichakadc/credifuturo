@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
 
 /**
  * Centro de Alertas — semáforo operativo del fondo.
@@ -16,7 +17,7 @@ import { AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
  * lean primero esos campos y solo caigan al detalle si viene.
  */
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 const TONOS = {
     ok:   { caja: 'bg-emerald-50 border-emerald-200 text-emerald-800', icono: 'text-emerald-500' },

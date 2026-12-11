@@ -23,6 +23,7 @@ import { COLOR_CONCEPTO } from '../../utils/graficos';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { notifyUpdate } from '../../utils/sync';
+import { pesos, miles } from '../../utils/pesos';
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 const StatCard = ({ title, value, description, icon: Icon, color, onClick, customBg, isDark = false, textColor }) => {
@@ -248,7 +249,7 @@ const MoraModal = ({ details, onClose }) => {
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="font-bold text-red-600">
-                                            ${Number(socio.penalizacion).toLocaleString('es-CO')}
+                                            {pesos(socio.penalizacion)}
                                         </div>
                                         <div className="text-[10px] text-gray-400">
                                             {socio.diasDesdeDia11} días de mora
@@ -323,7 +324,7 @@ const MoraEPModal = ({ details, onClose }) => {
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="font-bold text-red-600">
-                                            ${Math.round(Number(item.valor)).toLocaleString('es-CO')}
+                                            {pesos(Number(item.valor))}
                                         </div>
                                     </td>
                                 </tr>
@@ -394,7 +395,7 @@ const PenaltyModal = ({ details, onClose }) => {
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="font-bold text-amber-600">
-                                            ${Number(item.valor).toLocaleString('es-CO')}
+                                            {pesos(item.valor)}
                                         </div>
                                         <div className="text-[10px] text-gray-400">
                                             {item.dias} días de penalización
@@ -1004,7 +1005,7 @@ const DashboardHome = () => {
                     pdf.setTextColor(30, 30, 30);
 
                     const formatMonto = (v) =>
-                        '$' + Number(v).toLocaleString('es-CO', { minimumFractionDigits: 0 });
+                        pesos(v);
 
                     const cells = [
                         item.nombre || '',
@@ -1042,7 +1043,7 @@ const DashboardHome = () => {
                 pdf.setFontSize(8);
                 pdf.setTextColor(153, 27, 27);
                 pdf.text('TOTAL EN MORA EP:', margin + 2, my + 6);
-                pdf.text('$' + totalValor.toLocaleString('es-CO', { minimumFractionDigits: 0 }), pageW - margin - 2, my + 6, { align: 'right' });
+                pdf.text(pesos(totalValor), pageW - margin - 2, my + 6, { align: 'right' });
             }
             } // fin de incluirMoraEP
 
@@ -1228,7 +1229,7 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Ahorros Mensuales"
-                        value={loading ? '...' : `$${Number(stats?.totalSavings || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.totalSavings || 0)}`}
                         description="Abonos acumulados · socios activos"
                         icon={PiggyBank}
                         color={COLOR_CONCEPTO.ahorro.texto}
@@ -1236,7 +1237,7 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Base Patrimonial"
-                        value={loading ? '...' : `$${Number(stats?.totalInitialContributions || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.totalInitialContributions || 0)}`}
                         description="Capital inicial de socios activos"
                         icon={Database}
                         color={COLOR_CONCEPTO.aporte.texto}
@@ -1244,7 +1245,7 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Patrimonio de Socios"
-                        value={loading ? '...' : `$${Number(stats?.totalAhorradoGeneral || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.totalAhorradoGeneral || 0)}`}
                         description="Ahorros + aportes consolidados"
                         icon={PiggyBank}
                         color={COLOR_CONCEPTO.ahorro.texto}
@@ -1268,7 +1269,7 @@ const DashboardHome = () => {
                         detalle que nunca llega hace que la página se perciba rota. */}
                     <StatCard
                         title="Recargos por Mora"
-                        value={loading ? '...' : `$${Number(stats?.totalPenaltyValue || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.totalPenaltyValue || 0)}`}
                         description="Cobros por retraso · año actual"
                         icon={DollarSign}
                         color={COLOR_CONCEPTO.mora.texto}
@@ -1287,7 +1288,7 @@ const DashboardHome = () => {
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mb-4">
                     <StatCard
                         title="Capital Desembolsado"
-                        value={loading ? '...' : `$${Number(stats?.totalPrestamos || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.totalPrestamos || 0)}`}
                         description={`${stats?.totalPrestamosCount || 0} préstamos entregados`}
                         icon={DollarSign}
                         color={COLOR_CONCEPTO.prestamo.texto}
@@ -1295,7 +1296,7 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Cartera al Día"
-                        value={loading ? '...' : `$${Number(stats?.carteraDia || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.carteraDia || 0)}`}
                         description={`${stats?.carteraDiaCount || 0} cuotas vigentes`}
                         icon={TrendingUp}
                         color={COLOR_CONCEPTO.prestamo.texto}
@@ -1303,7 +1304,7 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Cuotas Recaudadas"
-                        value={loading ? '...' : `$${Number(stats?.totalCuotasPagadas || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.totalCuotasPagadas || 0)}`}
                         description={`${stats?.recaudoCuotasCount || 0} pagos completados`}
                         icon={CheckCircle}
                         color={COLOR_CONCEPTO.prestamo.texto}
@@ -1311,7 +1312,7 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Mora de Cartera"
-                        value={loading ? '...' : `$${Number(stats?.moraCarteraEP || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.moraCarteraEP || 0)}`}
                         description="Cuotas con vencimiento superado"
                         icon={AlertTriangle}
                         color={COLOR_CONCEPTO.mora.texto}
@@ -1323,14 +1324,14 @@ const DashboardHome = () => {
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
                     <StatCard
                         title="Cartera Total"
-                        value={loading ? '...' : `$${Number(stats?.totalPrestamosMasIntereses || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.totalPrestamosMasIntereses || 0)}`}
                         description="Capital + intereses del portafolio"
                         icon={Activity}
                         color={COLOR_CONCEPTO.prestamo.texto}
                     />
                     <StatCard
                         title="Intereses Proyectados"
-                        value={loading ? '...' : `$${Number(stats?.totalIntereses || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.totalIntereses || 0)}`}
                         description="Intereses agendados del portafolio"
                         icon={BarChart3}
                         color={COLOR_CONCEPTO.ganancia.texto}
@@ -1338,7 +1339,7 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Intereses Cobrados"
-                        value={loading ? '...' : `$${Number(stats?.totalInteresesPagados || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.totalInteresesPagados || 0)}`}
                         description="Ingreso por cartera crediticia"
                         icon={TrendingUp}
                         color={COLOR_CONCEPTO.ganancia.texto}
@@ -1346,7 +1347,7 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Intereses Pendientes"
-                        value={loading ? '...' : `$${Math.max(0, (stats?.totalIntereses || 0) - (stats?.totalInteresesPagados || 0)).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(Math.max(0, (stats?.totalIntereses || 0) - (stats?.totalInteresesPagados || 0)))}`}
                         description="Por recaudar al cierre del año"
                         icon={Clock}
                         color={COLOR_CONCEPTO.ganancia.texto}
@@ -1364,7 +1365,7 @@ const DashboardHome = () => {
                 <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
                     <StatCard
                         title="Caja Disponible"
-                        value={loading ? '...' : `$${Number(stats?.saldoEnBanco || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos(stats?.saldoEnBanco || 0)}`}
                         description="Patrimonio − Capital total + Cuotas históricas"
                         icon={nuLogo}
                         customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
@@ -1373,7 +1374,7 @@ const DashboardHome = () => {
                     <div className="relative">
                         <StatCard
                             title="Rendimiento Cuenta NU"
-                            value={loading ? '...' : `$${Number(stats?.rentabilidadCajaNU || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                            value={loading ? '...' : `${pesos(stats?.rentabilidadCajaNU || 0)}`}
                             description={isAdmin ? 'Clic para actualizar el valor' : 'Intereses generados por depósitos'}
                             icon={nuLogo}
                             customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
@@ -1391,7 +1392,7 @@ const DashboardHome = () => {
                     </div>
                     <StatCard
                         title="Disponible Total"
-                        value={loading ? '...' : `$${Number((stats?.saldoEnBanco || 0) + (stats?.rentabilidadCajaNU || 0)).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`}
+                        value={loading ? '...' : `${pesos((stats?.saldoEnBanco || 0) + (stats?.rentabilidadCajaNU || 0))}`}
                         description="Caja + rendimientos consolidados"
                         icon={nuLogo}
                         customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
@@ -1445,7 +1446,7 @@ const DashboardHome = () => {
                                     inputMode="numeric"
                                     className="w-full pl-7 pr-4 py-3 border-2 border-violet-200 rounded-xl text-xl font-bold text-violet-800 focus:outline-none focus:border-violet-500 transition-colors text-right"
                                     placeholder="0"
-                                    value={nuInputRaw === '' ? '' : Number(nuInputRaw).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                                    value={nuInputRaw === '' ? '' : miles(nuInputRaw)}
                                     onChange={e => {
                                         const raw = e.target.value.replace(/\D/g, '');
                                         setNuInputRaw(raw === '' ? '' : raw);
@@ -1455,7 +1456,7 @@ const DashboardHome = () => {
                             </div>
                             {nuInputRaw !== '' && (
                                 <p className="text-xs text-violet-500 mt-1 text-right font-medium">
-                                    $ {Number(nuInputRaw).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                                    {pesos(nuInputRaw)}
                                 </p>
                             )}
                         </div>
@@ -1520,7 +1521,7 @@ const DashboardHome = () => {
                                     inputMode="numeric"
                                     className="w-full pl-7 pr-4 py-3 border-2 border-emerald-200 rounded-xl text-xl font-bold text-emerald-800 focus:outline-none focus:border-emerald-500 transition-colors text-right"
                                     placeholder="0"
-                                    value={metaInputRaw === '' ? '' : Number(metaInputRaw).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                                    value={metaInputRaw === '' ? '' : miles(metaInputRaw)}
                                     onChange={e => {
                                         const raw = e.target.value.replace(/\D/g, '');
                                         setMetaInputRaw(raw === '' ? '' : raw);
@@ -1530,7 +1531,7 @@ const DashboardHome = () => {
                             </div>
                             {metaInputRaw !== '' && (
                                 <p className="text-xs text-emerald-600 mt-1 text-right font-medium">
-                                    $ {Number(metaInputRaw).toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                                    {pesos(metaInputRaw)}
                                 </p>
                             )}
                         </div>

@@ -4,6 +4,7 @@ import { useUi } from '../../context/UiContext';
 import { AlertTriangle, Search, User, Loader2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input, Label } from '../../components/ui/Input';
+import { pesos } from '../../utils/pesos';
 
 const OrphanLoansPage = () => {
     const { toast } = useUi();
@@ -106,7 +107,7 @@ const OrphanLoansPage = () => {
                                         <td className="px-3 py-2.5 font-mono text-gray-500">{o.id}</td>
                                         <td className="px-3 py-2.5 font-bold text-gray-700">{o.idVm || '—'}</td>
                                         <td className="px-3 py-2.5 text-right text-gray-700">
-                                            {o.valorPrestado ? `$${Math.round(o.valorPrestado).toLocaleString('es-CO')}` : '—'}
+                                            {o.valorPrestado ? `${pesos(o.valorPrestado)}` : '—'}
                                         </td>
                                         <td className="px-3 py-2.5 text-center text-gray-600">{o.cuotas || '—'}</td>
                                         <td className="px-3 py-2.5 text-center text-gray-500">{o.fechaPrestamo || '—'}</td>
@@ -134,7 +135,7 @@ const OrphanLoansPage = () => {
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
                         <h2 className="text-lg font-bold text-gray-800 mb-1">Asignar préstamo</h2>
                         <p className="text-xs text-gray-500 mb-4">
-                            Préstamo <strong>{assignTarget.idVm || `ID ${assignTarget.id}`}</strong> · ${Math.round(assignTarget.valorPrestado || 0).toLocaleString('es-CO')}
+                            Préstamo <strong>{assignTarget.idVm || `ID ${assignTarget.id}`}</strong> · {pesos(assignTarget.valorPrestado || 0)}
                         </p>
                         <div className="space-y-3">
                             <div>

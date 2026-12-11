@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmt, fmtCorto } from '../../utils/savingsSeries';
 import { COLOR_CONCEPTO, COLOR_MARCA, TEMA_GRAFICO, amortizacionDePrestamo, ticksBonitos } from '../../utils/graficos';
-import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TablaDeDatos, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
+import { EtiquetaBarraPesos, PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TablaDeDatos, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
 
 // «¿Cómo se paga mi crédito?» — cada barra es una cuota: abajo el capital que devuelves, arriba los intereses. El estado
 // no depende solo del tono: una cuota PAGADA es un relleno sólido; una POR PAGAR es un relleno claro con contorno del
@@ -89,7 +89,7 @@ export default function AmortizacionCredito({ payments }) {
             </div>
             <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={barrasConTecho} margin={{ top: 18, right: 4, bottom: 0, left: 0 }} barCategoryGap="30%">
+                    <BarChart data={barrasConTecho} margin={{ top: 30, right: 4, bottom: 0, left: 0 }} barCategoryGap="30%">
                         <CartesianGrid {...PROPS_GRILLA} />
                         <XAxis dataKey="etiqueta" interval={datos.barras.length > 12 ? 1 : 0} {...PROPS_EJE_X} tick={{ fontSize: 10, fill: TEMA_GRAFICO.ejeTexto }} />
                         <YAxis ticks={ticks} domain={[0, tope]} tickFormatter={fmtCorto} {...PROPS_EJE_Y} />
@@ -99,7 +99,7 @@ export default function AmortizacionCredito({ payments }) {
                         <Bar dataKey="interesPagado" stackId="c" maxBarSize={24} isAnimationActive={false} shape={SEG.interesPagado} />
                         <Bar dataKey="interesPendiente" stackId="c" maxBarSize={24} isAnimationActive={false} shape={SEG.interesPendiente} />
                         <Bar dataKey="techo" stackId="c" maxBarSize={24} isAnimationActive={false} fill="transparent">
-                            {conEtiquetas && <LabelList dataKey="valor" position="top" formatter={fmtCorto} style={{ fontSize: 10, fontWeight: 600, fill: TEMA_GRAFICO.tinta }} />}
+                            {conEtiquetas && <LabelList dataKey="valor" content={<EtiquetaBarraPesos tamano={10} peso={600} color={TEMA_GRAFICO.tinta} cuantos={barrasConTecho.length} />} />}
                         </Bar>
                     </BarChart>
                 </ResponsiveContainer>

@@ -4,8 +4,9 @@ import api from '../../config/api';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../ui/Button';
 import { construirReparto } from '../../utils/reparto';
+import { pesos } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 /**
  * El puesto de mando del reparto: el efecto del premio por permanencia ANTES de

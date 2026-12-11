@@ -9,10 +9,11 @@ import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
-import { formatDate } from '../../utils/excelUtils';
+import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import MultiSelect from '../../components/ui/MultiSelect';
 import { esDevolucionAhorrosAnuales, ESTADO_DEVOLUCION_ANUAL } from '../../utils/savingsCalculations';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
+import { pesos } from '../../utils/pesos';
 
 const STATUS_DEVOLUCION = 'Devolucion Total Intereses Ahorros Mensuales';
 // «Devolución Ahorros Anuales»: la devolución de los ahorros SIN intereses. La consulta busca por la
@@ -20,7 +21,7 @@ const STATUS_DEVOLUCION = 'Devolucion Total Intereses Ahorros Mensuales';
 // tildes, la hace el cliente.
 const BUSQUEDA_ANUAL = 'Ahorros Anuales';
 
-const fmtCOP = v => `$${Number(v || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+const fmtCOP = pesos;
 
 const StatCard = ({ title, value, description, icon: Icon, accentColor = '#166534', gradient }) => (
     <Card className="overflow-hidden border border-gray-100 shadow-sm hover:shadow-md transition-shadow"
@@ -165,6 +166,7 @@ const DevolucionesAhorrosPage = () => {
             '# Transacción': s.numeroTransaccion,
             'Estatus Socio': s.clientEstatus,
         })));
+        darFormatoPesos(ws, ['Valor Devuelto', 'Valor Neto']);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Devoluciones');
         XLSX.writeFile(wb, 'Devoluciones_Ahorros.xlsx');

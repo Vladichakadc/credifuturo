@@ -4,6 +4,7 @@ import { PiggyBank, Coins, TrendingUp, Gauge, ChevronRight, Info } from 'lucide-
 import api from '../../config/api';
 import { calcVerdict } from '../../utils/loanCapacity';
 import { useVisibilidad } from '../../context/VisibilidadContext';
+import { pesos } from '../../utils/pesos';
 
 /**
  * "Mi posición en el fondo" — el puente entre el panel agregado y el socio.
@@ -23,7 +24,7 @@ import { useVisibilidad } from '../../context/VisibilidadContext';
  * el comité cambia el factor, esta tarjeta cambia con él sin tocarla.
  */
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 const Tarjeta = ({ icon: Icon, etiqueta, valor, sub, nota, tono = 'verde', onClick }) => {
     const tonos = {

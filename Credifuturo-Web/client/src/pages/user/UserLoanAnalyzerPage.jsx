@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useUi } from '../../context/UiContext';
 import { calcVerdict, colorMap, kpiDescriptions } from '../../utils/loanCapacity';
+import { pesos } from '../../utils/pesos';
 
 const UserLoanAnalyzerPage = () => {
     const user = (() => {
@@ -151,7 +152,7 @@ const UserLoanAnalyzerPage = () => {
                                         <PiggyBank className="h-3.5 w-3.5 text-emerald-600" />
                                         <span className="text-xs font-semibold text-gray-700 uppercase tracking-wide">Ahorro Acumulado</span>
                                     </div>
-                                    <p className="text-base font-black text-emerald-600">${Math.round(analysis.ahorroTotal).toLocaleString('es-CO')}</p>
+                                    <p className="text-base font-black text-emerald-600">{pesos(analysis.ahorroTotal)}</p>
                                     <p className="text-[11px] text-emerald-700 mt-0.5">Aportes iniciales + ahorros mensuales</p>
                                     <p className="text-[11px] text-gray-700 mt-1 leading-tight">{kpiDescriptions.ahorro}</p>
                                 </div>
@@ -161,11 +162,11 @@ const UserLoanAnalyzerPage = () => {
                                         <span className="text-xs font-semibold text-gray-700 uppercase tracking-wide">Deuda Pendiente</span>
                                     </div>
                                     <p className={`text-base font-black ${analysis.enMoraActual ? 'text-red-700' : analysis.totalDeudaPendiente > 0 ? 'text-orange-600' : 'text-gray-600'}`}>
-                                        ${Math.round(analysis.totalDeudaPendiente).toLocaleString('es-CO')}
+                                        {pesos(analysis.totalDeudaPendiente)}
                                     </p>
                                     <p className={`text-[11px] mt-0.5 ${analysis.enMoraActual ? 'text-red-500' : 'text-orange-400'}`}>
                                         {analysis.enMoraActual
-                                            ? `⚠ ${analysis.totalCuotasMoraEP} vencida(s) · $${(analysis.totalMoraEPValor || 0).toLocaleString('es-CO')}`
+                                            ? `⚠ ${analysis.totalCuotasMoraEP} vencida(s) · ${pesos((analysis.totalMoraEPValor || 0))}`
                                             : analysis.totalPrestamosVigentes > 0
                                                 ? `${analysis.prestamosVigentes.reduce((s, l) => s + l.cuotasPendientesCount, 0)} cuota(s) por vencer`
                                                 : 'Sin obligaciones vigentes'}
@@ -177,7 +178,7 @@ const UserLoanAnalyzerPage = () => {
                                         <Award className="h-3.5 w-3.5 text-blue-600" />
                                         <span className="text-xs font-semibold text-gray-700 uppercase tracking-wide">Cupo Máximo</span>
                                     </div>
-                                    <p className="text-base font-black text-blue-600">${Math.round(v.montoMaxSinVotacion).toLocaleString('es-CO')}</p>
+                                    <p className="text-base font-black text-blue-600">{pesos(v.montoMaxSinVotacion)}</p>
                                     <p className="text-[11px] text-blue-700 mt-0.5">Regla 3× ahorro · aprobación directa</p>
                                     <p className="text-[11px] text-gray-700 mt-1 leading-tight">{kpiDescriptions.maximo}</p>
                                 </div>
@@ -187,7 +188,7 @@ const UserLoanAnalyzerPage = () => {
                                         <span className="text-xs font-semibold text-gray-700 uppercase tracking-wide">Capacidad Disponible</span>
                                     </div>
                                     <p className={`text-base font-black ${v.capacidadDisponible > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                                        ${Math.max(0, Math.round(v.capacidadDisponible)).toLocaleString('es-CO')}
+                                        {pesos(Math.max(0, Math.round(v.capacidadDisponible)))}
                                     </p>
                                     <p className={`text-[11px] mt-0.5 ${v.capacidadDisponible > 0 ? 'text-emerald-700' : 'text-red-400'}`}>
                                         {v.capacidadDisponible > 0 ? 'Cupo libre para aprobación directa' : 'Cupo agotado · requiere asamblea'}
@@ -315,7 +316,7 @@ const UserLoanAnalyzerPage = () => {
                                             Mora EP Activa
                                         </p>
                                         {analysis.totalCuotasMoraEP > 0 && (
-                                            <p className="text-[11px] text-red-400">${(analysis.totalMoraEPValor || 0).toLocaleString('es-CO')}</p>
+                                            <p className="text-[11px] text-red-400">{pesos((analysis.totalMoraEPValor || 0))}</p>
                                         )}
                                     </div>
                                     <div className={`rounded-xl py-2.5 border ${analysis.historialMoraTotal > 0 ? 'bg-orange-50 border-orange-100' : 'bg-gray-50 border-gray-100'}`}>
@@ -366,16 +367,16 @@ const UserLoanAnalyzerPage = () => {
                                                             <tr key={i} className={`border-t border-gray-100 ${loan.enMoraEP ? 'bg-red-50' : i % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
                                                                 <td className="px-3 py-2.5 font-bold text-gray-700">{loan.idVm}</td>
                                                                 <td className="px-3 py-2.5 text-right text-gray-600">
-                                                                    {loan.valorPrestado > 0 ? `$${Math.round(loan.valorPrestado).toLocaleString('es-CO')}` : '—'}
+                                                                    {loan.valorPrestado > 0 ? `${pesos(loan.valorPrestado)}` : '—'}
                                                                 </td>
                                                                 <td className="px-3 py-2.5 text-right font-bold">
                                                                     <span className={loan.enMoraEP ? 'text-red-600' : 'text-gray-800'}>
-                                                                        ${Math.round(loan.saldoPendiente).toLocaleString('es-CO')}
+                                                                        {pesos(loan.saldoPendiente)}
                                                                     </span>
                                                                     <div className="text-[11px] font-normal text-gray-600">Balance real</div>
                                                                 </td>
                                                                 <td className="px-3 py-2.5 text-right font-semibold text-amber-700">
-                                                                    ${Math.round(loan.valorCuotasPendientes).toLocaleString('es-CO')}
+                                                                    {pesos(loan.valorCuotasPendientes)}
                                                                     <div className="text-[11px] font-normal text-gray-600">Suma cuotas</div>
                                                                 </td>
                                                                 <td className="px-3 py-2.5 text-center">
@@ -418,10 +419,10 @@ const UserLoanAnalyzerPage = () => {
                                                             <td className="px-3 py-2 text-xs uppercase">Total</td>
                                                             <td className="px-3 py-2 text-right">—</td>
                                                             <td className="px-3 py-2 text-right text-red-700">
-                                                                ${Math.round(analysis.totalDeudaPendiente).toLocaleString('es-CO')}
+                                                                {pesos(analysis.totalDeudaPendiente)}
                                                             </td>
                                                             <td className="px-3 py-2 text-right text-amber-700">
-                                                                ${Math.round(analysis.prestamosVigentes.reduce((s, l) => s + l.valorCuotasPendientes, 0)).toLocaleString('es-CO')}
+                                                                {pesos(analysis.prestamosVigentes.reduce((s, l) => s + l.valorCuotasPendientes, 0))}
                                                             </td>
                                                             <td className="px-3 py-2 text-center">
                                                                 {analysis.prestamosVigentes.reduce((s, l) => s + l.cuotasPendientesCount + l.cuotasMoraEPCount, 0)}

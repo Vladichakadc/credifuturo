@@ -12,6 +12,7 @@ import {
     ResponsiveContainer, Cell, AreaChart, Area, LabelList,
     PieChart, Pie, Legend
 } from 'recharts';
+import { pesos, pesosOGuion } from '../../utils/pesos';
 
 // ─── Vertical Stat Card ───────────────────────────────────────────────────────
 const VerticalStatCard = ({ title, value, description, icon: Icon, color, bgColor, active, onClick }) => {
@@ -51,10 +52,7 @@ const VerticalStatCard = ({ title, value, description, icon: Icon, color, bgColo
 )};
 
 // ─── Helpers for full savings table ───────────────────────────────────────────
-const fmtCur = (v) => {
-    const n = parseFloat(v);
-    return isNaN(n) ? '—' : `$${n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-};
+const fmtCur = (v) => pesosOGuion(parseFloat(v));
 const fmtVal = (v) => (v === null || v === undefined || v === '') ? <span className="text-gray-300 text-xs italic">—</span> : v;
 
 // Vista admin del detalle del socio. Quitamos Nombre/Apellido/Customer_id (redundantes porque
@@ -122,7 +120,7 @@ const renderSavingsCell = (col, row) => {
         const pos = value > 0;
         return (
             <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${pos ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
-                {pos ? '▲' : '▼'} {pos ? '+' : ''}${Math.abs(value).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                {pos ? '▲' : '▼'} {pos ? '+' : ''}{pesos(Math.abs(value))}
             </span>
         );
     }
@@ -130,15 +128,15 @@ const renderSavingsCell = (col, row) => {
         const num = parseFloat(value);
         if (isNaN(num)) return <span className="text-gray-300 text-xs italic">—</span>;
         if (col.isDescuento && num > 0) {
-            return <span className="font-medium text-amber-700 tabular-nums">−${num.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>;
+            return <span className="font-medium text-amber-700 tabular-nums">−{pesos(num)}</span>;
         }
         if (col.isAcum) {
-            return <span className="font-bold text-emerald-700 tabular-nums">${num.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>;
+            return <span className="font-bold text-emerald-700 tabular-nums">{pesos(num)}</span>;
         }
         if (col.isNeto) {
-            return <span className="font-medium text-emerald-800 tabular-nums">${num.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>;
+            return <span className="font-medium text-emerald-800 tabular-nums">{pesos(num)}</span>;
         }
-        return <span className={`font-medium tabular-nums ${num === 0 ? 'text-gray-400' : 'text-gray-800'}`}>${num.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>;
+        return <span className={`font-medium tabular-nums ${num === 0 ? 'text-gray-400' : 'text-gray-800'}`}>{pesos(num)}</span>;
     }
     if (col.key === 'externalId') {
         return <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px]">{fmtVal(value)}</span>;
@@ -265,10 +263,10 @@ const SavingsDetail = ({ data, fullData, loading }) => {
                     footer={{
                         cols: [
                             { span: 4, content: <span className="text-[10px] uppercase tracking-widest">Totales · {enrichedFull.length} mov.</span> },
-                            { content: <span className="tabular-nums text-emerald-900">${totals.amount.toLocaleString('es-CO', { minimumFractionDigits: 0 })}</span>, align: 'right' },
-                            { content: <span className="tabular-nums text-emerald-800">${totals.valorAhorrado.toLocaleString('es-CO', { minimumFractionDigits: 0 })}</span>, align: 'right' },
+                            { content: <span className="tabular-nums text-emerald-900">{pesos(totals.amount)}</span>, align: 'right' },
+                            { content: <span className="tabular-nums text-emerald-800">{pesos(totals.valorAhorrado)}</span>, align: 'right' },
                             {},
-                            { content: totals.valorAPenalizar > 0 ? <span className="tabular-nums text-amber-700">−${totals.valorAPenalizar.toLocaleString('es-CO', { minimumFractionDigits: 0 })}</span> : '—', align: 'right' },
+                            { content: totals.valorAPenalizar > 0 ? <span className="tabular-nums text-amber-700">−{pesos(totals.valorAPenalizar)}</span> : '—', align: 'right' },
                             { span: 6 }
                         ]
                     }}
@@ -314,10 +312,10 @@ const SavingsDetail = ({ data, fullData, loading }) => {
                         <tfoot>
                             <tr className="bg-emerald-50 font-bold text-emerald-900 border-t-2 border-emerald-200 sticky bottom-0">
                                 <td className="px-3 py-2 text-[10px] uppercase tracking-widest" colSpan={4}>Totales · {(data || []).length} mov.</td>
-                                <td className="px-3 py-2 text-right tabular-nums">${totals.amount.toLocaleString('es-CO', { minimumFractionDigits: 0 })}</td>
-                                <td className="px-3 py-2 text-right tabular-nums text-emerald-800">${totals.valorAhorrado.toLocaleString('es-CO', { minimumFractionDigits: 0 })}</td>
+                                <td className="px-3 py-2 text-right tabular-nums">{pesos(totals.amount)}</td>
+                                <td className="px-3 py-2 text-right tabular-nums text-emerald-800">{pesos(totals.valorAhorrado)}</td>
                                 <td className="px-3 py-2"></td>
-                                <td className="px-3 py-2 text-right tabular-nums text-amber-700">{totals.valorAPenalizar > 0 ? `−$${totals.valorAPenalizar.toLocaleString('es-CO', { minimumFractionDigits: 0 })}` : '—'}</td>
+                                <td className="px-3 py-2 text-right tabular-nums text-amber-700">{totals.valorAPenalizar > 0 ? `−${pesos(totals.valorAPenalizar)}` : '—'}</td>
                                 <td className="px-3 py-2" colSpan={6}></td>
                             </tr>
                         </tfoot>
@@ -416,7 +414,7 @@ const AportesDetail = ({ data, loading }) => {
 // ─── Power BI Style Tooltip ──────────────────────────────────────────────────
 const PowerBITooltip = ({ active, payload, label, showLabel = true }) => {
     if (!active || !payload || !payload.length) return null;
-    const fmt = (v) => `$${Number(v).toLocaleString('es-CO')}`;
+    const fmt = pesos;
     return (
         <div className="bg-white/95 backdrop-blur-md rounded-xl shadow-2xl border border-gray-100 overflow-hidden" style={{ minWidth: 180 }}>
             {showLabel && label && <div className="px-4 py-2 bg-gray-50 border-b border-gray-100"><p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{label}</p></div>}
@@ -450,12 +448,8 @@ const AccountSummaryChart = ({ stats }) => {
         { name: 'Aportes', value: aportes, color: '#f59e0b' },
     ].filter(d => d.value > 0);
 
-    const fmtShort = (v) => {
-        if (v >= 1000000) return `$${(v / 1000000).toFixed(1)}M`;
-        if (v >= 1000) return `$${(v / 1000).toFixed(0)}k`;
-        return `$${v}`;
-    };
-    const fmtFull = (v) => `$${Number(v).toLocaleString('es-CO')}`;
+    const fmtShort = pesos;
+    const fmtFull = pesos;
 
     if (!stats || total === 0) return null;
 
@@ -471,7 +465,7 @@ const AccountSummaryChart = ({ stats }) => {
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10, fontWeight: 600 }} dy={6} />
-                        <YAxis domain={[0, 'auto']} tickFormatter={fmtShort} axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 10 }} width={55} />
+                        <YAxis domain={[0, 'auto']} tickFormatter={fmtShort} axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 10 }} width={80} />
                         <RechartsTooltip cursor={{ fill: 'rgba(99,102,241,0.04)', radius: 8 }} content={<PowerBITooltip showLabel={false} />} />
                         <Bar dataKey="capital" name="Capital Ahorrado" stackId="ahorro" fill="url(#barGrad0)" animationDuration={1200} animationEasing="ease-out" />
                         <Bar dataKey="aportes" name="Aportes Iniciales" stackId="ahorro" fill="url(#barGrad1)" radius={[8, 8, 0, 0]} animationDuration={1200} animationEasing="ease-out">
@@ -523,7 +517,7 @@ const CustomActiveDot = (props) => {
 
 // ─── Gráfico de Área: Tendencia Mensual (Power BI Style) ─────────────────────
 const MonthlySavingsTrendChart = ({ data }) => {
-    const fmtFull = (v) => `$${Number(v).toLocaleString('es-CO')}`;
+    const fmtFull = pesos;
     if (!data || data.length === 0) return null;
 
     return (
@@ -539,7 +533,7 @@ const MonthlySavingsTrendChart = ({ data }) => {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 9, fontWeight: 600 }} interval={0} padding={{ left: 10, right: 10 }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#cbd5e1', fontSize: 9 }} tickFormatter={(v) => v > 0 ? `$${(v / 1000).toFixed(0)}k` : '0'} width={45} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#cbd5e1', fontSize: 9 }} tickFormatter={(v) => (v > 0 ? pesos(v) : '$0')} width={74} />
                     <RechartsTooltip content={<PowerBITooltip />} />
                     <Area type="monotone" dataKey="monto" name="Ahorro Mensual" stroke="#6366f1" strokeWidth={2.5} fillOpacity={1} fill="url(#areaGradAcct)" animationDuration={1600} animationEasing="ease-out"
                         dot={(props) => {
@@ -549,7 +543,7 @@ const MonthlySavingsTrendChart = ({ data }) => {
                         }}
                         activeDot={<CustomActiveDot />}>
                         <LabelList dataKey="monto" position="top" offset={12} style={{ fill: '#475569', fontSize: 9, fontWeight: 700 }}
-                            formatter={(v) => v > 0 ? `$${Number(v).toLocaleString('es-CO', { maximumFractionDigits: 0 })}` : ''} />
+                            formatter={(v) => v > 0 ? `${pesos(v)}` : ''} />
                     </Area>
                 </AreaChart>
             </ResponsiveContainer>
@@ -589,7 +583,7 @@ const AccountDetailPage = () => {
         try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; }
     });
 
-    const fmt = (v) => `$${Number(v || 0).toLocaleString('es-CO')}`;
+    const fmt = pesos;
 
     // Centralized Data Fetching
     const fetchData = useCallback(async () => {

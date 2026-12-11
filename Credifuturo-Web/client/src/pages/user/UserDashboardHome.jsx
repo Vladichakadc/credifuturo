@@ -8,8 +8,8 @@ import { TrendingUp, ShieldCheck, ActivitySquare, AlertCircle } from 'lucide-rea
 import { COLOR_CONCEPTO, ticksBonitos, tendenciaMismoCorte, textoCorte, acumuladoMensual } from '../../utils/graficos';
 import AhorroAcumulado from '../../components/user/AhorroAcumulado';
 import { hoyISO } from '../../utils/fechas';
-
-const pesos = (v) => `$${Math.round(Number(v) || 0).toLocaleString('es-CO')}`;
+import { pesos } from '../../utils/pesos';
+import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
 const StatCard = ({ title, value, description, icon: Icon, color, isDark = false, textColor }) => (
     <Card className="transition-all duration-200 overflow-hidden relative">
@@ -88,7 +88,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
                     <p className="text-sm font-bold text-gray-800 mb-1">Año {label}</p>
                     {payload[0].payload.parcial && <p className="text-[11px] text-gray-500 mb-1">Año en curso, hasta hoy</p>}
                     <p className="text-sm text-gray-900 tabular-nums">
-                        Ahorrado: <span className="font-bold text-emerald-600">${Number(payload[0].value).toLocaleString('es-CO')}</span>
+                        Ahorrado: <span className="font-bold text-emerald-600">{pesos(payload[0].value)}</span>
                     </p>
                 </div>
             );
@@ -172,7 +172,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
                                             <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e5e7eb" />
                                             <XAxis type="number" domain={[0, topeComparacion]} ticks={ticksComparacion} axisLine={false} tickLine={false}
                                                 tick={{ fill: '#9ca3af', fontSize: 11 }}
-                                                tickFormatter={(v) => v === 0 ? '$0' : v >= 1000000 ? `$${+(v / 1000000).toFixed(1)}M`.replace('.', ',') : `$${Math.round(v / 1000)}k`} />
+                                                tickFormatter={pesos} />
                                             <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} width={84} tick={{ fill: "#374151", fontSize: 12, fontWeight: 600 }} />
                                             <Tooltip content={<TooltipComparacion />} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
                                             <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={34} animationDuration={900}>
@@ -202,7 +202,7 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
                         ) : (
                             <div className="h-[260px] w-full">
                                 <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart data={savingsData} margin={{ top: 25, right: 10, left: 0, bottom: 0 }}>
+                                    <BarChart data={savingsData} margin={{ top: 35, right: 10, left: 0, bottom: 0 }}>
                                         <defs>
                                             <linearGradient id="barGradBI" x1="0" y1="0" x2="0" y2="1">
                                                 <stop offset="0%" stopColor="#10b981" />
@@ -214,15 +214,15 @@ const BusinessIntelligenceDashboard = ({ balance, savingsData, tendencia }) => {
                                         <YAxis
                                             axisLine={false}
                                             tickLine={false}
-                                            width={48}
+                                            width={88}
                                             domain={[0, ticksAhorro.tope]}
                                             ticks={ticksAhorro.ticks}
                                             tick={{ fill: '#9ca3af', fontSize: 11 }}
-                                            tickFormatter={(v) => v === 0 ? '$0' : v >= 1000000 ? `$${+(v / 1000000).toFixed(1)}M`.replace('.', ',') : `$${Math.round(v / 1000)}k`}
+                                            tickFormatter={pesos}
                                         />
                                         <Tooltip content={<CustomBarTooltip />} cursor={{ fill: 'rgba(16, 185, 129, 0.05)' }} />
                                         <Bar dataKey="ahorros" fill="url(#barGradBI)" radius={[6, 6, 0, 0]} maxBarSize={45} animationDuration={1500} animationEasing="ease-out">
-                                            <LabelList dataKey="ahorros" position="top" style={{ fill: '#374151', fontSize: 10, fontWeight: 700 }} formatter={(v) => `$${Number(v).toLocaleString('es-CO')}`} offset={8} />
+                                            <LabelList dataKey="ahorros" content={<EtiquetaBarraPesos tamano={10} peso={700} color="#374151" separacion={10} cuantos={savingsData.length} />} />
                                         </Bar>
                                     </BarChart>
                                 </ResponsiveContainer>
@@ -318,28 +318,28 @@ const UserDashboardHome = () => {
             <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
                 <StatCard
                     title="Ahorro Mensual"
-                    value={`$${Number(detailedSavings.mensuales).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                    value={`${pesos(detailedSavings.mensuales)}`}
                     description="Suma ahorros regulares"
                     icon={PiggyBank}
                     color="text-emerald-500"
                 />
                 <StatCard
                     title="Aportes Totales"
-                    value={`$${Number(detailedSavings.aportes).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                    value={`${pesos(detailedSavings.aportes)}`}
                     description="Suma aportes iniciales"
                     icon={Wallet}
                     color="text-amber-500"
                 />
                 <StatCard
                     title="Ahorro Total"
-                    value={`$${Number(balance.totalSavings || 0).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                    value={`${pesos(balance.totalSavings || 0)}`}
                     description="Ahorro + Aportes"
                     icon={DollarSign}
                     color="text-brand-primary"
                 />
                 <StatCard
                     title="Cartera Activa"
-                    value={`$${Number(balance.debt || 0).toLocaleString('es-CO', { minimumFractionDigits: 0 })}`}
+                    value={`${pesos(balance.debt || 0)}`}
                     description="Suma cuotas pendientes"
                     icon={CreditCard}
                     color="text-blue-600"

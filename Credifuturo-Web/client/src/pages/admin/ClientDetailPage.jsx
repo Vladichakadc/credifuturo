@@ -15,8 +15,9 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import ClientForm from '../../components/admin/ClientForm';
 import { useUi } from '../../context/UiContext';
 import { formatDate } from '../../utils/excelUtils';
+import { pesos } from '../../utils/pesos';
 
-const fmtCOP = (n) => '$' + Number(n || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 });
+const fmtCOP = pesos;
 /**
  * La tasa que tendrá el socio en un préstamo NUEVO (`Clients.porcentajePrestamo`, que guarda una fracción:
  * 0,014 = 1,4 %). No es la de sus créditos vigentes: cada uno conserva la suya. La política (1,6 % si ingresó
@@ -287,8 +288,8 @@ const ClientDetailPage = () => {
                                     tick={{ fontSize: 11, fill: '#9ca3af' }}
                                     tickLine={false}
                                     axisLine={false}
-                                    width={70}
-                                    tickFormatter={(v) => v >= 1000 ? `$${(v / 1000).toLocaleString('es-CO', { maximumFractionDigits: 0 })}k` : `$${v}`}
+                                    width={88}
+                                    tickFormatter={pesos}
                                 />
                                 <Tooltip
                                     cursor={{ fill: 'rgba(16,185,129,0.06)' }}

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ClipboardList, FileText, ArrowRight, Loader2, TrendingDown } from 'lucide-react';
 import api from '../../config/api';
 import { cn } from '../../utils/cn';
+import { pesos } from '../../utils/pesos';
 
 /**
  * Mis Informes — los documentos que el fondo generó a nombre del socio.
@@ -20,8 +21,6 @@ import { cn } from '../../utils/cn';
  * cifras vienen en la propia lista (el registro las guarda al generar el
  * informe), así que no hay que abrir nada para saber de qué va.
  */
-
-const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
 
 const fecha = (iso) => {
     if (!iso) return '';

@@ -1,7 +1,8 @@
 import React from 'react';
 import { PiggyBank, Percent, DollarSign, Layers, Users } from 'lucide-react';
+import { pesos, leerPesos } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 /**
  * Lo que el fondo NO reparte.
@@ -99,12 +100,12 @@ export default function Retencion({ retencion, onCambio, ganancia = 0, retenido 
                         inputMode="numeric" disabled={!editable}
                         value={r.tipo === 'porcentaje'
                             ? String(r.valor ?? '')
-                            : Number(String(r.valor ?? '').replace(/\D/g, '') || 0).toLocaleString('es-CO')}
+                            : pesos(String(r.valor ?? '').replace(/\D/g, ''))}
                         onChange={(e) => {
                             const crudo = e.target.value.replace(/[^\d.,]/g, '').replace(',', '.');
                             const n = r.tipo === 'porcentaje'
                                 ? Math.min(100, Math.max(0, Number(crudo) || 0))
-                                : Number(crudo.replace(/\./g, '')) || 0;
+                                : Math.abs(Number(leerPesos(e.target.value)) || 0);
                             set({ valor: n });
                         }}
                         className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm font-black tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-gray-50"

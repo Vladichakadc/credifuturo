@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Calculator, ArrowRight, Info } from 'lucide-react';
 import { pesoDeFecha, repartir } from '../../utils/reparto';
+import { pesos } from '../../utils/pesos';
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 /**
  * "¿Y si ahorro X en tal mes?"
@@ -72,7 +73,7 @@ export default function SimuladorAbono({ yo, filas, periodo, monto }) {
                         <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Cuánto abonarías</span>
                         <input
                             inputMode="numeric"
-                            value={Number(String(importe).replace(/\D/g, '') || 0).toLocaleString('es-CO')}
+                            value={pesos(String(importe).replace(/\D/g, ''))}
                             onChange={(e) => setImporte(e.target.value.replace(/\D/g, ''))}
                             className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-primary"
                         />

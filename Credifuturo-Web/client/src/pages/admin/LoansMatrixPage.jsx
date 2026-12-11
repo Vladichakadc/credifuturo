@@ -9,6 +9,7 @@ import TiraMeses, { CabeceraTira } from '../../components/admin/TiraMeses';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../../components/ui/Button';
 import { exportToExcel } from '../../utils/excelUtils';
+import { pesos } from '../../utils/pesos';
 
 /**
  * Matriz de control de cuotas: préstamos en las filas, meses en las columnas.
@@ -35,16 +36,8 @@ import { exportToExcel } from '../../utils/excelUtils';
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MESES_LARGOS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
     'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-
-const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
-const compacto = (n) => {
-    const v = Math.round(Number(n) || 0);
-    const abs = Math.abs(v);
-    if (abs === 0) return '0';
-    if (abs >= 1_000_000) return `${(v / 1_000_000).toFixed(abs >= 10_000_000 ? 1 : 2)}M`;
-    if (abs >= 1_000) return `${Math.round(v / 1_000)}k`;
-    return String(v);
-};
+// Las celdas muestran el valor completo con el formato de la app («$1.206.913»).
+const compacto = pesos;
 
 /**
  * El estado de una casilla, en el orden en que hay que preguntárselo.
@@ -640,7 +633,7 @@ export default function LoansMatrixPage({ mio = false }) {
                                             onClick={() => ordenar(i)}
                                             onMouseEnter={() => setCruz((c) => ({ ...c, col: i }))}
                                             className={cn(
-                                                'sticky top-0 z-20 min-w-[76px] cursor-pointer border-b border-ui-border px-2 py-3 text-center text-[11px] font-semibold uppercase tracking-wider transition-colors',
+                                                'sticky top-0 z-20 min-w-[96px] cursor-pointer border-b border-ui-border px-2 py-3 text-center text-[11px] font-semibold uppercase tracking-wider transition-colors',
                                                 // El mes elegido es el sujeto de la pantalla; sin marcarlo,
                                                 // el selector no parecía hacer nada.
                                                 mesFoco === i + 1 ? 'bg-brand-gold text-brand-dark ring-2 ring-inset ring-brand-gold'

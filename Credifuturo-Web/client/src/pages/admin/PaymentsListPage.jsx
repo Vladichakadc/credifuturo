@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { formatDate } from '../../utils/excelUtils';
+import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 
 const MONTH_NAMES_ES = {
@@ -73,6 +73,7 @@ import { Download, RefreshCw, Search, X, AlertTriangle, Inbox, DollarSign, PieCh
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input, Label } from '../../components/ui/Input';
+import { PesosInput } from '../../components/ui/PesosInput';
 import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
@@ -90,6 +91,7 @@ import PagosPanel from '../../components/admin/PagosPanel';
 import VistaPreviaPago from '../../components/admin/VistaPreviaPago';
 import { avisoValorEscrito } from '../../utils/valorCuota';
 import { clavesConPago, situacionDeCuota, diasDeMora, diasParaVencer } from '../../utils/pagosAnalitica';
+import { pesos, pesosOGuion, miles } from '../../utils/pesos';
 
 // Preferencias de pantalla (panel plegado, columnas). Se recuerdan por comodidad;
 // el almacenamiento puede no existir (ventana privada, datos bloqueados), así que
@@ -106,8 +108,8 @@ const guardarPref = (clave, valor) => {
     try { window.localStorage.setItem(clave, JSON.stringify(valor)); } catch { /* sin almacenamiento: no pasa nada */ }
 };
 
-// ── Input numérico con formato (migrado de PaymentsPage.jsx) — muestra el valor
-// formateado (miles/porcentaje) cuando no tiene foco, y el número crudo mientras se edita.
+// ── Input de porcentaje (migrado de PaymentsPage.jsx) — muestra «1,4%» cuando no
+// tiene foco y el decimal crudo mientras se edita. El dinero usa PesosInput.
 const FormattedNumberInput = ({ value, onChange, isPercent = false, className, readOnly, ...props }) => {
     const [focused, setFocused] = useState(false);
 
@@ -115,11 +117,9 @@ const FormattedNumberInput = ({ value, onChange, isPercent = false, className, r
     if (!focused && value !== '' && value !== null && value !== undefined) {
         const num = parseFloat(value);
         if (!isNaN(num)) {
-            if (isPercent) {
-                displayValue = (num * 100).toLocaleString('es-CO', { maximumFractionDigits: 2 }) + '%';
-            } else {
-                displayValue = num.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-            }
+            displayValue = isPercent
+                ? (num * 100).toLocaleString('es-CO', { maximumFractionDigits: 2 }) + '%'
+                : miles(num);
         }
     }
 
@@ -157,15 +157,13 @@ const Campo = ({ id, label, hint, className, children }) => (
 
 const CampoDinero = ({ id, label, destacado = false, required, value, onChange, ...rest }) => (
     <Campo id={id} label={label}>
-        <div className="relative">
-            <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-semibold text-gray-400">$</span>
-            <FormattedNumberInput
+        <div>
+            <PesosInput
                 id={id}
-                step="0.01"
                 value={value}
                 onChange={onChange}
                 required={required}
-                className={cn('pl-7 tabular-nums', destacado && 'border-brand-primary/50 font-bold text-base')}
+                className={cn('tabular-nums', destacado && 'border-brand-primary/50 font-bold text-base')}
                 {...rest}
             />
         </div>
@@ -358,11 +356,7 @@ const LoanBadge = ({ value }) => {
     return <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${color}`}>{value || '—'}</span>;
 };
 
-const formatCurrency = (val) => {
-    const n = parseFloat(val);
-    if (isNaN(n)) return '—';
-    return `$${n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-};
+const formatCurrency = (val) => pesosOGuion(parseFloat(val));
 
 const formatPercent = (val) => {
     const n = parseFloat(val);
@@ -1434,10 +1428,9 @@ const PaymentsListPage = () => {
     }, [filteredPayments, ctxAnalitica]);
 
 
-    // Formato de las tarjetas: pesos enteros (la tabla muestra los centavos; una tarjeta
-    // resume).
-    const fmtPesos = (n) => `$${Math.round(n).toLocaleString('es-CO')}`;
-    const fmtEntero = (n) => Math.round(n).toLocaleString('es-CO');
+    // Formato de las tarjetas y de la tabla: pesos enteros (utils/pesos.js).
+    const fmtPesos = pesos;
+    const fmtEntero = miles;
     const pctMora = stats.carteraActiva > 0 ? Math.round((stats.moraCartera / stats.carteraActiva) * 100) : 0;
     const pctPagadas = stats.totalCuotas > 0 ? Math.round((stats.cuotasPagadas / stats.totalCuotas) * 100) : 0;
 
@@ -1497,6 +1490,7 @@ const PaymentsListPage = () => {
             '# DB (Técnico)': p.id,
         }));
         const ws = XLSX.utils.json_to_sheet(dataToExport);
+        darFormatoPesos(ws, ['Saldo Inicial', 'Val. Intereses Amortizados', 'Cuota Variable', 'Valor Cuota Pago', 'Saldo Final']);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Estado Prestamos');
         XLSX.writeFile(wb, 'Lista_Estado_Prestamos.xlsx');
@@ -1635,9 +1629,9 @@ const PaymentsListPage = () => {
                                 </p>
                                 {abonos.pendientes.length > 0 && (
                                     <p className="text-sm text-amber-800 mt-0.5">
-                                        ${Math.round(abonos.resumen?.capitalPorAplicar || 0).toLocaleString('es-CO')} por abonar a capital
+                                        {pesos(abonos.resumen?.capitalPorAplicar || 0)} por abonar a capital
                                         {abonos.resumen?.ahorroEnIntereses > 0 && (
-                                            <> · ${Math.round(abonos.resumen.ahorroEnIntereses).toLocaleString('es-CO')} de ahorro en intereses para los socios</>
+                                            <> · {pesos(abonos.resumen.ahorroEnIntereses)} de ahorro en intereses para los socios</>
                                         )}
                                     </p>
                                 )}
@@ -1660,10 +1654,10 @@ const PaymentsListPage = () => {
                                     <div className="flex flex-wrap items-baseline gap-x-2">
                                         <span className="font-medium">{p.idVm}</span>
                                         <span>cuota {p.cuotaAbonada}:</span>
-                                        <span className="font-medium">${Math.round(p.resumen.excedente).toLocaleString('es-CO')} a capital</span>
+                                        <span className="font-medium">{pesos(p.resumen.excedente)} a capital</span>
                                         {p.resumen.ahorroInteres > 0 && (
                                             <span className="text-amber-700">
-                                                · ahorra ${Math.round(p.resumen.ahorroInteres).toLocaleString('es-CO')} en intereses
+                                                · ahorra {pesos(p.resumen.ahorroInteres)} en intereses
                                             </span>
                                         )}
                                         {p.resumen.cuotasDespues < p.resumen.cuotasAntes && (
@@ -1673,7 +1667,7 @@ const PaymentsListPage = () => {
                                         )}
                                         {p.resumen.sobrante > 0 && (
                                             <span className="font-medium">
-                                                · ${Math.round(p.resumen.sobrante).toLocaleString('es-CO')} a favor del socio, por devolver
+                                                · {pesos(p.resumen.sobrante)} a favor del socio, por devolver
                                             </span>
                                         )}
                                     </div>
@@ -1755,7 +1749,7 @@ const PaymentsListPage = () => {
                                 {abonos.bloqueados.slice(0, 5).map((b) => (
                                     <li key={b.idVm}>
                                         <span className="font-medium">{b.idVm}</span>
-                                        {b.excedente > 0 && <> · ${Math.round(b.excedente).toLocaleString('es-CO')}</>}
+                                        {b.excedente > 0 && <> · {pesos(b.excedente)}</>}
                                         {' — '}{b.motivo}
                                         {/* Un pago de cuotas completas, o que completa atrasos, no es un
                                             abono: la salida es «Cubrir cuotas». Y si de verdad fue un
@@ -2386,7 +2380,7 @@ const PaymentsListPage = () => {
                                                                                             <span className="text-gray-300">|</span>
                                                                                             <span>Cuota #{p.itemQuantity}</span>
                                                                                             <span className="text-gray-300">|</span>
-                                                                                            <span className="font-semibold text-gray-700">${parseFloat(p.valorCuotaVariable || 0).toLocaleString('es-CO')}</span>
+                                                                                            <span className="font-semibold text-gray-700">{pesos(parseFloat(p.valorCuotaVariable || 0))}</span>
                                                                                         </div>
                                                                                     </div>
                                                                                 </div>
@@ -2486,7 +2480,7 @@ const PaymentsListPage = () => {
                                             .filter(l => l && l.clientId && (!paymentForm.clientId || l.clientId.toString() === paymentForm.clientId.toString()))
                                             .map(l => (
                                                 <option key={l.id} value={l.idVm || l.orderId}>
-                                                    {l.idVm || l.orderId} - {l.estado} (${parseFloat(l.valorPrestado || l.monto || 0).toLocaleString()})
+                                                    {l.idVm || l.orderId} - {l.estado} ({pesos(parseFloat(l.valorPrestado || l.monto || 0))})
                                                 </option>
                                             ))
                                         }

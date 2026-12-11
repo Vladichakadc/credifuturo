@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Target } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
 
 /**
  * "Proyección de tu cupo" — a cuánto llegaría el cupo del socio en 3, 6 y 12
@@ -15,7 +16,7 @@ import { Target } from 'lucide-react';
  * cualquier pantalla que hable de capacidad.
  */
 
-const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+const fmt = pesos;
 
 export function calcularProyeccion(analysis, veredicto) {
     if (!analysis || !veredicto) return null;

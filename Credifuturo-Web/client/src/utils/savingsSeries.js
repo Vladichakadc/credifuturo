@@ -1,3 +1,4 @@
+import { pesos } from './pesos.js';
 // Fuente ÚNICA de la serie mensual de ahorros (stock/flujo), consumida por
 // SavingsEvolutionPage (por socio o de todo el fondo) y por el "Movimiento
 // mensual" del Panel de Inteligencia Financiera (siempre de todo el fondo).
@@ -8,19 +9,12 @@
 
 export const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
-export const fmt = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+export const fmt = pesos;
 
-// Los cortes se miden sobre la cifra YA redondeada: $999.600 son 1.000 miles,
-// así que se escribe «$1,0M» y no «$1000k»; y lo que no llega a mil se redondea
-// al peso, para no pintar «$12.5» con punto decimal en una cifra en COP.
-export const fmtCorto = (n) => {
-    const v = Number(n) || 0;
-    const abs = Math.abs(v);
-    const sign = v < 0 && Math.round(abs) > 0 ? '−' : '';
-    if (abs >= 999_500) return `${sign}$${(abs / 1_000_000).toFixed(1).replace('.', ',')}M`;
-    if (abs >= 999.5) return `${sign}$${Math.round(abs / 1_000)}k`;
-    return `${sign}$${Math.round(abs)}`;
-};
+// Etiquetas de gráficos: desde el 11 dic 2026 (pedido de Vladi) llevan el
+// formato completo de la app («$1.206.913») y no la abreviatura «$1,2M».
+// Se conserva el nombre para no tocar a quienes lo importan.
+export const fmtCorto = pesos;
 
 /**
  * @param {object} data   Respuesta de GET /admin/savings-evolution ({ serieMensual, aportes }).

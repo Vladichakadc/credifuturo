@@ -5,6 +5,8 @@ import { Card } from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
 import { cn } from '../../utils/cn';
 import { SITUACIONES, MESES_CORTOS, serieMensual, totalesPorSituacion } from '../../utils/pagosAnalitica';
+import { pesos } from '../../utils/pesos';
+import { acomodarEtiqueta } from '../../utils/graficos';
 
 /**
  * Recaudo y cartera por mes — el panel gráfico de Pagos.
@@ -31,14 +33,8 @@ import { SITUACIONES, MESES_CORTOS, serieMensual, totalesPorSituacion } from '..
 
 const COLOR = { pagada: '#15803d', alDia: '#60a5fa', mora: '#dc2626', otra: '#9ca3af' };
 const ETIQUETA = { pagada: 'Pagadas', alDia: 'Pendientes al día', mora: 'En mora', otra: 'Otras' };
-
-const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
-const corto = (n) => {
-    const v = Math.abs(Number(n) || 0);
-    if (v >= 1e6) return `$${(v / 1e6).toFixed(1).replace('.', ',')}M`;
-    if (v >= 1e3) return `$${Math.round(v / 1e3)}k`;
-    return `$${Math.round(v)}`;
-};
+// Etiquetas del gráfico con el formato completo de la app («$1.234.568»).
+const corto = (n) => pesos(Math.abs(Number(n) || 0));
 
 /** Tooltip de las barras. Definido FUERA del componente: dentro se remonta en cada render. */
 const TooltipBarras = ({ active, payload, metrica }) => {
@@ -68,14 +64,15 @@ const TooltipBarras = ({ active, payload, metrica }) => {
 // Etiquetas de los gráficos. Módulo-nivel por la misma razón que los tooltips.
 // Total del mes sobre cada barra: en pesos abreviados o en número de cuotas, según la
 // medida elegida. Lo lleva una línea invisible (ver más abajo).
-// En un teléfono doce barras caben en ~300 px y las etiquetas de barras contiguas
-// ("$2,0M" cinco veces seguidas) se pisaban: allí van más pequeñas y sin el «$», que
-// el eje ya dice. El importe completo está en el tooltip.
-const EtiquetaTotal = ({ x, y, value, metrica, estrecho }) => {
+// En un teléfono doce barras caben en ~300 px y las etiquetas de barras contiguas se
+// pisaban: allí van más pequeñas y, si aún no caben, escalonadas (ver acomodarEtiqueta).
+const EtiquetaTotal = ({ x, y, value, index, metrica, estrecho, cuantos, lienzo }) => {
     if (!(Number(value) > 0)) return null;
-    const texto = metrica === 'valor' ? (estrecho ? corto(value).replace('$', '') : corto(value)) : value;
+    const texto = metrica === 'valor' ? corto(value) : String(value);
+    // En pesos completos la cifra es larga: se achica o se escalona para no montarse sobre la vecina.
+    const { tamano, subir } = acomodarEtiqueta({ texto, fontSize: estrecho ? 8 : 9, index, cuantos, lienzo: Number(lienzo) || 0 });
     return (
-        <text x={Number(x)} y={Number(y) - 6} textAnchor="middle" fontSize={estrecho ? 8 : 9} fontWeight={700} fill="#374151">
+        <text x={Number(x)} y={Number(y) - 6 - subir} textAnchor="middle" fontSize={tamano} fontWeight={700} fill="#374151">
             {texto}
         </text>
     );
@@ -144,6 +141,8 @@ const PagosPanel = ({
 }) => {
     const [metrica, setMetrica] = useState('valor'); // 'valor' | 'n'
     const [estrecho, setEstrecho] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 639px)').matches);
+    // Ancho real del gráfico: la línea no le pasa a sus etiquetas el tamaño del lienzo.
+    const [anchoGrafico, setAnchoGrafico] = useState(0);
     useEffect(() => {
         const mq = window.matchMedia?.('(max-width: 639px)');
         if (!mq) return undefined;
@@ -235,15 +234,15 @@ const PagosPanel = ({
                     {/* Barras apiladas por mes */}
                     <div className="p-4 sm:p-5 lg:col-span-2">
                         <div role="img" aria-label={`Cuotas por mes y situación, en ${metrica === 'valor' ? 'pesos' : 'número de cuotas'}`} style={{ height: 260 }}>
-                            <ResponsiveContainer width="100%" height="100%">
-                                <ComposedChart data={datos} margin={{ top: 18, right: 8, left: 0, bottom: 0 }}>
+                            <ResponsiveContainer width="100%" height="100%" onResize={(w) => setAnchoGrafico(w)}>
+                                <ComposedChart data={datos} margin={{ top: 28, right: 8, left: 0, bottom: 0 }}>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
                                     <XAxis
                                         dataKey="etiqueta" axisLine={false} tickLine={false} interval={0} height={34}
                                         tick={<TickMes datos={datos} />}
                                     />
                                     <YAxis
-                                        axisLine={false} tickLine={false} width={metrica === 'valor' ? 52 : 32}
+                                        axisLine={false} tickLine={false} width={metrica === 'valor' ? 80 : 32}
                                         tick={{ fill: '#9ca3af', fontSize: 10 }}
                                         tickFormatter={(v) => (metrica === 'valor' ? corto(v) : v)}
                                         allowDecimals={false}
@@ -267,7 +266,7 @@ const PagosPanel = ({
                                         dataKey="total" stroke="none" dot={false} activeDot={false}
                                         isAnimationActive={false} legendType="none" tooltipType="none"
                                     >
-                                        <LabelList dataKey="total" content={<EtiquetaTotal metrica={metrica} estrecho={estrecho} />} />
+                                        <LabelList dataKey="total" content={<EtiquetaTotal metrica={metrica} estrecho={estrecho} cuantos={datos.length} lienzo={anchoGrafico} />} />
                                     </Line>
                                 </ComposedChart>
                             </ResponsiveContainer>

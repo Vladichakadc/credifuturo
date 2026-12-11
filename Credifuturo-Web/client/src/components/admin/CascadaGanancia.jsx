@@ -4,7 +4,7 @@ import { fmt, fmtCorto } from '../../utils/savingsSeries';
 import { COLOR_CONCEPTO, COLOR_MARCA, TEMA_GRAFICO, cascada, ticksBonitos } from '../../utils/graficos';
 import { computeFundProjection } from '../../utils/fundProjection';
 import { hoyISO } from '../../utils/fechas';
-import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TablaDeDatos, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
+import { EtiquetaBarraPesos, PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TablaDeDatos, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
 
 // De dónde sale la ganancia del año. Los tres componentes son los MISMOS de `computeFundProjection`
 // (`gananciaRealYtd` = intereses cobrados + recargos por mora + rendimiento NU), así que la barra final es exactamente la
@@ -67,7 +67,7 @@ export default function CascadaGanancia({ stats, execStats }) {
                     <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                         <div className="md:col-span-3 h-52">
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={datos.barras} margin={{ top: 20, right: 4, bottom: 0, left: 0 }} barCategoryGap="35%">
+                                <BarChart data={datos.barras} margin={{ top: 30, right: 4, bottom: 0, left: 0 }} barCategoryGap="35%">
                                     <CartesianGrid {...PROPS_GRILLA} />
                                     <XAxis dataKey="etiqueta" interval={0} {...PROPS_EJE_X} tick={{ fontSize: 10, fill: TEMA_GRAFICO.ejeTexto }} />
                                     <YAxis ticks={ticks} domain={[0, topeEje]} tickFormatter={fmtCorto} {...PROPS_EJE_Y} />
@@ -76,7 +76,7 @@ export default function CascadaGanancia({ stats, execStats }) {
                                     <Bar dataKey="base" stackId="c" fill="transparent" isAnimationActive={false} />
                                     <Bar dataKey="valor" stackId="c" maxBarSize={24} isAnimationActive={false} shape={SegmentoPaso}>
                                         {/* Cada barra dice cuánto aporta (y la última, el total) sin pasar el cursor. */}
-                                        <LabelList dataKey="delta" position="top" formatter={fmtCorto} style={{ fontSize: 11, fontWeight: 600, fill: TEMA_GRAFICO.tinta }} />
+                                        <LabelList dataKey="delta" content={<EtiquetaBarraPesos tamano={11} peso={600} color={TEMA_GRAFICO.tinta} cuantos={datos.barras.length} />} />
                                     </Bar>
                                 </BarChart>
                             </ResponsiveContainer>

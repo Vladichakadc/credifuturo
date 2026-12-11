@@ -4,6 +4,8 @@ import {
     XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine, LabelList
 } from 'recharts';
 import { TrendingUp, Calendar, Info } from 'lucide-react';
+import { pesos } from '../../utils/pesos';
+import { EtiquetaBarraPesos } from '../charts/ChartKit';
 
 /**
  * Comparador interanual del fondo.
@@ -65,7 +67,7 @@ const AMBAR = '#d97706';
 const AMBAR_MORA = '#854d0e';
 const GRIS_ANTIGUO = '#94a3b8';
 
-const fmtCOP = (v) => `$${Number(v || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
+const fmtCOP = pesos;
 
 // Un crecimiento muy grande se lee mejor como múltiplo que como porcentaje:
 // "11,8× lo del año pasado" comunica; "+1.083,8%" parece un error del sistema.
@@ -76,20 +78,9 @@ const fmtVariacion = (pct) => {
     if (pct >= 200) return `${(1 + pct / 100).toFixed(1).replace('.', ',')}×`;
     return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
 };
-// Formato corto del eje y de las etiquetas sobre los datos: el valor al peso
-// vive en el tooltip; aquí "$1,2M" se lee de un vistazo donde "$1.206.913" no.
-// Coma decimal, que es la convención en Colombia.
-const fmtEje = (v) => {
-    const n = Number(v) || 0;
-    if (Math.abs(n) >= 1_000_000) {
-        // Se redondea ANTES de decidir si lleva decimal: 2.010.000 debe salir
-        // como "$2M", no como "$2,0M" (un decimal que siempre es cero).
-        const millones = Math.round((n / 1_000_000) * 10) / 10;
-        return `$${Number.isInteger(millones) ? millones : String(millones).replace('.', ',')}M`;
-    }
-    if (Math.abs(n) >= 1_000) return `$${Math.round(n / 1_000)}k`;
-    return `$${n}`;
-};
+// El eje y las etiquetas sobre los datos usan el formato completo de la app
+// («$1.206.913»), como pidió Vladi el 11 dic 2026, en vez de «$1,2M».
+const fmtEje = pesos;
 
 // Etiqueta de valor al final de cada línea. En diciembre —el borde derecho del
 // lienzo— se coloca encima del punto en vez de a su derecha, donde quedaría
@@ -397,7 +388,7 @@ const YearComparisonChart = ({ data, error = false }) => {
                             <XAxis dataKey="mes" tick={{ fontSize: 11, fontWeight: 700, fill: '#6b7280' }}
                                 axisLine={{ stroke: '#e5e7eb' }} tickLine={false} />
                             <YAxis tickFormatter={fmtEje} tick={{ fontSize: 11, fontWeight: 700, fill: '#9ca3af' }}
-                                axisLine={false} tickLine={false} width={64} domain={[0, 'auto']} />
+                                axisLine={false} tickLine={false} width={88} domain={[0, 'auto']} />
                             <Tooltip content={<TooltipComparador acumulado={acumulado} metrica={metrica} />} />
                             <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700, paddingTop: 8 }} iconType="plainline" />
                             {mesCorte !== null && (
@@ -422,12 +413,12 @@ const YearComparisonChart = ({ data, error = false }) => {
                             })}
                         </LineChart>
                     ) : (
-                        <BarChart data={chartData} margin={{ top: 24, right: 16, left: 4, bottom: 4 }}>
+                        <BarChart data={chartData} margin={{ top: 34, right: 16, left: 4, bottom: 4 }}>
                             <CartesianGrid stroke="#f1f5f9" vertical={false} />
                             <XAxis dataKey="mes" tick={{ fontSize: 11, fontWeight: 700, fill: '#6b7280' }}
                                 axisLine={{ stroke: '#e5e7eb' }} tickLine={false} />
                             <YAxis tickFormatter={fmtEje} tick={{ fontSize: 11, fontWeight: 700, fill: '#9ca3af' }}
-                                axisLine={false} tickLine={false} width={64} domain={[0, 'auto']} />
+                                axisLine={false} tickLine={false} width={88} domain={[0, 'auto']} />
                             <Tooltip content={<TooltipComparador acumulado={acumulado} metrica={metrica} />}
                                 cursor={{ fill: '#f3f4f6' }} />
                             <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700, paddingTop: 8 }} />
@@ -435,11 +426,7 @@ const YearComparisonChart = ({ data, error = false }) => {
                                 <Bar key={anio} dataKey={String(anio)} name={String(anio)}
                                     fill={colorDe(anio)} radius={[4, 4, 0, 0]} maxBarSize={26}>
                                     {anio === anioProtagonista && (
-                                        <LabelList
-                                            dataKey={String(anio)} position="top" offset={6}
-                                            formatter={(v) => (Number(v) ? fmtEje(v) : '')}
-                                            style={{ fontSize: 10, fontWeight: 800, fill: '#374151' }}
-                                        />
+                                        <LabelList dataKey={String(anio)} content={<EtiquetaBarraPesos tamano={10} peso={800} color="#374151" separacion={8} cuantos={chartData.length} />} />
                                     )}
                                 </Bar>
                             ))}

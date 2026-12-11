@@ -1,3 +1,4 @@
+import { pesos } from './pesos.js';
 /**
  * «Valor de la cuota»: lo que el cronograma le pide a una cuota frente a lo que
  * alguien escribió en el formulario.
@@ -23,7 +24,7 @@ const num = (v) => {
     return Number.isFinite(n) ? n : 0;
 };
 
-const moneda = (n) => `$${Math.round(num(n)).toLocaleString('es-CO')}`;
+const moneda = (n) => pesos(num(n));
 
 /** Una cuota que sobró tras un abono grande: sin saldo ni valor, ya no forma parte del cronograma. */
 const esCuotaCancelada = (c) => Boolean(c.esPrepago) && num(c.valorCuotaVariable) === 0;

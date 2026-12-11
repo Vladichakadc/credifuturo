@@ -9,6 +9,8 @@ import { FormSectionHeader as SectionHeader } from '../ui/FormSection';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { MONTH_NAMES, calcularAhorro, autoIncrementId, esDevolucionAhorrosAnuales, calcularDescuento, ESTADOS_DE_CONCEPTO } from '../../utils/savingsCalculations';
 import { hoyISO } from '../../utils/fechas';
+import { pesos } from '../../utils/pesos';
+import { PesosInput } from '../ui/PesosInput';
 
 const emptyForm = () => ({
     id: '',
@@ -33,8 +35,6 @@ const emptyForm = () => ({
     itemQuantity: '1',
     observaciones: ''
 });
-
-const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
 
 // Una cifra del resumen «ahorro actual − descuento = ahorro final».
 const CajaCifra = ({ etiqueta, valor, tono = 'gris', destacada = false }) => {
@@ -204,7 +204,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
         }
         // (En un descuento el valor acreditado es negativo a propósito: no es un déficit de penalización.)
         if (!modoDescuento && valorAhorrado < 0) {
-            toast.error(`⚠️ MONTO INSUFICIENTE\n\nEl monto ingresado no cubre la penalización.\n\nMonto: $${monto.toLocaleString('es-CO')}\nPenalización: $${valorAPenalizar.toLocaleString('es-CO')}\nDéficit: $${Math.abs(valorAhorrado).toLocaleString('es-CO')}`);
+            toast.error(`⚠️ MONTO INSUFICIENTE\n\nEl monto ingresado no cubre la penalización.\n\nMonto: ${pesos(monto)}\nPenalización: ${pesos(valorAPenalizar)}\nDéficit: ${pesos(Math.abs(valorAhorrado))}`);
             return;
         }
 
@@ -249,7 +249,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                 successMessage = modoDescuento
                     ? `✅ Devolución registrada${idGuardado}${resumenDescuento(response.data._saldo)}\nQueda en Lista de Ahorros y en Devoluciones de Ahorros.`
                     : calc
-                        ? `✅ Ahorro registrado${idGuardado}\n\n${calc.mensaje}\nValor Ahorrado: $${parseFloat(calc.valorAhorrado).toLocaleString('es-CO')}`
+                        ? `✅ Ahorro registrado${idGuardado}\n\n${calc.mensaje}\nValor Ahorrado: ${pesos(parseFloat(calc.valorAhorrado))}`
                         : `✅ Ahorro registrado exitosamente${idGuardado}`;
             }
 
@@ -347,7 +347,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                                 <div className="mt-2 text-sm text-red-700 space-y-1">
                                     <p><strong>{clientName}</strong> no tiene ahorros registrados en este año.</p>
                                     <p><strong>Meses adeudados:</strong> {dormantInfo.months}</p>
-                                    <p className="font-bold">Penalización Acumulada: ${dormantInfo.penalty.toLocaleString('es-CO')}</p>
+                                    <p className="font-bold">Penalización Acumulada: {pesos(dormantInfo.penalty)}</p>
                                 </div>
                             </div>
                         </div>
@@ -408,18 +408,13 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                                 {/* Etiqueta enlazada de forma explícita: FormField solo asocia cuando su único hijo ES el control. */}
                                 <div>
                                     <Label htmlFor="valor-descuento">Valor a devolver</Label>
-                                    <div className="relative">
-                                        <span aria-hidden="true" className="absolute left-3 top-2.5 text-gray-500">$</span>
-                                        <Input
-                                            id="valor-descuento"
-                                            type="number"
-                                            min="0"
-                                            value={form.amount}
-                                            onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                                            className="pl-7 font-bold text-lg text-red-700"
-                                            required
-                                        />
-                                    </div>
+                                    <PesosInput
+                                        id="valor-descuento"
+                                        value={form.amount}
+                                        onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                                        className="font-bold text-lg text-red-700"
+                                        required
+                                    />
                                 </div>
 
                                 <div role="status" aria-live="polite" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -445,16 +440,12 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                         ) : (<>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <FormField label="Valor Mensual (monto)">
-                                <div className="relative">
-                                    <span className="absolute left-3 top-2.5 text-gray-500">$</span>
-                                    <Input
-                                        type="number"
-                                        value={form.amount}
-                                        onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                                        className="pl-7 font-bold text-lg text-green-700"
-                                        required
-                                    />
-                                </div>
+                                <PesosInput
+                                    value={form.amount}
+                                    onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                                    className="font-bold text-lg text-green-700"
+                                    required
+                                />
                             </FormField>
                             <FormField label="Penalización (SI/NO)">
                                 <Input
@@ -470,14 +461,14 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 pt-4 border-t border-green-200">
                             <FormField label="Valor a Penalizar">
                                 <Input
-                                    value={parseFloat(form.valorAPenalizar).toLocaleString('es-CO', { style: 'currency', currency: 'COP' })}
+                                    value={pesos(parseFloat(form.valorAPenalizar))}
                                     readOnly
                                     className="bg-white text-red-600 font-bold"
                                 />
                             </FormField>
                             <FormField label="Valor Ahorrado (neto)">
                                 <Input
-                                    value={parseFloat(form.valorAhorrado).toLocaleString('es-CO', { style: 'currency', currency: 'COP' })}
+                                    value={pesos(parseFloat(form.valorAhorrado))}
                                     readOnly
                                     className="bg-white text-green-700 font-bold"
                                 />
