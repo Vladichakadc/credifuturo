@@ -104,11 +104,11 @@ const resolutions = [
         votes: { si: 17, no: 0 }
     },
     {
-        // Tercer informe 2026. Es una encuesta de opción múltiple (se podía marcar más de una opción),
-        // no un Sí/No: por eso lleva `opciones` en vez de `votes`, y las barras se miden contra la más votada.
+        // Tercer informe 2026. Es una encuesta con dos valores, no un Sí/No: lleva `opciones` en vez de
+        // `votes` y se muestra en el mismo lugar y con el mismo estilo que el conteo de las demás.
         id: 15,
         title: 'Aumento de la Penalización de Mora en Aportes y Préstamos',
-        description: 'Encuesta de karol Xiomara: «Aprueba el aumento de la penalización de mora en los aportes y préstamos». Se podía marcar una opción o más. La opción más votada fue $1.500.',
+        description: 'Se aprueba el aumento de la penalización de mora en los aportes y préstamos. La votación se realizó entre dos valores y la opción más votada fue $1.500 (10 votos), frente a $2.000 (6 votos).',
         approved: true,
         opciones: [
             { label: '$1.500', votos: 10 },
@@ -116,26 +116,6 @@ const resolutions = [
         ]
     }
 ];
-
-/** Las barras de una encuesta de opciones se miden contra la opción más votada, como en la encuesta original. */
-const OpcionesDeVotacion = ({ opciones }) => {
-    const mayor = Math.max(...opciones.map((o) => o.votos), 1);
-    return (
-        <ul className="mt-4 space-y-3" aria-label="Resultado de la votación por opción">
-            {opciones.map((o) => (
-                <li key={o.label}>
-                    <div className="flex items-baseline justify-between text-sm">
-                        <span className="font-semibold text-gray-800">{o.label}</span>
-                        <span className="text-xs font-medium text-gray-500">{o.votos} {o.votos === 1 ? 'voto' : 'votos'}</span>
-                    </div>
-                    <div className="mt-1 h-2.5 w-full rounded-full bg-gray-100" role="presentation">
-                        <div className="h-2.5 rounded-full bg-green-600" style={{ width: `${(o.votos / mayor) * 100}%` }} />
-                    </div>
-                </li>
-            ))}
-        </ul>
-    );
-};
 
 const UserResolutionsPage = () => {
     const user = (() => {
@@ -210,8 +190,13 @@ const UserResolutionsPage = () => {
                                             {res.approved ? 'Aprobado' : 'Rechazado'}
                                         </span>
                                         {res.opciones ? (
-                                            <div className="text-gray-500 text-xs font-medium">
-                                                Ganó <span className="text-green-700 font-bold">{res.opciones.reduce((a, b) => (b.votos > a.votos ? b : a)).label}</span>
+                                            <div className="flex items-center gap-2 text-gray-500 text-xs font-medium">
+                                                {res.opciones.map((o, i) => (
+                                                    <React.Fragment key={o.label}>
+                                                        {i > 0 && <span className="text-gray-300">|</span>}
+                                                        <span className={i === 0 ? 'text-green-600' : 'text-gray-500'}>{o.label}: {o.votos}</span>
+                                                    </React.Fragment>
+                                                ))}
                                             </div>
                                         ) : (
                                             <div className="flex items-center gap-2 text-gray-500 text-xs font-medium">
@@ -228,7 +213,6 @@ const UserResolutionsPage = () => {
                                     <div className="text-sm text-gray-700 leading-relaxed whitespace-pre-line">
                                         {res.description}
                                     </div>
-                                    {res.opciones && <OpcionesDeVotacion opciones={res.opciones} />}
                                     {res.note && (
                                         <div className="mt-4 text-xs font-medium text-red-600 bg-red-50 p-3 rounded-md border border-red-100">
                                             Nota: {res.note}
