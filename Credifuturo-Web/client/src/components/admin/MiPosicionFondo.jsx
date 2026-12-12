@@ -169,7 +169,7 @@ const MiPosicionFondo = ({ nombre }) => {
                             ? 'Sin necesidad de votación de la Junta'
                             : 'Cupo agotado · un nuevo crédito requiere votación'}
                     nota={notaCupo}
-                    onClick={() => navigate('/dashboard/loan-capacity-beta')}
+                    onClick={() => navigate('/dashboard/solicitud-prestamo')}
                 />
                 <Tarjeta
                     icon={Gauge}
@@ -180,7 +180,7 @@ const MiPosicionFondo = ({ nombre }) => {
                     nota={capacidad.enMoraActual
                         ? `${capacidad.totalCuotasMoraEP} cuota(s) en mora — afecta tu score`
                         : 'Cartera al día'}
-                    onClick={() => navigate('/dashboard/loan-capacity-beta')}
+                    onClick={() => navigate('/dashboard/solicitud-prestamo')}
                 />
             </div>
             {/* El conteo y la frase sobre utilidades se ajustan a las tarjetas que

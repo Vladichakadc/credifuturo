@@ -122,15 +122,16 @@ export const PAGINAS_INFO = {
             'Qué mejorar para ampliarlo',
         ],
     },
-    '/dashboard/loan-capacity-beta': {
+    '/dashboard/solicitud-prestamo': {
         icono: Calculator,
-        // El menú lo llama "Simulador de Préstamo"; el encabezado decía
-        // "Capacidad de Crédito" y no coincidía con el enlace que traía al socio.
-        titulo: 'Simulador de Préstamo',
-        descripcion: 'Cuánto crédito puedes pedir hoy según tu ahorro y tu historial de pago.',
+        // Antes «Simulador de Préstamo» (beta, en /dashboard/loan-capacity-beta,
+        // que ahora redirige aquí). El título coincide con el menú.
+        titulo: 'Solicitud de Préstamos',
+        descripcion: 'Simula tu crédito, revisa cada cuota y envía tu solicitud al comité.',
         encontraras: [
-            'Tu puntaje de crédito y su evolución',
-            'El cupo disponible y cómo se calcula',
+            'Cuánto puedes pedir sin votación',
+            'La cuota de cada mes, con su abono a capital y su interés',
+            'El formulario para enviar tu solicitud',
         ],
     },
     '/dashboard/simulador': {

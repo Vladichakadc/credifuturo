@@ -11,8 +11,9 @@ const ITEMS_PER_PAGE = 25;
 /**
  * EstadoPrestamosSection — réplica exacta de la sección "Lista Estado Préstamos
  * (Cuotas)" del Detalle de la Cuenta del admin (SavingsSummaryPage): mismos KPIs,
- * filtros, orden y tabla. Compartida por el Simulador de Préstamo y la Lista de
- * Pagos del socio para que vean lo mismo que ve el admin.
+ * filtros, orden y tabla. La usa la Lista de Pagos del socio para que vea lo
+ * mismo que ve el admin. (La Solicitud de Préstamos ya no la usa: su plan de
+ * pagos simulado vive en components/user/PlanPagosTabla.jsx.)
  * Props: payments (cuotas del socio), loans (préstamos), loading, socioName.
  */
 
@@ -84,9 +85,6 @@ const monthLabels = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Jul
 const EstadoPrestamosSection = ({
     payments = [], loans = [], loading = false, socioName = '',
     title = 'Lista Estado Préstamos (Cuotas)', subtitle = null,
-    // El admin no muestra este desglose (se mantiene idéntico); el simulador
-    // sí lo activa para explicar cuánto de cada cuota es interés.
-    showInterestColumn = false
 }) => {
     const [paymentYearFilter, setPaymentYearFilter] = useState('Todos');
     const [paymentMonthFilter, setPaymentMonthFilter] = useState('Todos');
@@ -319,9 +317,6 @@ const EstadoPrestamosSection = ({
                                     { key: 'estado',              label: 'Estado',       align: '' },
                                     { key: 'fechaPagoMax',        label: 'Fecha Máx',    align: '' },
                                     { key: 'valorCuotaVariable',  label: 'Valor Cuota',  align: 'text-right' },
-                                    ...(showInterestColumn
-                                        ? [{ key: 'valorInteresesAmortizados', label: 'Interés', align: 'text-right' }]
-                                        : []),
                                     { key: 'valorCuotaPago',      label: 'Valor Pagado', align: 'text-right' },
                                     { key: 'saldoFinal',          label: 'Saldo Final',  align: 'text-right' },
                                 ].map(col => (
@@ -373,11 +368,6 @@ const EstadoPrestamosSection = ({
                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-gray-800 tabular-nums">
                                             {payment.valorCuotaVariable ? `${pesos(Number(payment.valorCuotaVariable))}` : '—'}
                                         </td>
-                                        {showInterestColumn && (
-                                            <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-amber-600 tabular-nums">
-                                                {payment.valorInteresesAmortizados ? `${pesos(Number(payment.valorInteresesAmortizados))}` : '—'}
-                                            </td>
-                                        )}
                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-emerald-600 tabular-nums">
                                             {payment.valorCuotaPago && Number(payment.valorCuotaPago) > 0 ? `${pesos(Number(payment.valorCuotaPago))}` : '—'}
                                         </td>

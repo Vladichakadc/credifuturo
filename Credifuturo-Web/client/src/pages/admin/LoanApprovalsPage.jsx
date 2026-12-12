@@ -96,7 +96,7 @@ const LoanApprovalsPage = () => {
             <div>
                 <p className="text-gray-500 text-sm mt-1">
                     {viewMode === 'pending'
-                        ? 'Solicitudes enviadas por los socios desde el Simulador de Préstamo, pendientes de tu decisión.'
+                        ? 'Solicitudes enviadas por los socios desde Solicitud de Préstamos, pendientes de tu decisión.'
                         : 'Solicitudes ya revisadas: quién las aprobó o rechazó, cuándo, y con qué nota.'}
                 </p>
             </div>

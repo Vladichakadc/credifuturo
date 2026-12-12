@@ -6,7 +6,7 @@ import { pesos } from '../../utils/pesos';
  * "Proyección de tu cupo" — a cuánto llegaría el cupo del socio en 3, 6 y 12
  * meses si mantiene su ritmo de ahorro.
  *
- * Vivía dentro de CapacidadBetaPage, una pantalla en evaluación a la que hay
+ * Vivía dentro del simulador de préstamos (hoy SolicitudPrestamoPage), al que hay
  * que entrar a propósito. Se traslada a "Mi Panel" (la primera que ve el socio
  * al abrir la app) y se extrae aquí con su cálculo dentro, en vez de copiarlo:
  * la regla del 3× es del fondo y no debe tener dos versiones.

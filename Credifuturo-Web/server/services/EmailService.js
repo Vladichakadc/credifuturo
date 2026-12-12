@@ -194,7 +194,7 @@ async function sendLoanRejectionNotification(socio, request) {
                         <p style="margin:0;font-size:13px;color:#4b5563;"><strong>Motivo:</strong> ${request.reviewNote}</p>
                     </div>` : ''}
                     <p style="color:#374151;margin:0;line-height:1.6;">
-                        Puedes volver a simular otro monto o plazo en cualquier momento desde el Simulador de Préstamo, o hablar directamente con el gerente si tienes preguntas.
+                        Puedes volver a simular otro monto o plazo en cualquier momento desde Solicitud de Préstamos, o hablar directamente con el gerente si tienes preguntas.
                     </p>
                 </div>
                 <div style="padding:12px 24px;background:#f9fafb;border-top:1px solid #f3f4f6;font-size:12px;color:#9ca3af;">
