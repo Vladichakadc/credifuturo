@@ -5,29 +5,6 @@ import { pesos } from '../../utils/pesos';
 
 const moneda = pesos;
 
-/**
- * El recargo por mora de la cuota ($1.500 por día después de la fecha máxima de
- * pago). Va aparte de la cuota: lo que lo cubre no se abona a capital.
- */
-export const textoRecargoMora = (m) => {
-    if (!m || !(m.valor > 0)) return '';
-    const base = `Recargo por mora: ${m.diasCobrados} ${m.diasCobrados === 1 ? 'día' : 'días'} después de la fecha máxima, ${moneda(m.valor)}.`;
-    if (m.pendiente <= 0) return `${base} Este pago lo cubre completo.`;
-    if (m.cobrado > 0) return `${base} Este pago cubre ${moneda(m.cobrado)}; quedan ${moneda(m.pendiente)} pendientes.`;
-    return `${base} Queda pendiente: este pago solo alcanza para la cuota.`;
-};
-
-const LineaRecargo = ({ recargo }) => {
-    const texto = textoRecargoMora(recargo);
-    if (!texto) return null;
-    return (
-        <p className="mt-2 flex items-start gap-1.5 text-sm text-amber-800">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{texto}</span>
-        </p>
-    );
-};
-
 const plural = (n, uno, varios) => (n === 1 ? uno : varios);
 
 /**
@@ -168,14 +145,7 @@ const VistaPreviaPago = ({ idVm, cuotaId, valorCuotaPago, fechaPagoMax, politica
             </p>
         ) : null;
     }
-    if (datos.decision === 'nada') {
-        return datos.recargoMora ? (
-            <div className="mt-3 rounded-lg border border-amber-300 bg-white/80 p-3" aria-live="polite">
-                <p className="text-xs font-bold uppercase tracking-wide text-amber-900">Qué pasará al guardar</p>
-                <LineaRecargo recargo={datos.recargoMora} />
-            </div>
-        ) : null;
-    }
+    if (datos.decision === 'nada') return null;
 
     const dosSalidas = datos.opciones && datos.opciones.puedeCubrir;
     // Si el importe cambió y ya no se pueden cubrir cuotas, una intención 'cubrir-cuotas'
@@ -211,7 +181,6 @@ const VistaPreviaPago = ({ idVm, cuotaId, valorCuotaPago, fechaPagoMax, politica
     return (
         <div className="mt-3 rounded-lg border border-amber-300 bg-white/80 p-3" aria-live="polite">
             <p className="text-xs font-bold uppercase tracking-wide text-amber-900">Qué pasará al guardar</p>
-            <LineaRecargo recargo={datos.recargoMora} />
 
             {dosSalidas && (
                 <div role="radiogroup" aria-label="Qué fue este pago" className="mt-2 flex flex-wrap gap-2">

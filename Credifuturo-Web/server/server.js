@@ -59,8 +59,6 @@ const SessionActivity = require('./models/SessionActivity');
 // mismo motivo: es una tabla nueva y sync() solo la crea si el modelo ya está
 // definido cuando corre.
 require('./models/RetencionReparto');
-// El recargo por mora de las cuotas de préstamo ($1.500 por día): tabla nueva, igual.
-require('./models/RecargoMoraCuota');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
