@@ -91,7 +91,7 @@ import Modal from '../../components/ui/Modal';
 import FormSection from '../../components/ui/FormSection';
 import { Select } from '../../components/ui/Select';
 import PagosPanel from '../../components/admin/PagosPanel';
-import VistaPreviaPago from '../../components/admin/VistaPreviaPago';
+import VistaPreviaPago, { textoRecargoMora } from '../../components/admin/VistaPreviaPago';
 import { avisoValorEscrito } from '../../utils/valorCuota';
 import { clavesConPago, situacionDeCuota, diasDeMora, diasParaVencer } from '../../utils/pagosAnalitica';
 import { pesos, pesosOGuion, miles } from '../../utils/pesos';
@@ -1245,6 +1245,9 @@ const PaymentsListPage = () => {
                 // provocar (o no) una reescritura del cronograma del préstamo.
                 const abono = res.data?.abonoExtraordinario;
                 const revertido = res.data?.abonoRevertido;
+                // El recargo por mora va aparte de la cuota: se cuenta en su propio aviso.
+                const recargo = textoRecargoMora(res.data?.recargoMora);
+                if (recargo) toast.warning(recargo, 12000);
                 if (revertido && !abono) {
                     toast.success(
                         `Registro actualizado. Se revirtió el abono a capital de ${revertido.idVm}: ` +

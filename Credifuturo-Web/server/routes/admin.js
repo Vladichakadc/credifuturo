@@ -8,6 +8,8 @@ const { verifyToken, requireRole, requireFreshPassword } = require('../middlewar
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
 const { hoyISOFondo } = require('../services/fechaFondo');
 const { valorMoraAhorro } = require('../services/moraAhorro');
+// Registra la tabla de recargos por mora de cuotas antes de cualquier sync().
+require('../models/RecargoMoraCuota');
 const tasaSocio = require('../services/tasaSocio');
 const { deudaDelSocio } = require('../services/deuda');
 const { ahorroPorAnioDelFondo } = require('../services/ahorroPorAnio');
@@ -4309,6 +4311,10 @@ router.post('/payments', async (req, res) => {
             if (prestamoRef) data.estadoPrestamo = (prestamoRef.estado || '').trim();
         }
 
+        // Sin recargo por mora aquí: una cuota creada ya pagada no tiene un
+        // vencimiento anterior contra el cual medir el atraso (fechaPagoMax es la
+        // fecha que trae el formulario). El recargo se calcula en el PUT, cuando
+        // una cuota del cronograma pasa a 'Pago'.
         const newPayment = await LoanPayment.create(data);
 
         // Un pago registrado directamente como 'Pago' y por encima de su cuota
@@ -4323,11 +4329,67 @@ router.post('/payments', async (req, res) => {
             await require('../services/revisionBase').cerrarPrestamoSiPagado(newPayment.idVm).catch(() => { });
         }
         validateAndFixLoanStatuses().catch(() => { });
-        res.status(201).json(abonoNuevo ? { ...newPayment.toJSON(), abonoExtraordinario: abonoNuevo } : newPayment);
+        res.status(201).json({
+            ...newPayment.toJSON(),
+            ...(abonoNuevo ? { abonoExtraordinario: abonoNuevo } : {}),
+        });
     } catch (err) {
         res.status(400).json({ error: err.message });
     }
 });
+
+/**
+ * Recargo por mora de una cuota de préstamo ($1.500 por día, services/moraPrestamo.js).
+ *
+ * `prepararRecargoDeCuota` corre ANTES de guardar el pago: calcula el recargo con
+ * el vencimiento real de la cuota y, de lo que el socio pagó, separa la parte que
+ * paga el recargo, para que el motor de abonos no la tome como excedente y la
+ * abone a capital. Devuelve null si la cuota se paga a tiempo.
+ *
+ * `guardarRecargoDeCuota` corre DESPUÉS, con la cuota ya guardada.
+ */
+function prepararRecargoDeCuota({ fechaPagoMax, fechaPago: fechaPedida, montoPagado, valorCuota }) {
+    if (!fechaPagoMax) return null;
+    const moraPrestamo = require('../services/moraPrestamo');
+    // La fecha del pago es la que el administrador deja en el formulario (que
+    // abre con la de hoy); sin ella, hoy en Bogotá. Nunca una fecha futura.
+    const hoy = hoyISOFondo();
+    const pedida = /^\d{4}-\d{2}-\d{2}/.test(String(fechaPedida || '')) ? String(fechaPedida).slice(0, 10) : hoy;
+    const fechaPago = pedida > hoy ? hoy : pedida;
+    const r = moraPrestamo.recargoCuota(fechaPagoMax, fechaPago);
+    if (r.valor <= 0) return null;
+    const reparto = moraPrestamo.repartirPagoConRecargo(montoPagado, valorCuota, r.valor);
+    return {
+        fechaPagoMax: String(fechaPagoMax).slice(0, 10), fechaPago,
+        diasAtraso: r.dias, diasCobrados: r.diasCobrados, valor: r.valor,
+        valorCobrado: reparto.recargoCobrado, pendiente: reparto.recargoPendiente,
+        pagoCuota: reparto.pagoCuota,
+    };
+}
+
+async function guardarRecargoDeCuota(payment, recargo, registradoPor) {
+    if (!recargo || !payment) return null;
+    const RecargoMoraCuota = require('../models/RecargoMoraCuota');
+    const fila = {
+        loanPaymentId: payment.id, clientId: payment.clientId, idVm: payment.idVm || null,
+        fechaPagoMax: recargo.fechaPagoMax, fechaPago: recargo.fechaPago,
+        diasAtraso: recargo.diasAtraso, diasCobrados: recargo.diasCobrados,
+        valor: recargo.valor, valorCobrado: recargo.valorCobrado,
+        registradoPor: registradoPor || null,
+    };
+    const existente = await RecargoMoraCuota.findOne({ where: { loanPaymentId: payment.id } });
+    if (existente) await existente.update(fila);
+    else await RecargoMoraCuota.create(fila);
+    return {
+        diasAtraso: recargo.diasAtraso, diasCobrados: recargo.diasCobrados,
+        valor: recargo.valor, cobrado: recargo.valorCobrado, pendiente: recargo.pendiente,
+    };
+}
+
+async function borrarRecargoDeCuota(loanPaymentId) {
+    const RecargoMoraCuota = require('../models/RecargoMoraCuota');
+    await RecargoMoraCuota.destroy({ where: { loanPaymentId } });
+}
 
 /**
  * Aplica a capital lo que el socio pagó por encima de su cuota y rehace el
@@ -4665,6 +4727,52 @@ const matrizCuotas = async (req, res, soloClientId = null) => {
 };
 
 router.get('/payments/matriz', (req, res) => matrizCuotas(req, res));
+
+// ── Recargo por mora de las cuotas de préstamo ($1.500 por día) ──────────────
+// La lista, con lo que cada socio todavía debe del recargo, y el registro de lo
+// que paga después. El recargo se calcula solo cuando una cuota del cronograma
+// pasa a pagada (PUT /payments/:id); aquí no se calcula nada nuevo.
+router.get('/payments/recargos-mora', async (req, res) => {
+    try {
+        const RecargoMoraCuota = require('../models/RecargoMoraCuota');
+        const where = {};
+        if (req.query.clientId) where.clientId = parseInt(req.query.clientId, 10) || 0;
+        const filas = await RecargoMoraCuota.findAll({ where, order: [['fechaPago', 'DESC'], ['id', 'DESC']] });
+        const datos = filas.map((f) => {
+            const valor = parseFloat(f.valor) || 0;
+            const cobrado = parseFloat(f.valorCobrado) || 0;
+            return { ...f.toJSON(), valor, valorCobrado: cobrado, pendiente: Math.max(0, valor - cobrado) };
+        });
+        res.json({
+            recargos: datos,
+            totales: {
+                valor: datos.reduce((a, d) => a + d.valor, 0),
+                cobrado: datos.reduce((a, d) => a + d.valorCobrado, 0),
+                pendiente: datos.reduce((a, d) => a + d.pendiente, 0),
+            },
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+router.post('/payments/recargos-mora/:id/cobro', async (req, res) => {
+    try {
+        const RecargoMoraCuota = require('../models/RecargoMoraCuota');
+        const fila = await RecargoMoraCuota.findByPk(req.params.id);
+        if (!fila) return res.status(404).json({ error: 'Recargo no encontrado' });
+        const monto = Math.round(parseFloat(req.body && req.body.monto) || 0);
+        const pendiente = Math.max(0, (parseFloat(fila.valor) || 0) - (parseFloat(fila.valorCobrado) || 0));
+        if (monto <= 0) return res.status(400).json({ error: 'El valor pagado debe ser mayor a 0.' });
+        if (monto > pendiente + 1) {
+            return res.status(400).json({ error: `Este recargo solo tiene $${Math.round(pendiente).toLocaleString('es-CO')} pendientes.` });
+        }
+        await fila.update({ valorCobrado: (parseFloat(fila.valorCobrado) || 0) + Math.min(monto, pendiente) });
+        res.json({ ...fila.toJSON(), pendiente: Math.max(0, (parseFloat(fila.valor) || 0) - (parseFloat(fila.valorCobrado) || 0)) });
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
 router.get('/my/payments/matriz', verifyToken, requireFreshPassword, requireRole('user', 'admin'),
     (req, res) => matrizCuotas(req, res, req.user.id));
 
@@ -4756,14 +4864,26 @@ router.post('/payments/previsualizar', previsualizarPagoLimiter, verifyToken, re
         if (!idVm || !Number.isInteger(id) || !Number.isFinite(pagado) || pagado < 0) {
             return res.status(400).json({ error: 'Faltan el préstamo, la cuota o el valor pagado.' });
         }
+        // El recargo por mora va primero, igual que al guardar (PUT /payments/:id):
+        // la vista previa del abono se calcula con lo que queda para la cuota.
+        const cuotaDb = await LoanPayment.findByPk(id, { attributes: ['fechaPagoMax', 'valorCuotaVariable', 'estado'] });
+        const recargo = cuotaDb && cuotaDb.estado !== 'Pago'
+            ? prepararRecargoDeCuota({ fechaPagoMax: cuotaDb.fechaPagoMax, fechaPago: fechaPagoMax, montoPagado: pagado, valorCuota: cuotaDb.valorCuotaVariable })
+            : null;
         const abonoCapital = require('../services/abonoCapital');
         const r = await abonoCapital.previsualizarPago({
-            idVm: String(idVm), cuotaId: id, valorCuotaPago: pagado,
+            idVm: String(idVm), cuotaId: id, valorCuotaPago: recargo ? recargo.pagoCuota : pagado,
             fechaPagoMax: /^\d{4}-\d{2}-\d{2}$/.test(String(fechaPagoMax || '')) ? fechaPagoMax : null,
             politica: politicaAbono,
         });
         if (!r.ok) return res.status(404).json({ error: r.motivo });
-        res.json(r);
+        res.json(recargo ? {
+            ...r,
+            recargoMora: {
+                diasAtraso: recargo.diasAtraso, diasCobrados: recargo.diasCobrados,
+                valor: recargo.valor, cobrado: recargo.valorCobrado, pendiente: recargo.pendiente,
+            },
+        } : r);
     } catch (err) {
         console.error('Error al previsualizar el pago:', err);
         res.status(500).json({ error: 'No se pudo calcular qué haría este pago.' });
@@ -5071,6 +5191,31 @@ router.put('/payments/:id', async (req, res) => {
             aRevertir = propios;
         }
 
+        // Recargo por mora: solo cuando la cuota PASA a pagada. El vencimiento se
+        // lee de la base ANTES de guardar: el formulario de edición abre con la
+        // fecha de hoy en fechaPagoMax (la fecha en que se registra el pago) y al
+        // guardar la escribe encima del vencimiento.
+        const pasaAPagada = estadoAnterior !== 'Pago' && updateData.estado === 'Pago';
+        const recargo = pasaAPagada
+            ? prepararRecargoDeCuota({
+                fechaPagoMax: payment.fechaPagoMax,
+                fechaPago: updateData.fechaPagoMax,
+                montoPagado: updateData.valorCuotaPago !== undefined ? updateData.valorCuotaPago : payment.valorCuotaPago,
+                valorCuota: updateData.valorCuotaVariable !== undefined ? updateData.valorCuotaVariable : payment.valorCuotaVariable,
+            })
+            : null;
+        if (recargo && recargo.valorCobrado > 0) {
+            updateData.valorCuotaPago = recargo.pagoCuota;
+            // El formulario calculó el saldo final restando TODO lo pagado; el
+            // recargo no amortiza capital, así que se calcula de nuevo sin él.
+            if (updateData.saldoFinal !== undefined) {
+                const base = (parseFloat(updateData.saldoInicial !== undefined ? updateData.saldoInicial : payment.saldoInicial) || 0)
+                    + (parseFloat(updateData.valorInteresesAmortizados !== undefined ? updateData.valorInteresesAmortizados : payment.valorInteresesAmortizados) || 0);
+                const sf = base - recargo.pagoCuota;
+                updateData.saldoFinal = sf > 0 ? sf.toFixed(0) : '0';
+            }
+        }
+
         // Igual que en POST /payments: estadoPrestamo se deriva del préstamo real,
         // nunca del valor que traiga el formulario.
         const idVmRef = updateData.idVm || payment.idVm;
@@ -5120,6 +5265,12 @@ router.put('/payments/:id', async (req, res) => {
         } else {
             await payment.update(updateData);
         }
+        // Una cuota que deja de estar pagada ya no debe recargo; si se vuelve a
+        // pagar, se calcula de nuevo con la fecha de ese pago.
+        let recargoMora = null;
+        if (dejaDeEstarPagada) await borrarRecargoDeCuota(payment.id);
+        else if (recargo) recargoMora = await guardarRecargoDeCuota(payment, recargo, req.user && req.user.cedula);
+
         // (La revisión global de préstamos pagados va DESPUÉS del abono, más abajo: si
         // corría antes, sin esperar, podía cerrar el préstamo por su cuenta justo
         // cuando el reajuste dejaba sus cuotas pagadas, y el reajuste ya no sabía
@@ -5190,11 +5341,16 @@ router.put('/payments/:id', async (req, res) => {
         // edición del registro, como corregir una fecha o un monto).
         if (estadoAnterior !== 'Pago' && payment.estado === 'Pago' && payment.clientId) {
             const { createNotification } = require('../services/NotificationService');
+            const pesos = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+            const notaRecargo = recargoMora
+                ? ` Pagaste ${recargoMora.diasAtraso} día(s) después de la fecha máxima, con un recargo por mora de ${pesos(recargoMora.valor)}`
+                    + (recargoMora.pendiente > 0 ? `: quedan ${pesos(recargoMora.pendiente)} por pagar.` : ', ya pagado.')
+                : '';
             await createNotification({
                 clientId: payment.clientId,
                 type: 'payment_registered',
                 title: 'Se registró el pago de tu cuota',
-                message: abono && abono.pagoAdelantado
+                message: (abono && abono.pagoAdelantado
                     // Pagó cuotas completas: no es un abono, y decirle que «abonó a capital»
                     // sería contarle otra cosa de la que hizo.
                     ? `Tu cuota ${payment.externalId || ''} quedó pagada y tu pago alcanzó para ${abono.pagoAdelantado.cuotasSaldadas} cuota(s) más`
@@ -5202,7 +5358,8 @@ router.put('/payments/:id', async (req, res) => {
                         + `${abono.aplicado ? `. Los $${Math.round(abono.excedente).toLocaleString('es-CO')} restantes abonaron a capital` : ''}.`
                     : abono && abono.aplicado
                     ? `Tu cuota ${payment.externalId || ''} quedó pagada. Los $${Math.round(abono.excedente).toLocaleString('es-CO')} que pagaste de más abonaron a capital y te ahorran $${Math.round(abono.ahorroInteres).toLocaleString('es-CO')} en intereses.`.trim()
-                    : `Tu cuota ${payment.externalId || ''} de $${Math.round(Number(payment.valorCuotaPago || payment.valorCuotaVariable || 0)).toLocaleString('es-CO')} quedó registrada como pagada.`.trim(),
+                    : `Tu cuota ${payment.externalId || ''} de $${Math.round(Number(payment.valorCuotaPago || payment.valorCuotaVariable || 0)).toLocaleString('es-CO')} quedó registrada como pagada.`.trim())
+                    + notaRecargo,
                 link: '/dashboard/mis-creditos?tab=cuotas'
             });
         }
@@ -5212,6 +5369,7 @@ router.put('/payments/:id', async (req, res) => {
         res.json({
             ...payment.toJSON(),
             ...(abono ? { abonoExtraordinario: abono } : {}),
+            ...(recargoMora ? { recargoMora } : {}),
             ...(aRevertir.length > 0
                 ? { abonoRevertido: { idVm: payment.idVm, reajustes: aRevertir.length, informesRetirados } }
                 : {}),
@@ -5239,6 +5397,7 @@ router.delete('/payments/:id', async (req, res) => {
 
         // Eliminar soporte asociado si existe para evitar error de llave foránea
         await Soporte.destroy({ where: { paymentId: payment.id } });
+        await borrarRecargoDeCuota(payment.id);
 
         await payment.destroy();
         res.json({ message: 'Registro eliminado con éxito' });
@@ -5821,7 +5980,7 @@ router.get('/dashboard-stats', async (req, res) => {
             }]
         }) || 0;
 
-        const totalPenaltyValue = await Saving.sum('valorAPenalizar', {
+        const recargoAhorros = await Saving.sum('valorAPenalizar', {
             where: { year: currentYear },
             include: [{
                 model: Client,
@@ -5829,6 +5988,22 @@ router.get('/dashboard-stats', async (req, res) => {
                 required: true
             }]
         }) || 0;
+
+        // Recargo por mora de las cuotas de préstamo (Tercer informe 2026): lo ya
+        // cobrado en el año, por fecha de pago. Es ingreso por recargos igual que la
+        // mora del ahorro, así que entra en el mismo total; viaja también aparte.
+        const recargosPrestamos = await (async () => {
+            const RecargoMoraCuota = require('../models/RecargoMoraCuota');
+            const ids = (await Client.findAll({ where: effectiveClientWhere, attributes: ['id'] })).map(c => c.id);
+            if (ids.length === 0) return 0;
+            return (await RecargoMoraCuota.sum('valorCobrado', {
+                where: {
+                    clientId: { [Op.in]: ids },
+                    fechaPago: { [Op.between]: [`${currentYear}-01-01`, `${currentYear}-12-31`] },
+                },
+            })) || 0;
+        })();
+        const totalPenaltyValue = (parseFloat(recargoAhorros) || 0) + (parseFloat(recargosPrestamos) || 0);
 
         // ── Descuento Total Anual Penalizacion del año en curso ─────────────────
         // totalPenaltyValue (arriba) SIEMPRE excluye este mecanismo, porque
@@ -6282,6 +6457,7 @@ router.get('/dashboard-stats', async (req, res) => {
             ahorroPorAnio,
             totalPenaltyDays: Math.round(totalPenaltyDays),
             totalPenaltyValue: Math.round(totalPenaltyValue),
+            recargosPrestamos: Math.round(parseFloat(recargosPrestamos) || 0),
             descuentoAnualVigente: Math.round(descuentoAnualVigente),
             // Rendimiento NU: leído desde AppSettings (editable por admin desde el panel).
             rentabilidadCajaNU,
@@ -6970,7 +7146,11 @@ router.get('/my/utilidades-estimadas', verifyToken, requireFreshPassword, requir
                 fechaPagoMax: require('../services/aniosFondo').condicionAnios(Op, (await leerAniosFondo()).porDefecto)
             }
         }) || 0;
-        const recargosMora = await Saving.sum('valorAPenalizar', { where: { year: currentYear } }) || 0;
+        const recargosMora = (parseFloat(await Saving.sum('valorAPenalizar', { where: { year: currentYear } })) || 0)
+            // Más el recargo cobrado en cuotas de préstamo pagadas tarde (Tercer informe 2026).
+            + (parseFloat(await require('../models/RecargoMoraCuota').sum('valorCobrado', {
+                where: { fechaPago: { [Op.between]: [`${currentYear}-01-01`, `${currentYear}-12-31`] } },
+            })) || 0);
         const nuSetting = await AppSetting.findOne({ where: { key: 'rentabilidadCajaNU' } });
         const rentabilidadNU = nuSetting ? Number(nuSetting.value) : 543815;
         const utilidades = Math.round(interesesPagados + rentabilidadNU + recargosMora);

@@ -3,9 +3,11 @@
  *
  * El Tercer informe 2026 aprobó subir la penalización de $1.000 a $1.500 por día
  * (votación: $1.500 con 10 votos, $2.000 con 6). El cambio rige solo hacia
- * adelante: cada día de atraso se cobra con la tarifa vigente ESE día. Un ahorro
- * de noviembre pagado el 20 de diciembre paga a $1.000 los días anteriores a
- * VIGENCIA_MORA_1500 y a $1.500 los demás.
+ * adelante: cada día de atraso se cobra con la tarifa vigente ESE día. Vladi lo
+ * fijó el 12 de diciembre de 2026: «a partir del día 11 la penalización sube a
+ * $1.500 diarios», así que la mora de diciembre (que corre desde el día 11, como
+ * siempre) ya se cobra entera a $1.500. Un ahorro de un mes anterior que siga sin
+ * pagar paga a $1.000 los días anteriores al 11 de diciembre y a $1.500 los demás.
  *
  * Los días de atraso son los últimos `dias` días que terminan en la fecha de pago
  * (el día de pago cuenta, como siempre: pagar el 11 es 1 día). Así no hace falta
@@ -16,7 +18,7 @@
  */
 export const MORA_DIARIA_ANTERIOR = 1000;
 export const MORA_DIARIA = 1500;
-export const VIGENCIA_MORA_1500 = '2026-12-13';
+export const VIGENCIA_MORA_1500 = '2026-12-11';
 
 const MS_DIA = 24 * 60 * 60 * 1000;
 
