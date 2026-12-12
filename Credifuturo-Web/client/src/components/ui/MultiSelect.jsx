@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { useEnBarraFiltros } from './BarraFiltros';
 
 /**
  * Filtro de selección múltiple — el reemplazo de las listas desplegables de un solo valor.
@@ -29,6 +30,7 @@ export default function MultiSelect({
     singularTodos = 'Todos',
     className,
 }) {
+    const enBarra = useEnBarraFiltros();
     const [open, setOpen] = useState(false);
     const [busqueda, setBusqueda] = useState('');
     const raiz = useRef(null);
@@ -59,7 +61,7 @@ export default function MultiSelect({
     const resumen = !activos ? singularTodos : selected.map(etiquetaDe).join(', ');
 
     return (
-        <div ref={raiz} className={cn('relative w-full', width, className)}>
+        <div ref={raiz} className={cn('relative w-full', !enBarra && width, className)}>
             <button
                 ref={boton}
                 type="button"
@@ -70,6 +72,7 @@ export default function MultiSelect({
                 onClick={() => { setOpen((o) => !o); setBusqueda(''); }}
                 className={cn(
                     'w-full flex items-center gap-2 px-3 py-2 rounded-xl border transition-colors text-left',
+                    enBarra && 'h-11',
                     activos ? 'bg-brand-primary/10 border-brand-primary/40' : 'bg-emerald-50 border-emerald-200',
                 )}
             >
