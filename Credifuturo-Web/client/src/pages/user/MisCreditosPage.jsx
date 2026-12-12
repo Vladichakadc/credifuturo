@@ -16,6 +16,7 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 import AmortizacionCredito from '../../components/user/AmortizacionCredito';
 import EstadoPrestamosSection from '../../components/EstadoPrestamosSection';
 import { pesos } from '../../utils/pesos';
+import MultiSelect from '../../components/ui/MultiSelect';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
 const fmtCOP = pesos;
@@ -139,7 +140,8 @@ const MisCreditosPage = () => {
     const [error, setError] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterEstado, setFilterEstado] = useState('');
-    const [filterAnio, setFilterAnio] = useState('');
+    // Años de desembolso marcados (selección múltiple); [] = todos.
+    const [filterAnio, setFilterAnio] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
     const ITEMS_PER_PAGE = 25;
 
@@ -207,12 +209,13 @@ const MisCreditosPage = () => {
             const term = filterEstado.trim().toLowerCase();
             result = result.filter(l => (l.estado || '').trim().toLowerCase() === term);
         }
-        if (filterAnio) {
+        if (filterAnio.length) {
+            const marcados = filterAnio.map(String);
             result = result.filter(l => {
                 if (!l.fechaPrestamo) return false;
                 const d = new Date(l.fechaPrestamo);
                 if (isNaN(d.getTime())) return false;
-                return d.getFullYear().toString() === filterAnio;
+                return marcados.includes(d.getFullYear().toString());
             });
         }
         return result;
@@ -263,8 +266,8 @@ const MisCreditosPage = () => {
         return { carteraActiva, totalRecaudo, cuotasPagadas, cuotasTotal: payments.length };
     }, [payments]);
 
-    const clearFilters = () => { setSearchTerm(''); setFilterEstado(''); setFilterAnio(''); };
-    const hasActiveFilters = searchTerm || filterEstado || filterAnio;
+    const clearFilters = () => { setSearchTerm(''); setFilterEstado(''); setFilterAnio([]); };
+    const hasActiveFilters = searchTerm || filterEstado || filterAnio.length > 0;
 
     const handleExport = () => {
         if (activeTab === 'prestamos') {
@@ -439,17 +442,11 @@ const MisCreditosPage = () => {
                                         {estadoOptions.map(o => <option key={o} value={o}>{o}</option>)}
                                     </select>
                                 </div>
-                                <div className="min-w-[140px]">
-                                    <label className="block text-xs font-medium text-gray-500 mb-1">Año Desembolso</label>
-                                    <select
-                                        aria-label="Filtrar por año de desembolso"
-                                        value={filterAnio}
-                                        onChange={e => setFilterAnio(e.target.value)}
-                                        className="w-full py-2 px-3 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary outline-none"
-                                    >
-                                        <option value="">Todos</option>
-                                        {anioOptions.map(y => <option key={y} value={y}>{y}</option>)}
-                                    </select>
+                                <div className="min-w-[160px] self-end">
+                                    {/* Selección múltiple: se pueden marcar varios años de desembolso; vacío = todos. */}
+                                    <MultiSelect label="Año desembolso" width="sm:w-48" selected={filterAnio}
+                                        onChange={(v) => setFilterAnio([...v].map(String))}
+                                        options={anioOptions.map(y => ({ value: y, label: y }))} />
                                 </div>
                                 {hasActiveFilters && (
                                     <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1.5 text-gray-500 hover:text-gray-700 self-end">

@@ -77,6 +77,7 @@ import { PesosInput } from '../../components/ui/PesosInput';
 import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
+import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import StatusMultiSelect from '../../components/admin/StatusMultiSelect';
 import PillSingleSelect from '../../components/admin/PillSingleSelect';
 import { notifyUpdate } from '../../utils/sync';
@@ -716,7 +717,8 @@ const PaymentsListPage = () => {
         const v = searchParams.get('estadoPrestamo');
         return v ? v.split(',').map(s => s.trim()).filter(Boolean) : [];
     });
-    const [selectedYears, setSelectedYears] = useState([new Date().getFullYear(), new Date().getFullYear() + 1]);
+    // Por defecto: del año en curso al último año con cuotas por cobrar (hoy 2028), leído de los datos.
+    const [selectedYears, setSelectedYears, aniosFondo] = useAniosSeleccionados();
     const [filterMes, setFilterMes] = useState([]);        // filtro Mes de Pago (mesPago)
     // Situación de la cuota (pagada / al día / en mora / otra), derivada con la misma
     // regla que las tarjetas. La manejan las tarjetas y el panel gráfico.
@@ -1609,9 +1611,9 @@ const PaymentsListPage = () => {
         setFilterEstadoPrestamo([]);
         setFilterMes([]);
         setFilterSituacion([]);
-        setSelectedYears([new Date().getFullYear(), new Date().getFullYear() + 1]);
+        aniosFondo.restablecer();
     };
-    const hasActiveFilters = filterSearch || filterIdVm || filterEstado.length > 0 || filterEstadoPrestamo.length > 0 || filterMes.length > 0 || filterSituacion.length > 0 || selectedYears.length !== 2 || selectedYears[0] !== new Date().getFullYear() || selectedYears[1] !== new Date().getFullYear() + 1;
+    const hasActiveFilters = filterSearch || filterIdVm || filterEstado.length > 0 || filterEstadoPrestamo.length > 0 || filterMes.length > 0 || filterSituacion.length > 0 || !aniosFondo.esPorDefecto;
 
     const totalPages = Math.max(1, Math.ceil(filteredPayments.length / ITEMS_PER_PAGE));
 

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { recaudoPorMes, capitalEnLaCalle } = require('../services/carteraFondo');
+const { recaudoPorMes, recaudoPorAnio, capitalEnLaCalle } = require('../services/carteraFondo');
 
 const c = (anio, mes, valor, interes = 0) => ({ anio, mes, valor, interes });
 
@@ -55,4 +55,28 @@ test('capital en la calle suma el capital pendiente y marca los estimados', () =
     assert.strictEqual(r.capital, 5000000);
     assert.strictEqual(r.estimados, 1);
     assert.strictEqual(r.prestamos, 3);
+});
+
+test('por año: del año en curso hasta el último con cuotas (2028), sin perder lo vencido', () => {
+    const r = recaudoPorAnio([c(2026, 11, 100000, 10000), c(2026, 12, 200000, 20000), c(2027, 6, 300000, 30000), c(2028, 3, 400000, 40000)], '2026-12-12');
+    assert.deepStrictEqual(r.anios.map((a) => a.anio), [2026, 2027, 2028]);
+    assert.strictEqual(r.ultimoAnio, 2028);
+    assert.strictEqual(r.vencido.total, 100000);
+    assert.strictEqual(r.anios[0].total, 200000);
+    assert.strictEqual(r.anios[2].total, 400000);
+    assert.strictEqual(r.anios[2].interes, 40000);
+    assert.strictEqual(r.anios[2].capital, 360000);
+    const suma = r.anios.reduce((t, a) => t + a.total, 0) + r.vencido.total;
+    assert.strictEqual(suma, 1000000);
+});
+
+test('por año: un año intermedio sin cuotas sale en cero y una fecha ilegible se cuenta aparte', () => {
+    const r = recaudoPorAnio([c(2028, 1, 50000), c(NaN, 1, 10), c(2027, 13, 10)], '2026-12-12');
+    assert.deepStrictEqual(r.anios.map((a) => [a.anio, a.total]), [[2026, 0], [2027, 0], [2028, 50000]]);
+    assert.strictEqual(r.sinUbicar, 2);
+});
+
+test('por año: sin cuotas queda solo el año en curso', () => {
+    const r = recaudoPorAnio([], '2026-12-12');
+    assert.deepStrictEqual(r.anios.map((a) => a.anio), [2026]);
 });

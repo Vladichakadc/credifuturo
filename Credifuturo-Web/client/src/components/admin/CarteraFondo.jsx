@@ -30,6 +30,9 @@ const TooltipRecaudo = ({ active, payload }) => {
 export default function CarteraFondo({ stats }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(false);
+    // «meses»: los próximos 6 meses, mes a mes. «anios»: todo lo que falta por cobrar, año por año hasta la
+    // última cuota (hoy 2028), para ver la cartera completa y no solo el semestre.
+    const [vista, setVista] = useState('meses');
     useEffect(() => {
         api.get('/admin/fund/cartera').then(r => setData(r.data)).catch(() => setError(true));
     }, []);
@@ -37,14 +40,25 @@ export default function CarteraFondo({ stats }) {
     const caja = Math.max(0, Number(stats?.saldoEnBanco) || 0);
     const capital = Number(data?.capitalEnLaCalle?.capital) || 0;
 
+    const porAnio = data?.recaudoPorAnio && data.recaudoPorAnio.anios?.length ? data.recaudoPorAnio : null;
+    const enAnios = vista === 'anios' && porAnio;
     const barras = useMemo(() => {
         if (!data?.recaudo) return [];
+        if (enAnios) {
+            const { vencido, anios } = porAnio;
+            return [
+                ...(vencido.total > 0 ? [{ ...vencido, etiqueta: 'Vencido', vencido: true }] : []),
+                ...anios.map(a => ({ ...a, etiqueta: `${a.anio}`, vencido: false })),
+            ];
+        }
         const { vencido, meses } = data.recaudo;
         return [
             ...(vencido.total > 0 ? [{ ...vencido, etiqueta: 'Vencido', vencido: true }] : []),
             ...meses.map(m => ({ ...m, etiqueta: `${MESES[m.mes - 1]} ${String(m.anio).slice(2)}`, vencido: false })),
         ];
-    }, [data]);
+    }, [data, enAnios, porAnio]);
+    const primerAnio = porAnio ? porAnio.anios[0].anio : null;
+    const ultimoAnio = porAnio ? porAnio.ultimoAnio : null;
     const { ticks, tope } = ticksBonitos(Math.max(0, ...barras.map(b => b.total)));
     const totalEsperado = barras.filter(b => !b.vencido).reduce((t, b) => t + b.total, 0);
 
@@ -78,10 +92,26 @@ export default function CarteraFondo({ stats }) {
             <section className="lg:col-span-3 bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col gap-2 min-w-0" aria-label="Recaudo esperado">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                     <div>
-                        <h3 className="text-sm font-semibold text-gray-900">Recaudo esperado, próximos 6 meses</h3>
-                        <p className="text-[11px] text-gray-500">Cuotas sin pagar de préstamos vigentes, por mes de vencimiento. Pesos COP.</p>
+                        <h3 className="text-sm font-semibold text-gray-900">
+                            {enAnios ? `Recaudo esperado por año, hasta ${ultimoAnio}` : 'Recaudo esperado, próximos 6 meses'}
+                        </h3>
+                        <p className="text-[11px] text-gray-500">
+                            {enAnios
+                                ? 'Cuotas sin pagar de préstamos vigentes, por año de vencimiento (el año en curso, desde este mes). Pesos COP.'
+                                : 'Cuotas sin pagar de préstamos vigentes, por mes de vencimiento. Pesos COP.'}
+                        </p>
                     </div>
-                    {data && <span className="text-sm font-semibold text-gray-900">{fmtCorto(totalEsperado)} <span className="text-xs font-normal text-gray-500">en 6 meses</span></span>}
+                    <div className="flex flex-col items-end gap-1.5">
+                        {porAnio && ultimoAnio > primerAnio && (
+                            <div className="inline-flex rounded-lg border border-gray-200 p-0.5 text-[11px] font-semibold" role="group" aria-label="Ver el recaudo por">
+                                <button type="button" onClick={() => setVista('meses')} aria-pressed={!enAnios}
+                                    className={`px-2.5 py-1 rounded-md transition-colors ${!enAnios ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>6 meses</button>
+                                <button type="button" onClick={() => setVista('anios')} aria-pressed={!!enAnios}
+                                    className={`px-2.5 py-1 rounded-md transition-colors ${enAnios ? 'bg-gray-900 text-white' : 'text-gray-600 hover:bg-gray-100'}`}>Por año hasta {ultimoAnio}</button>
+                            </div>
+                        )}
+                        {data && <span className="text-sm font-semibold text-gray-900">{fmtCorto(totalEsperado)} <span className="text-xs font-normal text-gray-500">{enAnios ? `de ${primerAnio} a ${ultimoAnio}` : 'en 6 meses'}</span></span>}
+                    </div>
                 </div>
                 {data ? (
                     <>
@@ -104,11 +134,11 @@ export default function CarteraFondo({ stats }) {
                             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_CAPITAL }} />Capital</span>
                             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_INTERES }} />Intereses</span>
                             {data.recaudo.vencido.total > 0 && <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: COLOR_VENCIDO }} />Vencido: {fmt(data.recaudo.vencido.total)} en {data.recaudo.vencido.n} cuota{data.recaudo.vencido.n === 1 ? '' : 's'}, ya debió llegar</span>}
-                            {data.recaudo.masAdelante.total > 0 && <span>Más adelante: {fmt(data.recaudo.masAdelante.total)}</span>}
+                            {!enAnios && data.recaudo.masAdelante.total > 0 && <span>Más adelante (hasta {ultimoAnio || 'la última cuota'}): {fmt(data.recaudo.masAdelante.total)}</span>}
                             {data.recaudo.sinUbicar > 0 && <span className="text-amber-700">{data.recaudo.sinUbicar} cuota{data.recaudo.sinUbicar === 1 ? '' : 's'} con fecha ilegible no se cuenta{data.recaudo.sinUbicar === 1 ? '' : 'n'}</span>}
                         </div>
                         <TablaDeDatos
-                            columnas={[{ clave: 'mes', etiqueta: 'Mes' }, { clave: 'capital', etiqueta: 'Capital', alinear: 'der' }, { clave: 'interes', etiqueta: 'Intereses', alinear: 'der' }, { clave: 'total', etiqueta: 'Total', alinear: 'der' }, { clave: 'n', etiqueta: 'Cuotas', alinear: 'der' }]}
+                            columnas={[{ clave: 'mes', etiqueta: enAnios ? 'Año' : 'Mes' }, { clave: 'capital', etiqueta: 'Capital', alinear: 'der' }, { clave: 'interes', etiqueta: 'Intereses', alinear: 'der' }, { clave: 'total', etiqueta: 'Total', alinear: 'der' }, { clave: 'n', etiqueta: 'Cuotas', alinear: 'der' }]}
                             filas={barras.map(b => ({ mes: b.etiqueta, capital: fmt(b.capital), interes: fmt(b.interes), total: fmt(b.total), n: b.n }))} />
                     </>
                 ) : <div className="h-48 rounded-lg bg-gray-100 animate-pulse" />}

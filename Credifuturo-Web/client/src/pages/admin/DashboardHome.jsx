@@ -15,6 +15,7 @@ import nuLogo from '../../assets/nu-logo.png';
 import nuBg from '../../assets/nu-bg.png';
 import logo from '../../assets/logo.jpg';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
+import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import FinancialChart from '../../components/admin/FinancialChart';
 import BandaFondo from '../../components/admin/BandaFondo';
 import CarteraFondo from '../../components/admin/CarteraFondo';
@@ -448,7 +449,8 @@ const DashboardHome = () => {
     })();
     const isAdmin = user.role === 'admin';
     const [statusFilter, setStatusFilter] = useState('Activo');
-    const [selectedYears, setSelectedYears] = useState([new Date().getFullYear(), new Date().getFullYear() + 1]);
+    // Por defecto: del año en curso al último año con cuotas por cobrar (hoy 2028), leído de los datos.
+    const [selectedYears, setSelectedYears, aniosFondo] = useAniosSeleccionados();
     const [availableStatuses, setAvailableStatuses] = useState([]);
     const [stats, setStats] = useState({
         clientsCount: 0,
@@ -580,7 +582,8 @@ const DashboardHome = () => {
         }
     }, [toast, statusFilter, selectedYears]);
 
-    useEffect(() => { fetchStats(); }, [fetchStats]);
+    // Se espera a saber los años del fondo para no pedir dos veces (primero con los provisionales).
+    useEffect(() => { if (aniosFondo.cargado) fetchStats(); }, [fetchStats, aniosFondo.cargado]);
 
     // Serie/eficiencia de recaudo del año en curso — misma fuente que ExecutivePanelPage,
     // para que "Estimado al cierre del año" nunca contradiga al Panel Ejecutivo.

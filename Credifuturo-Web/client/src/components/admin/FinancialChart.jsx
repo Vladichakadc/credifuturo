@@ -210,27 +210,38 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
             ? `${mensualPct}% es ahorro mensual recurrente y ${aportesPct}% son aportes iniciales de socios nuevos.`
             : 'El 100% proviene del ahorro mensual recurrente de los socios — la señal más sana de disciplina de ahorro.';
     })();
-    // ── Año siguiente (2027): lo que YA existe, como cuarta referencia de cada tarjeta ──────────────────────────
-    // No es un resultado, es lo registrado o agendado. Solo se pinta si el servidor habla del año que toca
-    // (baseline + 2) y solo en las tarjetas que tienen un valor para ese año: el patrimonio es un saldo a una fecha
-    // y la mora se acredita por período, así que ahí no hay nada que mostrar y se dice en la nota de la sección.
+    // ── Años siguientes (2027, 2028…): lo que YA existe, como referencia extra de cada tarjeta ──────────────────
+    // No es un resultado, es lo registrado o agendado. Hay cuotas agendadas hasta 2028, así que el servidor manda
+    // un elemento por año futuro hasta el último con algo registrado (`siguientesAnios`), y cada tarjeta y la
+    // tabla «Fuente de ingreso» pintan uno por año. Solo en las tarjetas que tienen un valor para esos años: el
+    // patrimonio es un saldo a una fecha y la mora se acredita por período, y se dice en la nota de la sección.
     const anioSig = baselineAnio + 2;
-    const sig = yearCmp?.siguienteAnio?.anio === anioSig ? yearCmp.siguienteAnio : null;
+    const sigs = (Array.isArray(yearCmp?.siguientesAnios) && yearCmp.siguientesAnios.length
+        ? yearCmp.siguientesAnios
+        : (yearCmp?.siguienteAnio ? [yearCmp.siguienteAnio] : []))
+        .filter(x => x && Number(x.anio) >= anioSig)
+        .sort((a, b) => a.anio - b.anio);
+    // El primero tiene que ser el año que toca (baseline + 2); si el servidor habla de otro, no se pinta nada.
+    const sig = sigs[0]?.anio === anioSig ? sigs[0] : null;
+    const sigsValidos = sig ? sigs : [];
+    const anioSigUltimo = sigsValidos.length ? sigsValidos[sigsValidos.length - 1].anio : anioSig;
+    const rotuloSig = anioSigUltimo > anioSig ? `${anioSig}–${anioSigUltimo}` : `${anioSig}`;
+    const aniosFuturos = sigsValidos.length ? sigsValidos.map(x => x.anio) : [anioSig];
     const fmtMonto = pesos;
-    const siguienteAhorro = sig ? {
-        anio: anioSig, valor: ahorroPorAnioArr.find(a => Number(a.anio) === anioSig)?.total || 0,
+    const siguienteAhorro = sigsValidos.map(x => ({
+        anio: x.anio, valor: ahorroPorAnioArr.find(a => Number(a.anio) === x.anio)?.total || 0,
         etiqueta: 'ya acreditado', nota: 'ahorro de socios que ya pagaron por adelantado ese año',
-    } : null;
-    const siguientePrestamos = sig ? {
-        anio: anioSig, valor: sig.colocacion, etiqueta: 'ya desembolsado', nota: 'créditos con fecha de ese año',
-    } : null;
-    const siguienteIntereses = sig ? {
-        anio: anioSig, valor: sig.intereses.total, etiqueta: 'agendado',
-        nota: `${fmtMonto(sig.intereses.agendado)} por cobrar en cuotas que vencen ese año y ${fmtMonto(sig.intereses.cobrado)} ya cobrados por adelantado`,
-    } : null;
-    const siguienteNU = (sig && sig.nu !== null) ? {
-        anio: anioSig, valor: sig.nu, etiqueta: 'cierre guardado', nota: 'el cierre de ese año que el administrador ya registró',
-    } : null;
+    }));
+    const siguientePrestamos = sigsValidos.map(x => ({
+        anio: x.anio, valor: x.colocacion, etiqueta: 'ya desembolsado', nota: 'créditos con fecha de ese año',
+    }));
+    const siguienteIntereses = sigsValidos.map(x => ({
+        anio: x.anio, valor: x.intereses.total, etiqueta: 'agendado',
+        nota: `${fmtMonto(x.intereses.agendado)} por cobrar en cuotas que vencen ese año y ${fmtMonto(x.intereses.cobrado)} ya cobrados por adelantado`,
+    }));
+    const siguienteNU = sigsValidos.filter(x => x.nu !== null).map(x => ({
+        anio: x.anio, valor: x.nu, etiqueta: 'cierre guardado', nota: 'el cierre de ese año que el administrador ya registró',
+    }));
     // El numerador es la MISMA cifra que la tarjeta muestra en grande (la ganancia
     // acumulada del año, incluida la cuenta NU), para que el porcentaje y el monto
     // no puedan contar historias distintas.
@@ -910,33 +921,38 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     // solo si el administrador guardó su cierre). Lo que no se puede saber de antemano
                                     // —los recargos por mora— se dice «no se conoce», no se inventa un número.
                                     const peso = pesos;
-                                    const sinSig = { vacio: `Sin datos de ${anioSig}` };
-                                    const nuFuturo = !sig ? sinSig
-                                        : sig.nu !== null ? { valor: sig.nu, detalle: 'Con el cierre que ya guardó el administrador' }
-                                            : { vacio: 'Sin cierre guardado todavía' };
-                                    const sumaFutura = sig ? Number(sig.intereses.total) + (sig.nu !== null ? Number(sig.nu) : 0) : null;
+                                    // Una columna por año futuro con algo registrado (hoy 2027 y 2028); sin datos, una sola
+                                    // columna para el año siguiente que lo dice.
+                                    const colsFuturas = sigsValidos.length ? sigsValidos : [{ anio: anioSig, vacio: true }];
+                                    const sinSig = (x) => ({ vacio: `Sin datos de ${x.anio}` });
                                     const filas = [
                                         {
                                             clave: 'intereses', titulo: 'Intereses de préstamos', sub: 'Lo que pagan los socios por sus préstamos',
                                             prev: baselineIntereses, actual: interesesActualYtd, color: 'text-blue-700',
                                             badge: badgeRitmo(interesesActualYtd, baselineIntereses),
-                                            futuro: sig ? { valor: sig.intereses.total, detalle: `${peso(sig.intereses.agendado)} por cobrar · ${peso(sig.intereses.cobrado)} ya cobrados` } : sinSig,
+                                            futuro: (x) => (x.vacio ? sinSig(x) : { valor: x.intereses.total, detalle: `${peso(x.intereses.agendado)} por cobrar · ${peso(x.intereses.cobrado)} ya cobrados` }),
                                         },
                                         {
                                             clave: 'nu', titulo: 'Rendimiento cuenta NU', sub: 'Intereses que genera el dinero guardado en NU',
                                             prev: baselineNU, actual: stats.rentabilidadCajaNU || 0, color: 'text-purple-700',
-                                            badge: badgeRitmo(stats.rentabilidadCajaNU || 0, baselineNU), futuro: nuFuturo,
+                                            badge: badgeRitmo(stats.rentabilidadCajaNU || 0, baselineNU),
+                                            futuro: (x) => (x.vacio ? sinSig(x)
+                                                : x.nu !== null ? { valor: x.nu, detalle: 'Con el cierre que ya guardó el administrador' }
+                                                    : { vacio: 'Sin cierre guardado todavía' }),
                                         },
                                         {
                                             clave: 'mora', titulo: 'Cobros por pagos tardíos', sub: 'Recargo aplicado a socios con cuotas vencidas',
                                             prev: baselineMora, actual: moraActualYtd, color: 'text-red-600',
-                                            badge: badgeRitmo(moraActualYtd, baselineMora, false), futuro: { vacio: 'No se conoce de antemano' },
+                                            badge: badgeRitmo(moraActualYtd, baselineMora, false), futuro: () => ({ vacio: 'No se conoce de antemano' }),
                                         },
                                         {
                                             clave: 'total', total: true, titulo: 'Ganancia total del fondo',
                                             prev: gananciaReal2025, actual: rentabilidadActual, color: 'text-emerald-700',
                                             badge: badgeRitmo(rentabilidadActual, gananciaReal2025),
-                                            futuro: sig ? { valor: sumaFutura, detalle: `Solo lo ya registrado: sin recargos por mora${sig.nu === null ? ' ni NU' : ''}` } : sinSig,
+                                            futuro: (x) => (x.vacio ? sinSig(x) : {
+                                                valor: Number(x.intereses.total) + (x.nu !== null ? Number(x.nu) : 0),
+                                                detalle: `Solo lo ya registrado: sin recargos por mora${x.nu === null ? ' ni NU' : ''}`,
+                                            }),
                                         },
                                     ];
                                     // Lo registrado del año siguiente va en gris pizarra, el mismo color de su barra en las tarjetas
@@ -951,13 +967,15 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         <>
                                             {/* Tabla: de `sm` en adelante, donde cabe sin desplazarse de lado */}
                                             <div className="hidden sm:block overflow-x-auto">
-                                                <table className="w-full text-sm min-w-[600px] border-collapse">
+                                                <table className={`w-full text-sm border-collapse ${colsFuturas.length > 1 ? 'min-w-[760px]' : 'min-w-[600px]'}`}>
                                                     <thead>
                                                         <tr className="bg-gray-100 text-gray-800 uppercase tracking-wider text-[11px]">
                                                             <th className="text-left font-extrabold p-3 rounded-tl-lg">Fuente de ingreso</th>
                                                             <th className="text-right font-extrabold p-3">{baselineAnio} completo</th>
                                                             <th className="text-right font-extrabold p-3">Lo que llevamos en {baselineAnio + 1}</th>
-                                                            <th className="text-right font-extrabold p-3 text-slate-600 rounded-tr-lg">{anioSig} · ya registrado</th>
+                                                            {colsFuturas.map((x, i) => (
+                                                                <th key={x.anio} className={`text-right font-extrabold p-3 text-slate-600 ${i === colsFuturas.length - 1 ? 'rounded-tr-lg' : ''}`}>{x.anio} · ya registrado</th>
+                                                            ))}
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-gray-100">
@@ -966,14 +984,18 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                                 <td className="p-3 text-emerald-900 font-black text-base uppercase tracking-wider">{f.titulo}</td>
                                                                 <td className="p-3 text-right text-gray-500 font-bold text-base">{peso(f.prev)}</td>
                                                                 <td className={`p-3 text-right font-black text-lg border-l ${f.color}`}>{peso(f.actual)}{f.badge}</td>
-                                                                <td className="p-3 text-right border-l rounded-br-lg">{celdaFuturo(f.futuro, true)}</td>
+                                                                {colsFuturas.map((x, i) => (
+                                                                    <td key={x.anio} className={`p-3 text-right border-l ${i === colsFuturas.length - 1 ? 'rounded-br-lg' : ''}`}>{celdaFuturo(f.futuro(x), true)}</td>
+                                                                ))}
                                                             </tr>
                                                         ) : (
                                                             <tr key={f.clave} className="hover:bg-gray-50 transition-colors">
                                                                 <td className="p-3 text-gray-900 font-bold">{f.titulo}<p className="text-[10px] text-emerald-700 font-semibold">{f.sub}</p></td>
                                                                 <td className="p-3 text-right text-gray-500 font-bold bg-gray-50/50">{peso(f.prev)}</td>
                                                                 <td className={`p-3 text-right font-black border-l ${f.color}`}>{peso(f.actual)}{f.badge}</td>
-                                                                <td className="p-3 text-right border-l">{celdaFuturo(f.futuro)}</td>
+                                                                {colsFuturas.map((x) => (
+                                                                    <td key={x.anio} className="p-3 text-right border-l">{celdaFuturo(f.futuro(x))}</td>
+                                                                ))}
                                                             </tr>
                                                         ))}
                                                     </tbody>
@@ -989,7 +1011,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                         <dl className="mt-2 flex flex-col gap-1.5 text-xs">
                                                             <div className="flex items-baseline justify-between gap-3"><dt className="text-gray-500">{baselineAnio} completo</dt><dd className="font-bold text-gray-600">{peso(f.prev)}</dd></div>
                                                             <div className="flex items-baseline justify-between gap-3"><dt className="text-gray-500">Llevamos en {baselineAnio + 1}</dt><dd className={`text-right font-black ${f.color}`}>{peso(f.actual)}{f.badge}</dd></div>
-                                                            <div className="flex items-baseline justify-between gap-3 border-t border-black/5 pt-1.5"><dt className="text-gray-500">{anioSig} · ya registrado</dt><dd className="text-right">{celdaFuturo(f.futuro)}</dd></div>
+                                                            {colsFuturas.map((x, i) => (
+                                                                <div key={x.anio} className={`flex items-baseline justify-between gap-3 ${i === 0 ? 'border-t border-black/5 pt-1.5' : ''}`}><dt className="text-gray-500">{x.anio} · ya registrado</dt><dd className="text-right">{celdaFuturo(f.futuro(x))}</dd></div>
+                                                            ))}
                                                         </dl>
                                                     </div>
                                                 ))}
@@ -1003,8 +1027,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     fila de <strong>"lo que llevamos"</strong> compara contra el <strong>ritmo</strong> de
                                     {' '}{baselineAnio} (su resultado completo prorrateado a lo que ha transcurrido del año) —
                                     nunca contra el año anterior completo, que siempre marcaría "por debajo" hasta diciembre.
-                                    La de <strong>{anioSig}</strong> muestra solo lo que <strong>ya está registrado o agendado</strong>
-                                    para ese año (aún no es un resultado): las cuotas que vencen entonces en préstamos vigentes más lo
+                                    {aniosFuturos.length > 1 ? 'Las de ' : 'La de '}<strong>{aniosFuturos.join(' y ')}</strong> muestra{aniosFuturos.length > 1 ? 'n' : ''} solo lo que <strong>ya está registrado o agendado</strong>
+                                    para {aniosFuturos.length > 1 ? 'cada año' : 'ese año'} (aún no es un resultado): las cuotas que vencen entonces en préstamos vigentes más lo
                                     cobrado por adelantado, y el rendimiento NU solo si ya se guardó su cierre. Los recargos por mora
                                     no se conocen de antemano.
                                 </p>
@@ -1043,7 +1067,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                             {nombreMesCorte
                                 ? `Año en curso frente a ${baselineAnio}, medido hasta el ${nombreMesCorte} en ambos años`
                                 : `¿Cómo vamos comparado con ${baselineAnio}?`}
-                            {sig && ` · En gris, lo que ya está registrado o agendado para ${anioSig} (aún no es un resultado). El patrimonio y los cobros por pagos tardíos no tienen valor de ${anioSig}.`}
+                            {sig && ` · En gris, lo que ya está registrado o agendado para ${rotuloSig} (aún no es un resultado). El patrimonio y los cobros por pagos tardíos no tienen valor de esos años.`}
                         </p>
                     </div>
                 </div>

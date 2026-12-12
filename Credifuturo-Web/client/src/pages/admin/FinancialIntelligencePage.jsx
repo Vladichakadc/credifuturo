@@ -7,6 +7,7 @@ import FinancialChart from '../../components/admin/FinancialChart';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
+import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import MovimientoMensualChart from '../../components/admin/MovimientoMensualChart';
 import { buildSerieMensual } from '../../utils/savingsSeries';
 
@@ -38,7 +39,8 @@ const FinancialIntelligencePage = () => {
     const { esVisible } = useVisibilidad();
     const riesgoVisible = esVisible('inteligencia.indicadoresRiesgo');
 
-    const [selectedYears, setSelectedYears] = useState([new Date().getFullYear(), new Date().getFullYear() + 1]);
+    // Por defecto: del año en curso al último año con cuotas por cobrar (hoy 2028), leído de los datos.
+    const [selectedYears, setSelectedYears, aniosFondo] = useAniosSeleccionados();
     const [stats, setStats] = useState(null);
     const [execStats, setExecStats] = useState(null);
     const [yearCmp, setYearCmp] = useState(null);
@@ -89,7 +91,8 @@ const FinancialIntelligencePage = () => {
         setRefrescando(false);
     }, [selectedYears]);
 
-    useEffect(() => { fetchAll(); }, [fetchAll]);
+    // Se espera a saber los años del fondo para no pedir dos veces (primero con los provisionales).
+    useEffect(() => { if (aniosFondo.cargado) fetchAll(); }, [fetchAll, aniosFondo.cargado]);
 
     const hoyKey = useMemo(() => {
         const d = new Date();

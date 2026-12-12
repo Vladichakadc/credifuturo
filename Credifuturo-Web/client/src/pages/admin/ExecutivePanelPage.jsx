@@ -1079,9 +1079,17 @@ const ExecutivePanelPage = () => {
 
                             {/* Año siguiente — solo lo que YA está registrado o agendado. Reemplaza el
                                 «Estimado al cierre del año» (3 escenarios): una proyección no es un dato. */}
+                            {/* Una tarjeta por año futuro con algo registrado: hay cuotas agendadas hasta 2028. */}
                             {(() => {
-                                const anioSig = (stats?.baselines?.anio || anioActual - 1) + 2;
-                                const sig = yearCmp?.siguienteAnio?.anio === anioSig ? yearCmp.siguienteAnio : null;
+                                const anioSig0 = (stats?.baselines?.anio || anioActual - 1) + 2;
+                                const lista = (Array.isArray(yearCmp?.siguientesAnios) && yearCmp.siguientesAnios.length
+                                    ? yearCmp.siguientesAnios
+                                    : (yearCmp?.siguienteAnio ? [yearCmp.siguienteAnio] : []))
+                                    .filter(x => x && Number(x.anio) >= anioSig0)
+                                    .sort((a, b) => a.anio - b.anio);
+                                const validos = lista[0]?.anio === anioSig0 ? lista : [];
+                                return (validos.length ? validos : [null]).map((sig) => {
+                                const anioSig = sig ? sig.anio : anioSig0;
                                 const nuReg = sig && sig.nu !== null && sig.nu !== undefined ? Number(sig.nu) : null;
                                 const interesesSig = sig ? Number(sig.intereses?.total) || 0 : 0;
                                 const filasSig = [
@@ -1091,7 +1099,7 @@ const ExecutivePanelPage = () => {
                                     { label: 'Recargos por mora', color: '#dc2626', v: null, detalle: null, vacio: 'No se conoce de antemano' },
                                 ];
                                 return (
-                                    <div className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
+                                    <div key={anioSig} className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
                                         <SectionTitle icon={Gauge}>{anioSig} · lo que ya está registrado</SectionTitle>
                                         <div className="space-y-3">
                                             {filasSig.map(row => (
@@ -1118,6 +1126,7 @@ const ExecutivePanelPage = () => {
                                         </div>
                                     </div>
                                 );
+                                });
                             })()}
 
                         </div>

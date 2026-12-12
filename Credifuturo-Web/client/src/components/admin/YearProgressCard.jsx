@@ -83,7 +83,8 @@ const YearProgressCard = ({
     masEsMejor = true,
     nota,
     onExpand,
-    // Lo que YA existe del año siguiente: `{ anio, valor, etiqueta, nota }`. Una cuarta referencia, solo informativa:
+    // Lo que YA existe de los años siguientes: `{ anio, valor, etiqueta, nota }` o una lista de ellos (hay cuotas
+    // agendadas hasta 2028, así que puede haber más de un año por delante; una barra por año). Solo informativa:
     // no entra en el avance ni en el veredicto, que miran el año en curso contra el anterior. Sin ella (undefined),
     // la tarjeta es exactamente la de antes; un indicador sin valor para ese año —un saldo, el NU sin cierre— no la pasa.
     siguiente,
@@ -96,6 +97,10 @@ const YearProgressCard = ({
 }) => {
     const colores = TONOS[tono] || TONOS.verde;
     const reactId = useId();
+    const siguientes = useMemo(
+        () => (Array.isArray(siguiente) ? siguiente : (siguiente ? [siguiente] : [])).filter(Boolean),
+        [siguiente],
+    );
 
     const m = useMemo(() => {
         const prev = Number(totalPrev) || 0;
@@ -128,15 +133,15 @@ const YearProgressCard = ({
                 name: `${anioActual} (hasta hoy)`, eje: `${anioActual} hoy`, value: act, rol: 'actual',
                 nota: tipo === 'saldo' ? 'Saldo a la fecha' : `Acumulado con el ${Math.round((fraccionAnio || 0) * 100)}% del año transcurrido`,
             },
-            ...(siguiente ? [{
-                name: `${siguiente.anio} (${siguiente.etiqueta || 'ya registrado'})`, eje: `${siguiente.anio}`,
-                value: Number(siguiente.valor) || 0, rol: 'siguiente',
-                nota: siguiente.nota || 'Lo que ya está registrado o agendado para ese año; todavía no es un resultado',
-            }] : []),
+            ...siguientes.map((sg) => ({
+                name: `${sg.anio} (${sg.etiqueta || 'ya registrado'})`, eje: `${sg.anio}`,
+                value: Number(sg.valor) || 0, rol: 'siguiente',
+                nota: sg.nota || 'Lo que ya está registrado o agendado para ese año; todavía no es un resultado',
+            })),
         ];
 
         return { prev, act, avancePct, esperadoAhora, cambio, bueno, barras };
-    }, [totalPrev, actual, fraccionAnio, tipo, masEsMejor, anioPrev, anioActual, siguiente]);
+    }, [totalPrev, actual, fraccionAnio, tipo, masEsMejor, anioPrev, anioActual, siguientes]);
 
     const Icono = m.cambio === null ? Minus : (m.bueno ? TrendingUp : TrendingDown);
     const colorVeredicto = m.cambio === null
@@ -300,12 +305,12 @@ const YearProgressCard = ({
             </dl>
 
             <p className="text-[11px] text-gray-600 font-semibold leading-snug">{frase}</p>
-            {siguiente && (
-                <p className="text-[11px] text-slate-600 font-semibold leading-snug">
-                    Para {siguiente.anio} ya hay {fmtCOP(siguiente.valor)} {siguiente.etiqueta || 'registrado'}
-                    {siguiente.nota ? ` — ${siguiente.nota}` : '.'}
+            {siguientes.map((sg) => (
+                <p key={sg.anio} className="text-[11px] text-slate-600 font-semibold leading-snug">
+                    Para {sg.anio} ya hay {fmtCOP(sg.valor)} {sg.etiqueta || 'registrado'}
+                    {sg.nota ? ` — ${sg.nota}` : '.'}
                 </p>
-            )}
+            ))}
             {nota && <p className="text-[11px] text-gray-500 font-medium leading-snug">{nota}</p>}
         </div>
     );

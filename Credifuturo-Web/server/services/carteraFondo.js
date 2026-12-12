@@ -52,6 +52,45 @@ function recaudoPorMes(cuotas, hoyISO, meses = 6) {
     return { meses: meses_.map(redondear), vencido: redondear(vencido), masAdelante: redondear(masAdelante), sinUbicar };
 }
 
+/**
+ * Lo mismo que `recaudoPorMes`, pero por AÑO de vencimiento y sin horizonte: del año en curso al último año con
+ * una cuota pendiente (hoy, 2028). Responde «¿cuánto falta por cobrar cada año hasta que se paguen todos los
+ * préstamos?», que la vista de 6 meses no alcanza a ver. Lo vencido va aparte, igual que allá: no es recaudo de
+ * este año, es plata que debió llegar antes. La suma de `vencido` + todos los años cuadra con todo lo pendiente.
+ */
+function recaudoPorAnio(cuotas, hoyISO) {
+    const anioHoy = Number(hoyISO.slice(0, 4));
+    const mesHoy = Number(hoyISO.slice(5, 7));
+    const base = anioHoy * 12 + (mesHoy - 1);
+    const vacio = () => ({ capital: 0, interes: 0, total: 0, n: 0 });
+    const porAnio = new Map();
+    const vencido = vacio();
+    let sinUbicar = 0;
+    for (const c of cuotas || []) {
+        const anio = Number(c.anio), mes = Number(c.mes);
+        const valor = Math.max(0, num(c.valor));
+        if (!Number.isFinite(anio) || !(mes >= 1 && mes <= 12)) { sinUbicar++; continue; }
+        const interes = Math.min(valor, Math.max(0, num(c.interes)));
+        const k = anio * 12 + (mes - 1);
+        let destino;
+        if (k < base) destino = vencido;
+        else {
+            if (!porAnio.has(anio)) porAnio.set(anio, vacio());
+            destino = porAnio.get(anio);
+        }
+        destino.capital += valor - interes;
+        destino.interes += interes;
+        destino.total += valor;
+        destino.n += 1;
+    }
+    // Años seguidos desde el actual hasta el último con cuotas: un año intermedio sin cuotas sale en cero, no desaparece.
+    const ultimo = Math.max(anioHoy, ...porAnio.keys());
+    const anios = [];
+    for (let a = anioHoy; a <= ultimo; a++) anios.push({ anio: a, ...(porAnio.get(a) || vacio()) });
+    const redondear = (o) => ({ ...o, capital: Math.round(o.capital), interes: Math.round(o.interes), total: Math.round(o.total) });
+    return { anios: anios.map(redondear), vencido: redondear(vencido), sinUbicar, ultimoAnio: ultimo };
+}
+
 /** Capital que los socios deben hoy, sumando la definición de «Deuda vigente» sobre cada préstamo vivo. */
 function capitalEnLaCalle(prestamos) {
     let capital = 0, estimados = 0;
@@ -62,4 +101,4 @@ function capitalEnLaCalle(prestamos) {
     return { capital: Math.round(capital), prestamos: (prestamos || []).length, estimados };
 }
 
-module.exports = { recaudoPorMes, capitalEnLaCalle };
+module.exports = { recaudoPorMes, recaudoPorAnio, capitalEnLaCalle };
