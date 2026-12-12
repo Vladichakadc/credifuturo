@@ -101,7 +101,8 @@ async function validateAndFixLoanStatuses() {
 // /year-comparison acompaña a /dashboard-stats: alimenta el mismo Panel de
 // Inteligencia Financiera, que se monta también en /dashboard/fondo para socios.
 // Son agregados por año/mes del fondo, sin nombres ni cédulas de nadie.
-const READ_ONLY_FOR_ALL = new Set(['/dashboard-stats', '/executive-stats', '/savings-evolution', '/year-comparison']);
+// /anios-fondo es la lista de años que ofrece el filtro de años de esas mismas pantallas: solo años, sin datos de nadie.
+const READ_ONLY_FOR_ALL = new Set(['/dashboard-stats', '/executive-stats', '/savings-evolution', '/year-comparison', '/anios-fondo']);
 const READ_ONLY_PREFIXES = ['/settings/'];
 
 // Funciones "(BETA)" (Ranking de Ahorro, Buzón de Propuestas): el menú del socio ya
@@ -4509,9 +4510,17 @@ const matrizCuotas = async (req, res, soloClientId = null) => {
         }
         const anios = [...aniosDisponibles].sort((a, b) => b - a);
         const anioActual = new Date().getFullYear();
-        const anioPedido = req.query.anio === 'todos'
-            ? null
-            : (parseInt(req.query.anio, 10) || (anios.includes(anioActual) ? anioActual : anios[0]) || anioActual);
+        // `anio` admite un año, varios separados por coma («2026,2028») o «todos», igual que la matriz de ahorros:
+        // con varios, cada casilla suma los años marcados. Hay cuotas agendadas hasta 2028, y el filtro de años de
+        // la pantalla es de selección múltiple. `aniosPedidos` es null cuando se piden todos.
+        const aniosPedidos = (() => {
+            if (req.query.anio === 'todos') return null;
+            const lista = String(req.query.anio ?? '').split(',').map((v) => parseInt(v, 10)).filter((n) => Number.isFinite(n) && n > 1990);
+            if (lista.length) return new Set(lista);
+            return new Set([(anios.includes(anioActual) ? anioActual : anios[0]) || anioActual]);
+        })();
+        // Compatibilidad: con exactamente un año, `anioPedido` es ese año, como siempre; con varios o con todos, null.
+        const anioPedido = aniosPedidos && aniosPedidos.size === 1 ? [...aniosPedidos][0] : null;
 
         const prestamos = await DisbursedLoan.findAll({
             where: soloClientId ? { clientId: soloClientId } : {},
@@ -4581,7 +4590,7 @@ const matrizCuotas = async (req, res, soloClientId = null) => {
                 sinUbicar.push({ idVm: c.idVm, socio: filas.get(c.idVm).socio, cuota: c.externalId, fecha: c.fechaPagoMax });
                 continue;
             }
-            if (anioPedido !== null && anio !== anioPedido) continue;
+            if (aniosPedidos !== null && !aniosPedidos.has(anio)) continue;
 
             const celda = f.meses[mes - 1];
             celda.n += 1;
@@ -4622,11 +4631,18 @@ const matrizCuotas = async (req, res, soloClientId = null) => {
         res.json({
             ok: true,
             anio: anioPedido,
+            aniosSeleccionados: aniosPedidos ? [...aniosPedidos].sort((a, b) => a - b) : [],
             anios,
             // Hasta qué mes se puede exigir pago. Igual que en la matriz de
             // ahorros: una cuota que aún no ha vencido no está en descubierto.
-            mesLimite: anioPedido === anioActual ? new Date().getMonth() + 1
-                : (anioPedido === null || anioPedido < anioActual ? 12 : 0),
+            // Con varios años basta que uno ya haya terminado para exigir los doce meses; si todos son futuros, ninguno.
+            mesLimite: (() => {
+                if (aniosPedidos === null) return 12;
+                const lista = [...aniosPedidos];
+                if (lista.every((a) => a > anioActual)) return 0;
+                if (lista.length === 1) return lista[0] === anioActual ? new Date().getMonth() + 1 : 12;
+                return lista.some((a) => a < anioActual) ? 12 : new Date().getMonth() + 1;
+            })(),
             data: salida,
             totalesMes,
             sinUbicar,
@@ -5452,6 +5468,43 @@ router.get('/diagnostico/fechas-utc', async (req, res) => {
     }
 });
 
+// ── Años del fondo ────────────────────────────────────────────────────────────
+// Los años que existen (primer movimiento → última cuota programada) y el período por defecto del Panel Principal
+// (año en curso → último año con una cuota sin pagar). Las reglas viven en services/aniosFondo.js.
+async function leerAniosFondo() {
+    const sequelize = require('../config/database');
+    const { aniosDelFondo } = require('../services/aniosFondo');
+    const SELECT = sequelize.QueryTypes.SELECT;
+    // Los nombres de tabla y columna salen de los modelos (las columnas tienen nombre propio en la base:
+    // `fechaPagoMax` es `fecha_pago_max`, `anioDesembolso` es `anio_desembolso`), nunca escritos a mano.
+    const tabla = (M) => sequelize.getQueryInterface().quoteIdentifier(M.getTableName());
+    const campo = (M, a) => sequelize.getQueryInterface().quoteIdentifier(M.rawAttributes[a].field || a);
+    const fecha = campo(LoanPayment, 'fechaPagoMax');
+    const estado = campo(LoanPayment, 'estado');
+    const lista = async (sql) => (await sequelize.query(sql, { type: SELECT })).map((r) => Number(r.a)).filter(Number.isFinite);
+    const [cuotas, desembolsos, ahorros, pendiente] = await Promise.all([
+        lista(`SELECT DISTINCT CAST(substr(${fecha}, 1, 4) AS INTEGER) AS a FROM ${tabla(LoanPayment)} WHERE ${fecha} IS NOT NULL`),
+        lista(`SELECT DISTINCT ${campo(DisbursedLoan, 'anioDesembolso')} AS a FROM ${tabla(DisbursedLoan)} WHERE ${campo(DisbursedLoan, 'anioDesembolso')} IS NOT NULL`),
+        lista(`SELECT DISTINCT ${campo(Saving, 'year')} AS a FROM ${tabla(Saving)} WHERE ${campo(Saving, 'year')} IS NOT NULL`),
+        lista(`SELECT MAX(CAST(substr(${fecha}, 1, 4) AS INTEGER)) AS a FROM ${tabla(LoanPayment)}
+                WHERE ${fecha} IS NOT NULL AND (${estado} IS NULL OR ${estado} <> 'Pago')`),
+    ]);
+    return aniosDelFondo({
+        aniosConDatos: [...cuotas, ...desembolsos, ...ahorros],
+        ultimoAnioPendiente: pendiente[0] ?? null,
+        anioActual: Number(hoyISOFondo().slice(0, 4)),
+    });
+}
+
+router.get('/anios-fondo', async (req, res) => {
+    try {
+        res.json(await leerAniosFondo());
+    } catch (err) {
+        console.error('anios-fondo error:', err);
+        res.status(500).json({ error: 'No se pudieron leer los años del fondo.' });
+    }
+});
+
 router.get('/dashboard-stats', async (req, res) => {
     try {
         const PENALIZACION_DIARIA = 1000;
@@ -5462,14 +5515,14 @@ router.get('/dashboard-stats', async (req, res) => {
         const { Op, fn, col } = require('sequelize');
         const { status, years } = req.query;
 
-        // Parse year filter (multi-select from frontend: "2026,2027")
-        const parsedYears = years
-            ? years.split(',').map(Number).filter(y => Number.isInteger(y) && y > 2000 && y < 2100).sort((a, b) => a - b)
-            : [currentYear, nextYear];
-        const minYear = parsedYears.length > 0 ? parsedYears[0] : currentYear;
-        const maxYear = parsedYears.length > 0 ? parsedYears[parsedYears.length - 1] : nextYear;
-        const dateFrom = `${minYear}-01-01`;
-        const dateTo = `${maxYear}-12-31`;
+        // Filtro de años (selección múltiple del Panel: "2026,2028"). Sin años, el período por defecto va del año
+        // en curso al último con una cuota sin pagar (hoy hay cuotas hasta 2028), no solo este año y el próximo:
+        // si no, la cartera que vence después quedaba fuera de las tarjetas sin decirlo.
+        // Varios años son una UNIÓN: marcar 2026 y 2028 no mete 2027 (antes se tomaba del menor al mayor).
+        const { leerAnios, condicionAnios } = require('../services/aniosFondo');
+        const aniosFondo = years ? null : await leerAniosFondo();
+        const parsedYears = leerAnios(years, aniosFondo ? aniosFondo.porDefecto : [currentYear, nextYear]);
+        const enAniosElegidos = condicionAnios(Op, parsedYears);
 
         // Where clauses base
         const clientWhere = {};
@@ -5514,9 +5567,7 @@ router.get('/dashboard-stats', async (req, res) => {
         const carteraPayments = await LoanPayment.findAll({
             where: {
                 estado: 'Pendiente',
-                fechaPagoMax: {
-                    [Op.between]: [dateFrom, dateTo]
-                }
+                fechaPagoMax: enAniosElegidos
             },
             include: [{
                 model: Client,
@@ -5560,9 +5611,7 @@ router.get('/dashboard-stats', async (req, res) => {
         // por esPrepago excluía también ese interés real, subestimando el ingreso del fondo.
         const totalIntereses = await LoanPayment.sum('valorInteresesAmortizados', {
             where: {
-                fechaPagoMax: {
-                    [Op.between]: [dateFrom, dateTo]
-                }
+                fechaPagoMax: enAniosElegidos
             },
             include: [{
                 model: Client,
@@ -5579,9 +5628,7 @@ router.get('/dashboard-stats', async (req, res) => {
         const rawPagoRows = await LoanPayment.findAll({
             where: {
                 estado: 'Pago',
-                fechaPagoMax: {
-                    [Op.between]: [dateFrom, dateTo]
-                }
+                fechaPagoMax: enAniosElegidos
             },
             include: [{
                 model: Client,
@@ -5651,9 +5698,7 @@ router.get('/dashboard-stats', async (req, res) => {
         const totalInteresesPagados = await LoanPayment.sum('valorInteresesAmortizados', {
             where: {
                 estado: 'Pago',
-                fechaPagoMax: {
-                    [Op.between]: [dateFrom, dateTo]
-                }
+                fechaPagoMax: enAniosElegidos
             },
             include: [{
                 model: Client,
@@ -6265,6 +6310,8 @@ router.get('/dashboard-stats', async (req, res) => {
             recentPayments: isAdminStatsReq ? recentPayments : undefined,
             proximosVencimientos30d,
             sociosAlDiaMes,
+            // Los años que se usaron de verdad (los pedidos, o el período por defecto si no se pidió ninguno).
+            aniosAplicados: parsedYears,
             timestamp: now.toISOString()
         });
 
@@ -6895,13 +6942,14 @@ router.get('/my/utilidades-estimadas', verifyToken, requireFreshPassword, requir
         const AppSetting = require('../models/AppSetting');
         const currentYear = new Date().getFullYear();
 
-        // ── Ganancia total del fondo (réplica del panel: año actual + siguiente en intereses) ──
+        // ── Ganancia total del fondo (réplica del panel: sus mismos años por defecto en intereses) ──
         // Sin filtro esPrepago — mismo motivo que en /dashboard-stats: valorInteresesAmortizados
         // ya distingue lo condonado (0) de lo cobrado por días en un retanqueo (monto real).
         const interesesPagados = await LoanPayment.sum('valorInteresesAmortizados', {
             where: {
                 estado: 'Pago',
-                fechaPagoMax: { [Op.between]: [`${currentYear}-01-01`, `${currentYear + 1}-12-31`] }
+                // El mismo período por defecto que /dashboard-stats (año en curso → último con cuotas sin pagar).
+                fechaPagoMax: require('../services/aniosFondo').condicionAnios(Op, (await leerAniosFondo()).porDefecto)
             }
         }) || 0;
         const recargosMora = await Saving.sum('valorAPenalizar', { where: { year: currentYear } }) || 0;
@@ -7500,7 +7548,7 @@ router.get('/executive-stats', async (req, res) => {
 router.get('/fund/cartera', async (req, res) => {
     try {
         const { ESTADOS_VIGENTES } = require('../services/deuda');
-        const { recaudoPorMes, capitalEnLaCalle } = require('../services/carteraFondo');
+        const { recaudoPorMes, recaudoPorAnio, capitalEnLaCalle } = require('../services/carteraFondo');
         const { Op } = require('sequelize');
         const vivos = await DisbursedLoan.findAll({ where: { estado: { [Op.in]: ESTADOS_VIGENTES } }, raw: true });
         const ids = vivos.map(p => String(p.idVm ?? '').trim()).filter(Boolean);
@@ -7523,7 +7571,7 @@ router.get('/fund/cartera', async (req, res) => {
                 interes: parseFloat(f.valorInteresesAmortizados) || 0,
             });
         }
-        res.json({ hoy: hoyISOFondo(), capitalEnLaCalle: capital, recaudo: recaudoPorMes(sinPagar, hoyISOFondo(), 6) });
+        res.json({ hoy: hoyISOFondo(), capitalEnLaCalle: capital, recaudo: recaudoPorMes(sinPagar, hoyISOFondo(), 6), recaudoPorAnio: recaudoPorAnio(sinPagar, hoyISOFondo()) });
     } catch (e) {
         console.error('[fund/cartera]', e);
         res.status(500).json({ error: 'No se pudo calcular la cartera del fondo' });
@@ -7708,17 +7756,30 @@ router.get('/year-comparison', async (req, res) => {
             // que está registrado o agendado. Intereses = cobrados por adelantado + cuotas que vencen ese año; el
             // ahorro lo calcula el cliente con la misma serie que usa su tarjeta; el NU solo si el admin ya guardó un
             // cierre para ese año (null = no hay dato, no cero).
-            siguienteAnio: (() => {
-                const anio = anioActual + 1;
-                const suma = (rows) => rows.filter((r) => Number(r.anio) === anio).reduce((t, r) => t + (Number(r.total) || 0), 0);
-                const cobrado = suma(interesesMes);
-                const agendado = suma(interesesAgendadosRows);
-                return {
-                    anio,
-                    colocacion: suma(colocacionMes),
-                    intereses: { cobrado, agendado, total: cobrado + agendado },
-                    nu: nuMap.has(`rentabilidadCajaNUCierre${anio}`) ? nuMap.get(`rentabilidadCajaNUCierre${anio}`) : null,
+            //
+            // `siguientesAnios` es lo mismo para CADA año futuro hasta el último con cuotas agendadas (hoy hay cuotas
+            // hasta 2028): la tabla «Fuente de ingreso» y las tarjetas lo muestran año por año. `siguienteAnio` es su
+            // primer elemento y se conserva para quien lo lea.
+            ...(() => {
+                const registrado = (anio) => {
+                    const suma = (rows) => rows.filter((r) => Number(r.anio) === anio).reduce((t, r) => t + (Number(r.total) || 0), 0);
+                    const cobrado = suma(interesesMes);
+                    const agendado = suma(interesesAgendadosRows);
+                    return {
+                        anio,
+                        colocacion: suma(colocacionMes),
+                        intereses: { cobrado, agendado, total: cobrado + agendado },
+                        nu: nuMap.has(`rentabilidadCajaNUCierre${anio}`) ? nuMap.get(`rentabilidadCajaNUCierre${anio}`) : null,
+                    };
                 };
+                // Hasta dónde mirar: el último año con algo registrado o agendado (años absurdos fuera, igual que arriba).
+                const futuros = [interesesMes, interesesAgendadosRows, colocacionMes]
+                    .flatMap((rows) => rows.map((r) => Number(r.anio)))
+                    .filter((a) => Number.isFinite(a) && a > anioActual && a < anioActual + 50);
+                const ultimo = Math.max(anioActual + 1, ...futuros);
+                const siguientesAnios = [];
+                for (let a = anioActual + 1; a <= ultimo; a++) siguientesAnios.push(registrado(a));
+                return { siguienteAnio: siguientesAnios[0], siguientesAnios };
             })(),
         });
     } catch (err) {

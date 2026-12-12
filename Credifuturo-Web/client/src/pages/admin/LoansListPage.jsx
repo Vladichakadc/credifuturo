@@ -8,6 +8,7 @@ import { Input, FormField } from '../../components/ui/Input';
 import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
+import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import StatusMultiSelect from '../../components/admin/StatusMultiSelect';
 import PillSingleSelect from '../../components/admin/PillSingleSelect';
 import * as XLSX from 'xlsx';
@@ -532,7 +533,8 @@ const LoansListPage = () => {
     const [error, setError] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState([]);
-    const [selectedYears, setSelectedYears] = useState([new Date().getFullYear(), new Date().getFullYear() + 1]);
+    // Por defecto: del año en curso al último año con cuotas por cobrar (hoy 2028), leído de los datos.
+    const [selectedYears, setSelectedYears, aniosFondo] = useAniosSeleccionados();
     const [totalFromServer, setTotalFromServer] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [capacityData, setCapacityData] = useState(null);
@@ -1255,8 +1257,8 @@ const LoansListPage = () => {
                             />
                         </div>
 
-                        {(searchTerm || statusFilter.length > 0 || selectedYears.length !== 2 || selectedYears[0] !== new Date().getFullYear() || selectedYears[1] !== new Date().getFullYear() + 1) && (
-                            <Button variant="ghost" size="sm" onClick={() => { setSearchTerm(''); setStatusFilter([]); setSelectedYears([new Date().getFullYear(), new Date().getFullYear() + 1]); }} className="gap-1.5 text-gray-500 hover:text-gray-700 self-end mb-1">
+                        {(searchTerm || statusFilter.length > 0 || !aniosFondo.esPorDefecto) && (
+                            <Button variant="ghost" size="sm" onClick={() => { setSearchTerm(''); setStatusFilter([]); aniosFondo.restablecer(); }} className="gap-1.5 text-gray-500 hover:text-gray-700 self-end mb-1">
                                 Limpiar
                             </Button>
                         )}
@@ -1281,7 +1283,7 @@ const LoansListPage = () => {
                         {(searchTerm || statusFilter.length > 0 || selectedYears.length > 0) ? 'No se encontraron préstamos que coincidan con los filtros seleccionados.' : 'No hay préstamos registrados en el sistema.'}
                     </p>
                     {(searchTerm || statusFilter.length > 0 || selectedYears.length > 0) && (
-                        <Button variant="ghost" onClick={() => { setSearchTerm(''); setSelectedYears([new Date().getFullYear(), new Date().getFullYear() + 1]); setStatusFilter([]); }} className="mt-4 text-brand-primary hover:text-brand-dark">Limpiar filtros</Button>
+                        <Button variant="ghost" onClick={() => { setSearchTerm(''); aniosFondo.restablecer(); setStatusFilter([]); }} className="mt-4 text-brand-primary hover:text-brand-dark">Limpiar filtros</Button>
                     )}
                 </CardContent></Card>
             ) : (

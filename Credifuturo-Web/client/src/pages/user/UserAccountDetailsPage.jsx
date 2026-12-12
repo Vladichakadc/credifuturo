@@ -18,6 +18,7 @@ import autoTable from 'jspdf-autotable';
 import html2canvas from 'html2canvas';
 import AccountSummaryPDF from './AccountSummaryPDF';
 import { pesos, pesosOGuion } from '../../utils/pesos';
+import MultiSelect from '../../components/ui/MultiSelect';
 
 // ─── Vertical Stat Card ───────────────────────────────────────────────────────
 const VerticalStatCard = ({ title, value, description, icon: Icon, color, bgColor, active, onClick }) => {
@@ -572,7 +573,9 @@ const UserAccountDetailsPage = () => {
     const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
     const [chartImages, setChartImages] = useState({ summaryChart: null, trendChart: null });
     const [loading, setLoading] = useState(true);
-    const [selectedYear, setSelectedYear] = useState('Todos');
+    // Años marcados (selección múltiple); [] = todos. `selectedYear` queda como el rótulo que leen los textos.
+    const [selectedYears, setSelectedYears] = useState([]);
+    const selectedYear = selectedYears.length === 0 ? 'Todos' : [...selectedYears].sort().join(', ');
     const [availableYears, setAvailableYears] = useState([]);
 
     // Raw Data from API
@@ -741,7 +744,7 @@ const UserAccountDetailsPage = () => {
             pdf.setFont('helvetica', 'normal');
             pdf.setFontSize(9);
             pdf.setTextColor(107, 114, 128); // gray-500
-            const filterLabel = selectedYear === 'Todos' ? 'Todos los años' : `Año ${selectedYear}`;
+            const filterLabel = selectedYear === 'Todos' ? 'Todos los años' : `${selectedYears.length > 1 ? 'Años' : 'Año'} ${selectedYear}`;
             pdf.text(
                 `Socio: ${fullUserData.name} ${fullUserData.surname1 || ''} · ${filterLabel} · ${filteredSavings.length} registros`,
                 MARGIN, MARGIN + 11
@@ -884,14 +887,14 @@ const UserAccountDetailsPage = () => {
 
     // Derived Filtered Data
     const filteredSavings = React.useMemo(() => {
-        if (selectedYear === 'Todos') return rawSavings;
-        return rawSavings.filter(s => String(s.year) === selectedYear);
-    }, [rawSavings, selectedYear]);
+        if (selectedYears.length === 0) return rawSavings;
+        return rawSavings.filter(s => selectedYears.includes(String(s.year)));
+    }, [rawSavings, selectedYears]);
 
     const filteredAportes = React.useMemo(() => {
-        if (selectedYear === 'Todos') return rawAportes;
-        return rawAportes.filter(a => String(a.year) === selectedYear);
-    }, [rawAportes, selectedYear]);
+        if (selectedYears.length === 0) return rawAportes;
+        return rawAportes.filter(a => selectedYears.includes(String(a.year)));
+    }, [rawAportes, selectedYears]);
 
     // Calculate dynamic stats
     const userStats = React.useMemo(() => {
@@ -969,7 +972,7 @@ const UserAccountDetailsPage = () => {
             return {
                 title: stName,
                 value: loading ? '…' : fmt(value),
-                description: selectedYear === 'Todos' ? 'Histórico total' : `Año: ${selectedYear}`,
+                description: selectedYear === 'Todos' ? 'Histórico total' : `${selectedYears.length > 1 ? 'Años' : 'Año'}: ${selectedYear}`,
                 ...style
             };
         }).sort((a, b) => b.title === 'Abono' ? 1 : -1);
@@ -1017,22 +1020,10 @@ const UserAccountDetailsPage = () => {
                         <span className="text-sm font-bold">{isGeneratingPdf ? 'Generando...' : 'PDF'}</span>
                     </button>
 
-                    {/* Filtro de Año */}
-                    <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-1.5 shadow-sm">
-                        <TrendingUp className="h-4 w-4 text-brand-primary opacity-60" />
-                        <span className="text-xs font-bold text-gray-500 uppercase tracking-tighter">Año:</span>
-                        <select
-                            aria-label="Filtrar por año"
-                            value={selectedYear}
-                            onChange={(e) => setSelectedYear(e.target.value)}
-                            className="text-sm font-bold text-brand-primary bg-transparent border-none focus:ring-0 cursor-pointer outline-none"
-                        >
-                            <option value="Todos">Todos los años</option>
-                            {availableYears.map(y => (
-                                <option key={y} value={y}>{y}</option>
-                            ))}
-                        </select>
-                    </div>
+                    {/* Filtro de Año: selección múltiple, se pueden marcar varios años; vacío = todos. */}
+                    <MultiSelect label="Año" width="sm:w-44" selected={selectedYears}
+                        onChange={(v) => setSelectedYears([...v].map(String))}
+                        options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
 
                     <button
                         onClick={fetchData}

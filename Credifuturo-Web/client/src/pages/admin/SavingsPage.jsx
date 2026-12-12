@@ -10,6 +10,7 @@ import SavingFormModal from '../../components/admin/SavingFormModal';
 import * as XLSX from 'xlsx';
 import { useUi } from '../../context/UiContext';
 import { pesos } from '../../utils/pesos';
+import MultiSelect from '../../components/ui/MultiSelect';
 
 // ——— Small reusable select ———
 const FilterSelect = ({ id, label, value, onChange, options, allLabel = 'Todos' }) => (
@@ -47,7 +48,8 @@ const SavingsPage = () => {
 
     // Filter States (Parte D)
     const [searchTerm, setSearchTerm] = useState('');
-    const [filterYear, setFilterYear] = useState('');
+    // Años marcados (selección múltiple); [] = todos.
+    const [filterYear, setFilterYear] = useState([]);
     const [filterStatus, setFilterStatus] = useState('');
 
     // Fila en edición (null cuando el modal está creando un ahorro nuevo).
@@ -129,8 +131,9 @@ const SavingsPage = () => {
         let result = savings;
 
         // Filter by Año
-        if (filterYear) {
-            result = result.filter(s => String(s.year) === String(filterYear));
+        if (filterYear.length) {
+            const marcados = filterYear.map(String);
+            result = result.filter(s => marcados.includes(String(s.year)));
         }
 
         // Filter by Estado
@@ -419,14 +422,12 @@ const SavingsPage = () => {
                         </div>
 
                         {/* Filtro Año */}
-                        <FilterSelect
-                            id="filter-year"
-                            label="Filtrar por Año"
-                            value={filterYear}
-                            onChange={v => setFilterYear(v)}
-                            options={availableYears}
-                            allLabel="Todos los años"
-                        />
+                        {/* Selección múltiple: se pueden marcar varios años; vacío = todos. */}
+                        <div className="self-end">
+                            <MultiSelect label="Año" width="sm:w-44" selected={filterYear}
+                                onChange={(v) => setFilterYear([...v].map(String))}
+                                options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
+                        </div>
 
                         {/* Filtro Estado */}
                         <FilterSelect
@@ -439,11 +440,11 @@ const SavingsPage = () => {
                         />
 
                         {/* Clear Filters */}
-                        {(searchTerm || filterYear || filterStatus) && (
+                        {(searchTerm || filterYear.length > 0 || filterStatus) && (
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => { setSearchTerm(''); setFilterYear(''); setFilterStatus(''); }}
+                                onClick={() => { setSearchTerm(''); setFilterYear([]); setFilterStatus(''); }}
                                 className="text-gray-500 hover:text-gray-700 self-end"
                             >
                                 <X className="h-3.5 w-3.5 mr-1" /> Limpiar
@@ -452,12 +453,12 @@ const SavingsPage = () => {
                     </div>
 
                     {/* Active filter chips */}
-                    {(filterYear || filterStatus) && (
+                    {(filterYear.length > 0 || filterStatus) && (
                         <div className="flex gap-2 mt-3 flex-wrap">
-                            {filterYear && (
+                            {filterYear.length > 0 && (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-brand-primary/10 text-brand-primary">
-                                    📅 Año: {filterYear}
-                                    <button onClick={() => setFilterYear('')} className="ml-1 hover:text-brand-dark"><X className="h-3 w-3" /></button>
+                                    📅 Año: {[...filterYear].sort().join(', ')}
+                                    <button onClick={() => setFilterYear([])} className="ml-1 hover:text-brand-dark"><X className="h-3 w-3" /></button>
                                 </span>
                             )}
                             {filterStatus && (

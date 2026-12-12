@@ -10,6 +10,7 @@ import { useUi } from '../../context/UiContext';
 import { Button } from '../../components/ui/Button';
 import { exportToExcel } from '../../utils/excelUtils';
 import { pesos } from '../../utils/pesos';
+import MultiSelect from '../../components/ui/MultiSelect';
 
 /**
  * Matriz de control de cuotas: préstamos en las filas, meses en las columnas.
@@ -137,7 +138,10 @@ export default function LoansMatrixPage({ mio = false }) {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState(null);
 
-    const [anio, setAnio] = useState(null);
+    // Años marcados (selección múltiple, como en la matriz de ahorros). null hasta la primera carga; [] = todos los
+    // años. Con varios, cada casilla suma los años marcados: hay cuotas hasta 2028 y se pueden mirar juntas.
+    // `anio` queda como resumen: un año, 'todos' o 'varios' (los textos y el cuadre lo leen).
+    const [aniosSel, setAniosSel] = useState(null);
     const [modo, setModo] = useState('pagado');       // 'pagado' | 'programado'
     const [busqueda, setBusqueda] = useState('');
     const [mesFoco, setMesFoco] = useState(null);
@@ -146,15 +150,18 @@ export default function LoansMatrixPage({ mio = false }) {
     const [orden, setOrden] = useState({ campo: 'socio', dir: 'asc' });
     const [cruz, setCruz] = useState({ fila: null, col: null });
 
-    const cargar = useCallback(async (anioPedido) => {
+    const anio = aniosSel === null ? null : aniosSel.length === 0 ? 'todos' : aniosSel.length === 1 ? aniosSel[0] : 'varios';
+    const etiquetaAnios = anio === 'varios' ? [...aniosSel].sort((a, b) => a - b).join(' + ') : anio;
+
+    const cargar = useCallback(async (aniosPedidos) => {
         setCargando(true);
         setError(null);
         try {
-            const q = anioPedido === 'todos' ? '?anio=todos' : anioPedido ? `?anio=${anioPedido}` : '';
+            const q = aniosPedidos === null ? '' : aniosPedidos.length === 0 ? '?anio=todos' : `?anio=${aniosPedidos.join(',')}`;
             const res = await api.get(`${base}/payments/matriz${q}`);
             if (!res.data?.ok) throw new Error(res.data?.error || 'Respuesta inesperada del servidor');
             setDatos(res.data);
-            setAnio((a) => (a === null ? (res.data.anio ?? 'todos') : a));
+            setAniosSel((previo) => previo ?? (res.data.aniosSeleccionados ?? (res.data.anio ? [res.data.anio] : [])));
         } catch (err) {
             setError(err.response?.data?.error || err.message || 'No se pudo cargar la matriz');
             setDatos(null);
@@ -165,7 +172,7 @@ export default function LoansMatrixPage({ mio = false }) {
 
     useEffect(() => { cargar(null); }, [cargar]);
 
-    const cambiarAnio = (nuevo) => { setAnio(nuevo); cargar(nuevo); };
+    const cambiarAnios = (nuevo) => { const lista = [...nuevo].map(Number).sort((a, b) => a - b); setAniosSel(lista); cargar(lista); };
 
     const lim = datos?.mesLimite ?? 12;
 
@@ -293,7 +300,7 @@ export default function LoansMatrixPage({ mio = false }) {
                 'Cuotas pagadas': `${p.pagadasTotal}/${p.cuotasTotal}`,
                 'Valor prestado': p.valorPrestado,
             })),
-            `matriz_cuotas_${anio === 'todos' ? 'historico' : anio}`,
+            `matriz_cuotas_${anio === 'todos' ? 'historico' : anio === 'varios' ? [...aniosSel].sort((a, b) => a - b).join('-') : anio}`,
             'Matriz de Cuotas',
             Object.fromEntries([...MESES_LARGOS, 'Total período', 'Saldo vigente', 'Valor prestado']
                 .map((c) => [c, '"$"#,##0']))
@@ -306,7 +313,7 @@ export default function LoansMatrixPage({ mio = false }) {
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-6">
                 <p className="font-semibold text-rose-900">No se pudo cargar la matriz de cuotas</p>
                 <p className="mt-1 text-sm text-rose-800">{error}</p>
-                <Button className="mt-4" size="sm" onClick={() => cargar(anio)}>Reintentar</Button>
+                <Button className="mt-4" size="sm" onClick={() => cargar(aniosSel)}>Reintentar</Button>
             </div>
         );
     }
@@ -328,7 +335,7 @@ export default function LoansMatrixPage({ mio = false }) {
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" onClick={() => cargar(anio)} className="gap-1.5" disabled={cargando}>
+                    <Button variant="outline" size="sm" onClick={() => cargar(aniosSel)} className="gap-1.5" disabled={cargando}>
                         <RefreshCw className={`h-3.5 w-3.5 ${cargando ? 'animate-spin' : ''}`} /> Actualizar
                     </Button>
                     <Button size="sm" onClick={exportar} className="gap-1.5" disabled={!datos || filas.length === 0}>
@@ -343,10 +350,10 @@ export default function LoansMatrixPage({ mio = false }) {
                         icon={Wallet}
                         titulo={mesFoco
                             ? `${modo === 'programado' ? 'Programado' : 'Recaudo'} de ${MESES_LARGOS[mesFoco - 1]}`
-                            : (anio === 'todos' ? 'Recaudo histórico' : `Recaudo ${anio}`)}
+                            : (anio === 'todos' ? 'Recaudo histórico' : `Recaudo ${etiquetaAnios}`)}
                         valor={pesos(mesFoco ? resumen.totalMes : resumen.total)}
                         nota={mesFoco
-                            ? `Solo ese mes · el ${anio === 'todos' ? 'total' : `año ${anio}`} suma ${pesos(resumen.total)}`
+                            ? `Solo ese mes · ${anio === 'todos' ? 'el total' : anio === 'varios' ? `los años ${etiquetaAnios}` : `el año ${anio}`} suma ${pesos(resumen.total)}`
                             : modo === 'programado' ? 'Lo que dicta el cronograma' : (mio ? 'Lo que has pagado' : 'Lo que los socios pagaron')}
                     />
                     <Tarjeta
@@ -417,20 +424,11 @@ export default function LoansMatrixPage({ mio = false }) {
                     </label>
                     )}
 
-                    <label>
-                        <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Año</span>
-                        <div className="relative">
-                            <select
-                                value={anio ?? ''}
-                                onChange={(e) => cambiarAnio(e.target.value === 'todos' ? 'todos' : Number(e.target.value))}
-                                className="appearance-none rounded-lg border border-ui-border py-2 pl-3 pr-9 text-sm font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
-                            >
-                                {(datos?.anios || []).map((a) => <option key={a} value={a}>{a}</option>)}
-                                <option value="todos">Todos los años</option>
-                            </select>
-                            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                        </div>
-                    </label>
+                    {/* Selección múltiple: se marcan los años que se quieran (2026 + 2028, por ejemplo); vacío = todos. */}
+                    <div className="self-end">
+                        <MultiSelect label="Año" width="sm:w-48" selected={aniosSel ?? []} onChange={cambiarAnios}
+                            options={(datos?.anios || []).map((a) => ({ value: a, label: String(a) }))} />
+                    </div>
 
                     <label>
                         <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Mes</span>
@@ -649,7 +647,7 @@ export default function LoansMatrixPage({ mio = false }) {
                                         onClick={() => ordenar('total')}
                                         className="sticky right-[138px] top-0 z-30 w-[128px] min-w-[128px] cursor-pointer border-b border-l border-white/15 bg-brand-dark px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-white/90 hover:text-white"
                                     >
-                                        Total {anio === 'todos' ? '' : anio}
+                                        Total {anio === 'todos' ? '' : etiquetaAnios}
                                     </th>
                                     <th
                                         onClick={() => ordenar('saldo')}
@@ -777,7 +775,7 @@ export default function LoansMatrixPage({ mio = false }) {
                         </p>
                     ) : (
                         <p>
-                            Estás viendo {anio === 'todos' ? 'todos los años' : `el año ${anio}`} en cifra
+                            Estás viendo {anio === 'todos' ? 'todos los años' : anio === 'varios' ? `los años ${etiquetaAnios}` : `el año ${anio}`} en cifra
                             {modo === 'pagado' ? ' pagada' : ' programada'}. Elige
                             {' '}<strong className="font-semibold">«Todos los años» + «Programado»</strong> para comprobar que las cuotas
                             suman el capital prestado más los intereses.
