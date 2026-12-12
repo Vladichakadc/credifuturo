@@ -222,6 +222,66 @@ const entrar = async (cedula, clave) => {
         comprobar('aprobarla otra vez da 409', r2.status === 409, `HTTP ${r2.status}`);
     }
 
+    // ───────────────────────────────────────────────────────────────
+    console.log('\n9. Desembolsar un préstamo que la Junta ya aprobó');
+    {
+        // Ana no tiene ahorros: su cupo sin votación es $0, así que cualquier monto
+        // necesita la aprobación de la Junta. Es el caso real que motivó el cambio: la
+        // Junta aprobó y la pantalla seguía diciendo "requiere votación".
+        const DisbursedLoan = require('./models/DisbursedLoan');
+        const hoy = new Date().toISOString().slice(0, 10);
+        const desembolsar = (extra) => fetch(`${BASE}/admin/disbursed-loans`, {
+            method: 'POST', headers: H,
+            body: JSON.stringify({ clientId: socio.id, fechaPrestamo: hoy, cuotas: 3, interesMensual: 0.014, ...extra }),
+        }).then(async r => ({ status: r.status, body: await r.json() }));
+        const limpiar = async () => {
+            await LoanRequest.update({ status: 'rejected', disbursedLoanId: null }, { where: { clientId: socio.id, status: ['approved', 'disbursed'] } });
+            const { LoanPayment } = require('./models');
+            for (const l of await DisbursedLoan.findAll({ where: { clientId: socio.id } })) {
+                if (LoanPayment) await LoanPayment.destroy({ where: { idVm: l.idVm } });
+                await l.destroy();
+            }
+        };
+        await limpiar();
+
+        const sinAprobar = await desembolsar({ valorPrestado: 3000000 });
+        comprobar('sin solicitud aprobada, un monto sobre el cupo se rechaza (400)', sinAprobar.status === 400, `HTTP ${sinAprobar.status}`);
+
+        const a = await crearSolicitud({ status: 'approved', reviewedAt: new Date() });
+        const masDeLoAprobado = await desembolsar({ valorPrestado: 3500000, loanRequestId: a.id });
+        comprobar('con la solicitud, un monto mayor al aprobado se rechaza (400)',
+            masDeLoAprobado.status === 400 && /aprobó la Junta/.test(masDeLoAprobado.body.error || ''), `HTTP ${masDeLoAprobado.status} ${masDeLoAprobado.body.error || ''}`);
+        comprobar('la solicitud sigue aprobada, sin desembolsar', (await a.reload()).status === 'approved' && !a.disbursedLoanId);
+
+        const conBoton = await desembolsar({ valorPrestado: 3000000, loanRequestId: a.id });
+        comprobar('por el botón Desembolsar, el monto aprobado se registra (201)', conBoton.status === 201, `HTTP ${conBoton.status} ${conBoton.body.error || ''}`);
+        comprobar('la respuesta trae la solicitud vinculada', conBoton.body.solicitudVinculada === a.id);
+        await a.reload();
+        comprobar('la solicitud queda desembolsada y enlazada al préstamo',
+            a.status === 'disbursed' && a.disbursedLoanId === conBoton.body.loan?.id, `${a.status} ${a.disbursedLoanId}`);
+        comprobar('el préstamo NO queda como aprobación directa del gerente',
+            !/Aprobado directamente por el gerente/.test(conBoton.body.loan?.observaciones || ''));
+        const repetido = await desembolsar({ valorPrestado: 3000000, loanRequestId: a.id });
+        comprobar('la misma aprobación no sirve para un segundo préstamo (400)', repetido.status === 400, `HTTP ${repetido.status}`);
+        await limpiar();
+
+        const b = await crearSolicitud({ status: 'approved', reviewedAt: new Date(), amount: 12000000, installments: 18 });
+        const sinBoton = await desembolsar({ valorPrestado: 12000000, cuotas: 18 });
+        comprobar('por "Ingresar Préstamo" (sin la solicitud), el servidor encuentra la aprobación (201)',
+            sinBoton.status === 201 && sinBoton.body.solicitudVinculada === b.id, `HTTP ${sinBoton.status} ${sinBoton.body.error || ''}`);
+        comprobar('y la deja desembolsada', (await b.reload()).status === 'disbursed' && b.disbursedLoanId === sinBoton.body.loan?.id);
+        await limpiar();
+
+        const c = await crearSolicitud({ status: 'approved', reviewedAt: new Date(), amount: 12000000 });
+        const otroMonto = await desembolsar({ valorPrestado: 15000000 });
+        comprobar('sin la solicitud, un monto mayor al aprobado sigue bloqueado (400)', otroMonto.status === 400, `HTTP ${otroMonto.status}`);
+        const gerente = await desembolsar({ valorPrestado: 15000000, gerenteAprueba: true });
+        comprobar('"Aprobar como Gerente" sigue funcionando y no consume la aprobación', gerente.status === 201
+            && /Aprobado directamente por el gerente/.test(gerente.body.loan?.observaciones || '')
+            && (await c.reload()).status === 'approved', `HTTP ${gerente.status} ${c.status}`);
+        await limpiar();
+    }
+
     console.log('\n──────────────────────────────────────────────');
     console.log(`${ok} comprobaciones correctas · ${fallos} fallidas`);
     console.log('──────────────────────────────────────────────\n');

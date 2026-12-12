@@ -3325,13 +3325,40 @@ router.post('/disbursed-loans', async (req, res) => {
         // Un préstamo ya aprobado por la Junta (solicitud + votación unánime, módulo
         // Aprobación de Préstamos) queda exento del tope 3× sin votación — ya pasó por
         // el canal de gobierno correcto antes de llegar aquí.
+        //
+        // La aprobación cubre lo que se votó y nada más: mismo socio, solicitud aún
+        // `approved` (no desembolsada) y un monto que no pase del aprobado. Si el
+        // formulario no trae la solicitud —el gerente abrió "Ingresar Préstamo" en vez
+        // de "Desembolsar"— se busca la aprobación vigente del socio que cubra el monto.
+        // Antes la aprobación solo valía si se llegaba por el botón, y un préstamo que
+        // la Junta ya había aprobado salía como "requiere votación de la Junta".
+        const LoanRequest = require('../models/LoanRequest');
         const loanRequestId = req.body.loanRequestId ? parseInt(req.body.loanRequestId) : null;
-        let vieneDeSolicitudAprobada = false;
+        const cubreMonto = s => Math.round(parseFloat(s.amount)) >= Math.round(valorPrestado);
+        let solicitudAprobada = null;
         if (loanRequestId) {
-            const LoanRequest = require('../models/LoanRequest');
             const solicitud = await LoanRequest.findByPk(loanRequestId, { transaction: t });
-            vieneDeSolicitudAprobada = !!(solicitud && solicitud.clientId === clientId && solicitud.status === 'approved');
+            if (solicitud && solicitud.clientId === clientId && solicitud.status === 'approved') {
+                if (cubreMonto(solicitud)) solicitudAprobada = solicitud;
+                else if (valorPrestado > capacidadDisponible && req.body.gerenteAprueba !== true) {
+                    await cerrarTransaccion();
+                    return res.status(400).json({
+                        error: `El monto ($${Math.round(valorPrestado).toLocaleString('es-CO')}) supera lo que aprobó la Junta en la solicitud ($${Math.round(parseFloat(solicitud.amount)).toLocaleString('es-CO')}). Registra el monto aprobado, o usa "Aprobar como Gerente" si decides autorizar la diferencia.`
+                    });
+                }
+            }
+        } else if (valorPrestado > capacidadDisponible) {
+            // Solo se busca cuando hace falta la aprobación: un préstamo dentro del cupo
+            // no necesita a la Junta, y enlazarlo a una solicitud que no le corresponde
+            // la daría por desembolsada.
+            const aprobadas = await LoanRequest.findAll({
+                where: { clientId, status: 'approved', disbursedLoanId: null },
+                order: [['reviewedAt', 'DESC'], ['id', 'DESC']],
+                transaction: t
+            });
+            solicitudAprobada = aprobadas.find(cubreMonto) || null;
         }
+        const vieneDeSolicitudAprobada = !!solicitudAprobada;
 
         // El gerente (único rol que llega a este endpoint — la ruta ya exige
         // requireRole('admin')) puede aprobar directamente un monto sobre cupo sin
@@ -3568,6 +3595,13 @@ router.post('/disbursed-loans', async (req, res) => {
         // ==== 10. CREAR NUEVO PRÉSTAMO ====
         const loan = await DisbursedLoan.create(loanData, { transaction: t });
 
+        // La solicitud aprobada queda desembolsada en la MISMA transacción: si se
+        // vinculara después (como hacía solo la pantalla, con una segunda llamada), un
+        // fallo intermedio la dejaría aprobada y disponible para un segundo desembolso.
+        if (solicitudAprobada) {
+            await solicitudAprobada.update({ status: 'disbursed', disbursedLoanId: loan.id }, { transaction: t });
+        }
+
         // ====================================================================
         // AUTO-GENERAR TABLA "ESTADO DE PRÉSTAMOS" (N cuotas en LoanPayment)
         // ====================================================================
@@ -3665,7 +3699,7 @@ router.post('/disbursed-loans', async (req, res) => {
             console.warn(`[disbursed-loans] ${loan.idVm} quedó registrado, pero no se pudo notificar al socio:`, e.message);
         }
 
-        return res.status(201).json({ loan, schedule, refinanciacion });
+        return res.status(201).json({ loan, schedule, refinanciacion, solicitudVinculada: solicitudAprobada ? solicitudAprobada.id : null });
 
     } catch (err) {
         await cerrarTransaccion();
