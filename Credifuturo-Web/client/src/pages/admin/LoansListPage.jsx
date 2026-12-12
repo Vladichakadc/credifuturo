@@ -583,6 +583,12 @@ const LoansListPage = () => {
     // Prellenado desde una solicitud de préstamo aprobada (Aprobaciones de Préstamos → Desembolsar)
     const [prefillRequestId, setPrefillRequestId] = useState(null);
 
+    // Solicitudes del socio ya aprobadas por la Junta y aún sin desembolsar. Con una de
+    // ellas que cubra el monto, el préstamo no "requiere votación": ya la tuvo. Se
+    // traen al elegir socio, también cuando se entra por "Ingresar Préstamo" y no por
+    // el botón Desembolsar, para no pedir otra votación de algo ya aprobado.
+    const [aprobacionesJunta, setAprobacionesJunta] = useState([]);
+
     const [disbursedForm, setDisbursedForm] = useState({
         id: '',
         idVm: '',
@@ -706,6 +712,7 @@ const LoansListPage = () => {
         if (!disbursedForm.clientId) {
             setActiveLoanWarning(null);
             setClientCapacity(null);
+            setAprobacionesJunta([]);
             return;
         }
         const client = clients.find(c => c.id.toString() === disbursedForm.clientId.toString());
@@ -725,11 +732,18 @@ const LoansListPage = () => {
         // Solo verificar en modo creación (no al editar)
         if (isEditing) return;
         setClientCapacity(null);
+        setAprobacionesJunta([]);
         // Capacidad de crédito (regla 3× / mora EP) — misma fuente que el Analizador y
         // que ya bloquea el guardado en el backend; se trae para advertir en vivo.
         api.get(`/admin/clients/${disbursedForm.clientId}/loan-capacity`)
             .then(res => setClientCapacity(res.data))
             .catch(() => {}); // silencioso; no bloquea el formulario
+        const socioId = Number(disbursedForm.clientId);
+        api.get('/admin/loan-requests', { params: { status: 'approved' } })
+            .then(res => setAprobacionesJunta(
+                (res.data?.data || []).filter(s => s.clientId === socioId && !s.disbursedLoanId)
+            ))
+            .catch(() => {}); // silencioso: sin la lista, el servidor decide igual al guardar
     }, [disbursedForm.clientId, clients, isEditing]);
 
     // Refinanciación: qué se cancela del préstamo vigente. Va en su propio efecto porque
@@ -896,10 +910,17 @@ const LoansListPage = () => {
                         `✅ Préstamo aprobado directamente por el gerente (sin votación de la Junta) — ${cuotas} cuotas generadas automáticamente.`,
                         9000
                     );
+                } else if (res.data.solicitudVinculada) {
+                    toast.success(
+                        `Préstamo registrado con la aprobación de la Junta (solicitud #${res.data.solicitudVinculada}): ${cuotas} cuotas generadas automáticamente`,
+                        8000
+                    );
                 } else {
                     toast.success(`Préstamo registrado: ${cuotas} cuotas generadas automáticamente`, 6000);
                 }
-                if (prefillRequestId) {
+                // Si el servidor ya enlazó la solicitud aprobada (la marca desembolsada en
+                // la misma operación del préstamo), no hay nada más que vincular.
+                if (prefillRequestId && !res.data.solicitudVinculada) {
                     try {
                         await api.put(`/admin/loan-requests/${prefillRequestId}/mark-disbursed`, {
                             disbursedLoanId: res.data.loan.id
@@ -907,10 +928,9 @@ const LoansListPage = () => {
                     } catch (linkErr) {
                         console.error('Error linking loan request to disbursed loan:', linkErr);
                         toast.error('El préstamo se registró pero no se pudo vincular con la solicitud original.');
-                    } finally {
-                        setPrefillRequestId(null);
                     }
                 }
+                setPrefillRequestId(null);
             }
             setActiveLoanWarning(null);
             refreshAll();
@@ -1405,6 +1425,22 @@ const LoansListPage = () => {
                     excedeCapacidad = P > 0 && P > capacidadDisponible;
                 }
 
+                // ── aprobación de la Junta ── un monto sobre el cupo no requiere votación
+                // si el socio ya tiene una solicitud aprobada que lo cubre (la del botón
+                // Desembolsar, o cualquiera suya vigente si se entró por "Ingresar
+                // Préstamo"). Misma regla que aplica el servidor al guardar.
+                let aprobadaJunta = null, aprobadaInsuficiente = null;
+                if (excedeCapacidad) {
+                    const candidatas = prefillRequestId
+                        ? aprobacionesJunta.filter(s => s.id === prefillRequestId)
+                        : aprobacionesJunta;
+                    aprobadaJunta = candidatas.find(s => Math.round(Number(s.amount)) >= Math.round(P)) || null;
+                    if (aprobadaJunta) excedeCapacidad = false;
+                    else if (candidatas.length) {
+                        aprobadaInsuficiente = candidatas.reduce((a, b) => (Number(b.amount) > Number(a.amount) ? b : a));
+                    }
+                }
+
                 // ── socio seleccionado ──
                 // Retrofechar está permitido (decisión de la Junta), pero tiene una
                 // consecuencia que conviene ver antes de confirmar: el cronograma se corre
@@ -1647,6 +1683,20 @@ const LoansListPage = () => {
                                     {/* Advertencia de cupo: misma regla 3× que ya bloquea el guardado en el
                                         backend — se muestra en vivo para que el admin lo sepa antes de llegar
                                         a la confirmación. */}
+                                    {aprobadaJunta && (
+                                        <div className="flex gap-3 bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-4">
+                                            <CheckCircle className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                                            <div className="text-sm">
+                                                <p className="font-bold text-emerald-800 mb-1">✅ Aprobado por la Junta</p>
+                                                <p className="text-emerald-700 text-xs">
+                                                    ${fmt(P)} supera el cupo sin votación (${fmt(Math.max(0, capacidadDisponible))} de ${fmt(cupoMaximo)}),
+                                                    pero la Junta ya aprobó ${fmt(aprobadaJunta.amount)} para este socio (solicitud #{aprobadaJunta.id}).
+                                                    Al registrarlo, la solicitud queda marcada como desembolsada.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {excedeCapacidad && (
                                         <div className="flex gap-3 bg-red-50 border-2 border-red-300 rounded-2xl p-4">
                                             <AlertTriangle className="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" />
@@ -1657,6 +1707,9 @@ const LoansListPage = () => {
                                                     {' '}${fmt(cupoMaximo)}, disponible: ${fmt(Math.max(0, capacidadDisponible))}).
                                                     Este monto <strong>requiere aprobación de la Junta Administrativa</strong> — el servidor rechazará
                                                     el guardado a menos que se registre primero como solicitud en Aprobación de Préstamos.
+                                                    {aprobadaInsuficiente && (
+                                                        <> La Junta aprobó ${fmt(aprobadaInsuficiente.amount)} (solicitud #{aprobadaInsuficiente.id}); este monto lo supera.</>
+                                                    )}
                                                 </p>
                                             </div>
                                         </div>
@@ -1867,6 +1920,20 @@ const LoansListPage = () => {
                                         </div>
                                     )}
 
+                                    {aprobadaJunta && (
+                                        <div className="flex gap-3 bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-4">
+                                            <CheckCircle className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                                            <div className="text-sm">
+                                                <p className="font-bold text-emerald-800 mb-1">✅ Aprobado por la Junta</p>
+                                                <p className="text-emerald-700 text-xs">
+                                                    ${fmt(P)} supera el cupo sin votación (${fmt(Math.max(0, capacidadDisponible))} de ${fmt(cupoMaximo)}),
+                                                    pero la Junta ya aprobó ${fmt(aprobadaJunta.amount)} para este socio (solicitud #{aprobadaJunta.id}).
+                                                    Al registrarlo, la solicitud queda marcada como desembolsada.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {excedeCapacidad && (
                                         <div className="flex gap-3 bg-red-50 border-2 border-red-300 rounded-2xl p-4">
                                             <AlertTriangle className="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" />
@@ -1875,6 +1942,9 @@ const LoansListPage = () => {
                                                 <p className="text-red-700 text-xs">
                                                     ${fmt(P)} supera el cupo disponible sin votación (${fmt(Math.max(0, capacidadDisponible))} de ${fmt(cupoMaximo)}).
                                                     El servidor rechazará el guardado — regístralo primero como solicitud en Aprobación de Préstamos.
+                                                    {aprobadaInsuficiente && (
+                                                        <> La Junta aprobó ${fmt(aprobadaInsuficiente.amount)} (solicitud #{aprobadaInsuficiente.id}); este monto lo supera.</>
+                                                    )}
                                                 </p>
                                             </div>
                                         </div>
