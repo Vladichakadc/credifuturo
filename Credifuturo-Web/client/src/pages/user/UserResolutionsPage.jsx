@@ -102,6 +102,18 @@ const resolutions = [
         description: 'Siempre debe quedar mínimo el 20% de capital en el fondo.',
         approved: true,
         votes: { si: 17, no: 0 }
+    },
+    {
+        // Tercer informe 2026. Es una encuesta con dos valores, no un Sí/No: lleva `opciones` en vez de
+        // `votes` y se muestra en el mismo lugar y con el mismo estilo que el conteo de las demás.
+        id: 15,
+        title: 'Aumento de la Penalización de Mora en Aportes y Préstamos',
+        description: 'Se aprueba el aumento de la penalización de mora en los aportes y préstamos. La votación se realizó entre dos valores y la opción más votada fue $1.500 (10 votos), frente a $2.000 (6 votos).',
+        approved: true,
+        opciones: [
+            { label: '$1.500', votos: 10 },
+            { label: '$2.000', votos: 6 }
+        ]
     }
 ];
 
@@ -133,8 +145,9 @@ const UserResolutionsPage = () => {
 
             {/* Segments of resolutions */}
             {[
-                { title: 'Aprobaciones 2025', data: resolutions.filter(r => r.id !== 12) },
-                { title: 'Primer informe 2026', data: resolutions.filter(r => r.id === 12) }
+                { title: 'Aprobaciones 2025', data: resolutions.filter(r => r.id !== 12 && r.id !== 15) },
+                { title: 'Primer informe 2026', data: resolutions.filter(r => r.id === 12) },
+                { title: 'Tercer informe 2026', data: resolutions.filter(r => r.id === 15) }
             ].map((section, idx) => (
                 <div key={idx} className={`space-y-4 ${idx > 0 ? 'pt-6' : ''}`}>
                     <h2 className="text-lg font-bold text-brand-primary border-b-2 border-gray-100 pb-2">
@@ -156,9 +169,9 @@ const UserResolutionsPage = () => {
                                 )}>
                                     <div className="flex items-center gap-3">
                                         {res.approved ? (
-                                            <CheckCircle className="h-5 w-5 text-green-600" />
+                                            <CheckCircle className="h-5 w-5 shrink-0 text-green-600" />
                                         ) : (
-                                            <XCircle className="h-5 w-5 text-red-500" />
+                                            <XCircle className="h-5 w-5 shrink-0 text-red-500" />
                                         )}
                                         <h3 className={cn(
                                             "font-semibold",
@@ -176,11 +189,22 @@ const UserResolutionsPage = () => {
                                         )}>
                                             {res.approved ? 'Aprobado' : 'Rechazado'}
                                         </span>
-                                        <div className="flex items-center gap-2 text-gray-500 text-xs font-medium">
-                                            <span className="text-green-600">Sí: {res.votes.si}</span>
-                                            <span className="text-gray-300">|</span>
-                                            <span className="text-red-500">No: {res.votes.no}</span>
-                                        </div>
+                                        {res.opciones ? (
+                                            <div className="flex items-center gap-2 text-gray-500 text-xs font-medium">
+                                                {res.opciones.map((o, i) => (
+                                                    <React.Fragment key={o.label}>
+                                                        {i > 0 && <span className="text-gray-300">|</span>}
+                                                        <span className={i === 0 ? 'text-green-600' : 'text-gray-500'}>{o.label}: {o.votos}</span>
+                                                    </React.Fragment>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="flex items-center gap-2 text-gray-500 text-xs font-medium">
+                                                <span className="text-green-600">Sí: {res.votes.si}</span>
+                                                <span className="text-gray-300">|</span>
+                                                <span className="text-red-500">No: {res.votes.no}</span>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 
