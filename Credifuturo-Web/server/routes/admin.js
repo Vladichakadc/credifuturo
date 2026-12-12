@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const { verifyToken, requireRole, requireFreshPassword } = require('../middleware/authMiddleware');
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
 const { hoyISOFondo } = require('../services/fechaFondo');
+const { valorMoraAhorro } = require('../services/moraAhorro');
 const tasaSocio = require('../services/tasaSocio');
 const { deudaDelSocio } = require('../services/deuda');
 const { ahorroPorAnioDelFondo } = require('../services/ahorroPorAnio');
@@ -2329,7 +2330,6 @@ router.post('/savings', async (req, res) => {
             return res.status(400).json({ error: 'El valor a devolver debe ser mayor a 0.' });
         }
         const monto = esDescuentoAhorro ? -Math.abs(montoSolicitado) : montoSolicitado;
-        const PENALIZACION_DIARIA = 1000; // Valor configurable si existiera, fallback 1000
 
         // Una devolución, un descuento o una distribución no se "pagan tarde":
         // los mueve el fondo. Sin esta salida temprana se les calculaba una mora
@@ -2407,11 +2407,11 @@ router.post('/savings', async (req, res) => {
             const diffDays = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
 
             diasPenalizacion = diffDays;
-            valorAPenalizar = diasPenalizacion * PENALIZACION_DIARIA;
+            valorAPenalizar = valorMoraAhorro(diasPenalizacion, currentDateFull);
         } else if (dia > 10 && !isPagoAdelantado) {
             penalizacion = "SI";
             diasPenalizacion = dia - 10;
-            valorAPenalizar = diasPenalizacion * PENALIZACION_DIARIA;
+            valorAPenalizar = valorMoraAhorro(diasPenalizacion, new Date(anio, mes - 1, dia));
         }
 
         // En un movimiento de concepto el valor acreditado es el propio importe:
@@ -2614,7 +2614,6 @@ router.put('/savings/:id', async (req, res) => {
         let penalizacion = "NO";
         let diasPenalizacion = 0;
         let valorAPenalizar = 0;
-        const PENALIZACION_DIARIA = 1000;
 
         // Igual que en POST: una devolución, un descuento o una distribución no
         // llevan mora. Se mira el estado que quedará tras la edición, no solo el
@@ -2684,11 +2683,11 @@ router.put('/savings/:id', async (req, res) => {
             const diffDays = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
 
             diasPenalizacion = diffDays;
-            valorAPenalizar = diasPenalizacion * PENALIZACION_DIARIA;
+            valorAPenalizar = valorMoraAhorro(diasPenalizacion, currentDateFull);
         } else if (dia > 10 && !isPagoAdelantado) {
             penalizacion = "SI";
             diasPenalizacion = dia - 10;
-            valorAPenalizar = diasPenalizacion * PENALIZACION_DIARIA;
+            valorAPenalizar = valorMoraAhorro(diasPenalizacion, new Date(anio, mes - 1, dia));
         }
 
         // En un movimiento de concepto se CONSERVA el valor acreditado que ya
@@ -5507,7 +5506,6 @@ router.get('/anios-fondo', async (req, res) => {
 
 router.get('/dashboard-stats', async (req, res) => {
     try {
-        const PENALIZACION_DIARIA = 1000;
         const now = new Date();
         const currentYear = now.getFullYear();
         const nextYear = currentYear + 1;
@@ -5965,7 +5963,7 @@ router.get('/dashboard-stats', async (req, res) => {
             // Diferencia en milisegundos y conversión a días (floor para días completos transcurridos desde el 10)
             const diffMs = endDate.getTime() - dia10PrimerMes.getTime();
             const diffDays = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
-            const penalizacionCliente = diffDays * PENALIZACION_DIARIA;
+            const penalizacionCliente = valorMoraAhorro(diffDays, endDate === now ? hoyISOFondo() : endDate);
 
             if (penalizacionCliente > 0) {
                 carteraMora += penalizacionCliente;
