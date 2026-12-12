@@ -356,7 +356,7 @@ const DashboardLayout = ({ user, onLogout }) => {
             children: [
                 { icon: LayoutDashboard, label: 'Mi Panel', path: '/dashboard' },
                 { icon: PiggyBank, label: 'Ahorros', path: '/dashboard/cuenta' },
-                { icon: Gauge, label: 'Simulador de Préstamo', path: '/dashboard/loan-capacity-beta' },
+                { icon: Gauge, label: 'Solicitud de Préstamos', path: '/dashboard/solicitud-prestamo' },
                 { icon: CreditCard, label: 'Mis Créditos', path: '/dashboard/mis-creditos' },
                 { icon: Scale, label: 'Analizador de Capacidad', path: '/dashboard/loan-capacity' },
                 { icon: Wallet, label: 'Aportes', path: '/dashboard/contributions' },

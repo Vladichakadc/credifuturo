@@ -8134,7 +8134,7 @@ router.put('/loan-requests/:id/vote', verifyToken, requireFreshPassword, async (
                     type: 'loan_request_approved',
                     title: 'Tu préstamo fue aprobado',
                     message: `La Junta Administrativa aprobó tu solicitud de $${Math.round(Number(request.amount)).toLocaleString('es-CO')} a ${request.installments} cuota(s).`,
-                    link: '/dashboard/loan-capacity-beta'
+                    link: '/dashboard/solicitud-prestamo'
                 });
             } else {
                 const { sendLoanRejectionNotification } = require('../services/EmailService');
@@ -8146,7 +8146,7 @@ router.put('/loan-requests/:id/vote', verifyToken, requireFreshPassword, async (
                     type: 'loan_request_rejected',
                     title: 'Novedades sobre tu solicitud de préstamo',
                     message: 'Tu solicitud de préstamo no fue aprobada por la Junta Administrativa por ahora.',
-                    link: '/dashboard/loan-capacity-beta'
+                    link: '/dashboard/solicitud-prestamo'
                 });
             }
             // Aviso de control a los 3 miembros: la decisión ya quedó en firme.
@@ -8218,7 +8218,7 @@ router.put('/loan-requests/:id/aprobar-gerente', aprobarGerenteLimiter, verifyTo
             await createNotification({
                 clientId: request.clientId, type: 'loan_request_approved', title: 'Tu préstamo fue aprobado',
                 message: `El gerente aprobó tu solicitud de ${monto} a ${request.installments} cuota(s).`,
-                link: '/dashboard/loan-capacity-beta'
+                link: '/dashboard/solicitud-prestamo'
             });
             const titulo = 'Decisión final: préstamo aprobado por el gerente';
             const mensaje = `${request.Client?.name || 'El socio'} ${request.Client?.surname1 || ''}: solicitud de ${monto} aprobada directamente por el gerente (${sinVotar} voto(s) de la Junta sin emitir${rechazos ? `, ${rechazos} en contra` : ''}).`.trim();

@@ -45,7 +45,7 @@ import UserResolutionsPage from './pages/user/UserResolutionsPage';
 import MisInformesPage from './pages/user/MisInformesPage';
 import UserLoanAnalyzerPage from './pages/user/UserLoanAnalyzerPage';
 import DetalleCuentaPage from './pages/user/DetalleCuentaPage';
-import CapacidadBetaPage from './pages/user/CapacidadBetaPage';
+import SolicitudPrestamoPage from './pages/user/SolicitudPrestamoPage';
 import UserRankingAhorroPage from './pages/user/RankingAhorroPage';
 import JuntaAprobacionesPage from './pages/user/JuntaAprobacionesPage';
 
@@ -186,7 +186,9 @@ function App() {
                     {/* Rutas antiguas: redirigen a la vista unificada */}
                     <Route path="savings/summary" element={<Navigate to="/dashboard/cuenta" replace />} />
                     <Route path="account-statement" element={<Navigate to="/dashboard/cuenta" replace />} />
-                    <Route path="loan-capacity-beta" element={<CapacidadBetaPage />} />
+                    <Route path="solicitud-prestamo" element={<SolicitudPrestamoPage />} />
+                    {/* Ruta vieja del simulador beta: enlaces y notificaciones antiguas */}
+                    <Route path="loan-capacity-beta" element={<Navigate to="/dashboard/solicitud-prestamo" replace />} />
                     <Route path="propuestas" element={<PropuestasPage />} />
                     <Route path="ranking-ahorro" element={<UserRankingAhorroPage />} />
                     <Route path="savings-evolution" element={<SavingsEvolutionPage user={user} />} />

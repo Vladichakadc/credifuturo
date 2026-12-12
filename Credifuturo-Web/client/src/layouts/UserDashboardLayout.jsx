@@ -264,7 +264,7 @@ const UserDashboardLayout = ({ user, onLogout }) => {
                 { icon: CreditCard, label: 'Mis Créditos', path: '/dashboard/mis-creditos' },
                 { icon: Grid3x3, label: 'Mi Matriz de Cuotas', path: '/dashboard/mi-matriz-cuotas' },
                 { icon: Scale, label: 'Analizador de Capacidad', path: '/dashboard/loan-capacity' },
-                { icon: Gauge, label: 'Simulador de Préstamo', path: '/dashboard/loan-capacity-beta' }
+                { icon: Gauge, label: 'Solicitud de Préstamos', path: '/dashboard/solicitud-prestamo' }
             ]
         },
         {

@@ -765,7 +765,7 @@ const DetalleCuentaPage = () => {
                     label="Cupo disponible"
                     value={cupo ? fmt(Math.max(0, cupo.capacidadDisponible)) : '—'}
                     sub={cupo ? 'Crédito sin votación (regla 3×) · toca para simular' : 'Análisis no disponible'}
-                    to="/dashboard/loan-capacity-beta"
+                    to="/dashboard/solicitud-prestamo"
                 />
                 <PosicionCard
                     icon={CalendarClock}
