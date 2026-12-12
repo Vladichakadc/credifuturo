@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Ca
 import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
 import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
+import { hoyISO } from '../../utils/fechas';
 import * as XLSX from 'xlsx';
 import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { comoPorcentaje } from '../../utils/porcentaje';
@@ -105,7 +107,7 @@ const MoraModal = ({ details, onClose }) => {
     );
 };
 
-const PenaltyModal = ({ details, onClose }) => {
+const PenaltyModal = ({ details, onClose, nota = 'Registros con penalización pagada en el año actual' }) => {
     if (!details || details.length === 0) return null;
 
     return (
@@ -126,7 +128,7 @@ const PenaltyModal = ({ details, onClose }) => {
                 {/* Content */}
                 <div className="max-h-[70vh] overflow-y-auto p-0">
                     <div className="bg-amber-50 px-6 py-3 border-b border-amber-100 italic text-amber-700 text-sm">
-                        Registros con penalización pagada en el año actual
+                        {nota}
                     </div>
                     <table className="w-full text-left border-collapse">
                         <thead className="bg-gray-50 text-gray-400 text-[10px] uppercase font-bold tracking-wider">
@@ -318,7 +320,7 @@ const CellWrapper = ({ column, row, onDownload }) => {
 
 const SavingsListPage = () => {
     const { toast } = useUi();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     // States
     const [savings, setSavings] = useState([]);
@@ -335,7 +337,17 @@ const SavingsListPage = () => {
     const [yearFilter, setYearFilter] = useState([]); // Año de pago
     const [filterPenalty, setFilterPenalty] = useState(() => deUrl('penalty')); // SI / NO
     const hayFiltros = statusFilter.length + clientFilter.length + statusClientFilter.length + yearFilter.length + filterPenalty.length > 0;
-    const limpiarFiltros = () => { setStatusFilter([]); setYearFilter([]); setStatusClientFilter([]); setClientFilter([]); setFilterPenalty([]); };
+    // Limpiar devuelve la página a su estado inicial, también los filtros que llegaron por la URL (?status=, ?penalty=):
+    // si se quedaran en la dirección, recargar la página los volvería a poner.
+    const limpiarFiltros = () => {
+        setStatusFilter([]); setYearFilter([]); setStatusClientFilter([]); setClientFilter([]); setFilterPenalty([]);
+        if (searchParams.has('status') || searchParams.has('penalty')) {
+            const sin = new URLSearchParams(searchParams);
+            sin.delete('status'); sin.delete('penalty');
+            setSearchParams(sin, { replace: true });
+        }
+    };
+    const filtrosActivos = contarFiltros(yearFilter, statusClientFilter, clientFilter, statusFilter, filterPenalty);
     const [totalFromServer, setTotalFromServer] = useState(0);
     const [dashboardStats, setDashboardStats] = useState(null);
     const [soportesInfo, setSoportesInfo] = useState({}); // { savingId: { exists: true, name: '...' } }
@@ -470,6 +482,43 @@ const SavingsListPage = () => {
         return { capitalAhorrado, diasPenalizados, valorPenalizado, ahorroNeto };
     }, [filteredSavings]);
 
+    // ── Cartera en Mora, siguiendo los filtros ─────────────────────────────
+    // La cifra la calcula el servidor (/admin/dashboard-stats): socios ACTIVOS sin su ahorro mensual del AÑO EN CURSO,
+    // con la penalización que llevan acumulada. No se recalcula aquí —la regla vive en el servidor—; se recorta su
+    // detalle por socio (`detalleMora`) con los filtros de la página:
+    //   · Socio   → solo los socios marcados (la lista trae el id interno; se cruza por la fila de ahorro).
+    //   · Estatus → la mora solo existe para socios activos: si se mira solo «Desactivado», no hay mora.
+    //   · Año     → la mora es del año en curso: si ese año no está marcado, no hay mora en lo que se mira.
+    //   · Estado y Detrimento describen movimientos registrados; la mora es justo la AUSENCIA de un movimiento,
+    //     así que esos dos filtros no la cambian (la tarjeta lo dice).
+    const anioEnCurso = parseInt(hoyISO().slice(0, 4), 10);
+    const moraFiltrada = useMemo(() => {
+        const detalle = Array.isArray(dashboardStats?.detalleMora) ? dashboardStats.detalleMora : null;
+        if (!detalle) return null;
+        let socios = detalle;
+        if (yearFilter.length && !yearFilter.includes(String(anioEnCurso))) socios = [];
+        if (statusClientFilter.length && !statusClientFilter.some((v) => v.toLowerCase() === 'activo')) socios = [];
+        if (clientFilter.length) {
+            const ids = new Set(savings.filter((s) => clientFilter.includes(s.clientCustomerId)).map((s) => String(s.clientId)));
+            socios = socios.filter((m) => ids.has(String(m.clientId)));
+        }
+        return { socios, total: socios.reduce((t, m) => t + (parseFloat(m.penalizacion) || 0), 0) };
+    }, [dashboardStats, yearFilter, statusClientFilter, clientFilter, savings, anioEnCurso]);
+
+    // El detalle de «Valor Penalizado» sale de las mismas filas que la tarjeta (antes era la lista del año en curso
+    // del servidor, que no cambiaba con los filtros y no sumaba lo que la tarjeta decía).
+    const detallePenalidadFiltrado = useMemo(() => filteredSavings
+        .filter((s) => (parseFloat(s.valorAPenalizar) || 0) > 0)
+        .map((s) => ({
+            id: s.id,
+            nombre: `${s.clientName} ${s.clientSurname}`.trim(),
+            cedula: s.clientCedula,
+            dias: s.diasPenalizacion,
+            valor: s.valorAPenalizar,
+            fecha: s.date,
+            mes: s.month,
+        })), [filteredSavings]);
+
     const handleDownloadSoporte = async (savingId, fileName) => {
         try {
             const res = await api.get(`/admin/savings/${savingId}/soporte`, {
@@ -569,12 +618,55 @@ const SavingsListPage = () => {
     // ——— TABLE ———
     return (
         <div className="space-y-6">
-            {/* Dynamic Summary Cards */}
+            {/* Encabezado: qué lista es y cuántas filas se ven */}
+            <div className="flex items-center gap-3">
+                <div className="hidden sm:flex items-center justify-center w-10 h-10 rounded-lg bg-brand-primary/10">
+                    <PiggyBank className="h-5 w-5 text-brand-primary" />
+                </div>
+                <ListHeader
+                    source="1-orders_table_ahorro_mensual"
+                    totalCount={savings.length}
+                    filteredCount={filteredSavings.length}
+                    loading={loading}
+                    className="mb-0"
+                />
+            </div>
+
+            {/* Filtros: arriba de todo, mandan sobre las tarjetas y la tabla */}
+            <BarraFiltros
+                activos={filtrosActivos}
+                onLimpiar={limpiarFiltros}
+                nota={hayFiltros ? `${filteredSavings.length} de ${savings.length} registros` : `${savings.length} registros`}
+                acciones={<>
+                    <Button variant="secondary" onClick={handleExport} title="Exportar a Excel" className="h-9 px-3">
+                        <Download className="h-4 w-4 sm:mr-2" />
+                        <span className="hidden sm:inline">Exportar</span>
+                    </Button>
+                    <Button variant="ghost" onClick={() => { fetchSavings(); fetchDashboardStats(); }} title="Recargar datos" className="h-9 px-2.5">
+                        <RefreshCw className="h-4 w-4" />
+                    </Button>
+                </>}
+            >
+                <MultiSelect label="Año" icon={Calendar} selected={yearFilter} onChange={setYearFilter}
+                    options={uniqueYearsDropdown.map(y => ({ value: y, label: y }))} />
+                <MultiSelect label="Estatus" icon={UserCheck} selected={statusClientFilter} onChange={setStatusClientFilter}
+                    options={[{ value: 'Activo', label: 'Activo' }, { value: 'Desactivado', label: 'Desactivado' }]} />
+                <MultiSelect label="Socio" icon={Users} searchable selected={clientFilter} onChange={setClientFilter}
+                    options={uniqueClientsDropdown.map(c => ({ value: c.id, label: c.name, hint: `${c.id}${c.cedula ? ` · C.C. ${c.cedula}` : ''}` }))} />
+                <MultiSelect label="Estado" icon={Activity} selected={statusFilter} onChange={setStatusFilter}
+                    options={uniqueStatusDropdown.map(st => ({ value: st, label: st }))} />
+                <MultiSelect label="Detrimento" icon={AlertCircle} selected={filterPenalty} onChange={setFilterPenalty}
+                    options={[{ value: 'SI', label: 'Con Detrimento' }, { value: 'NO', label: 'Sin Detrimento' }]} />
+            </BarraFiltros>
+
+            {/* Tarjetas: todas salen de los registros filtrados (la de mora, del detalle del servidor recortado igual) */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
                 <StatCard
                     title="Cartera en Mora"
-                    value={loading ? '...' : `${pesos(dashboardStats?.carteraMora || 0)}`}
-                    description={`${dashboardStats?.sociosMoraCount || 0} socios con ahorro pendiente`}
+                    value={pesos(moraFiltrada ? moraFiltrada.total : (dashboardStats?.carteraMora || 0))}
+                    description={moraFiltrada
+                        ? `${moraFiltrada.socios.length} socios con ahorro pendiente · ${anioEnCurso}${filterPenalty.length || statusFilter.length ? ' (no depende de Estado ni Detrimento)' : ''}`
+                        : `${dashboardStats?.sociosMoraCount || 0} socios con ahorro pendiente`}
                     icon={AlertTriangle}
                     color="text-red-500"
                     textColor="text-red-600"
@@ -583,7 +675,7 @@ const SavingsListPage = () => {
                 <StatCard
                     title="Capital Ahorrado (Activos)"
                     value={`${pesos(stats.capitalAhorrado)}`}
-                    description="Suma bruta socias activos"
+                    description="Suma bruta socios activos"
                     icon={PiggyBank}
                     color="text-emerald-500"
                 />
@@ -598,7 +690,7 @@ const SavingsListPage = () => {
                 <StatCard
                     title="Valor Penalizado"
                     value={`${pesos(stats.valorPenalizado)}`}
-                    description="Total de recargos globales"
+                    description={hayFiltros ? 'Recargos de los registros filtrados' : 'Total de recargos globales'}
                     icon={DollarSign}
                     color="text-amber-500"
                     onClick={() => setShowPenaltyModal(true)}
@@ -611,47 +703,6 @@ const SavingsListPage = () => {
                     customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
                     isDark={false}
                 />
-            </div>
-
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-                <div className="flex items-center gap-3">
-                    <div className="hidden sm:flex items-center justify-center w-10 h-10 rounded-lg bg-brand-primary/10">
-                        <PiggyBank className="h-5 w-5 text-brand-primary" />
-                    </div>
-                    <ListHeader
-                        source="1-orders_table_ahorro_mensual"
-                        totalCount={savings.length}
-                        filteredCount={filteredSavings.length}
-                        loading={loading}
-                        className="mb-0"
-                    />
-                </div>
-                <div className="flex flex-col sm:flex-row items-center gap-2 w-full lg:w-auto flex-wrap">
-                    <MultiSelect label="Año" icon={Calendar} width="lg:w-36" selected={yearFilter} onChange={setYearFilter}
-                        options={uniqueYearsDropdown.map(y => ({ value: y, label: y }))} />
-
-                    <MultiSelect label="Estatus" icon={UserCheck} width="lg:w-48" selected={statusClientFilter} onChange={setStatusClientFilter}
-                        options={[{ value: 'Activo', label: 'Activo' }, { value: 'Desactivado', label: 'Desactivado' }]} />
-
-                    <MultiSelect label="Socio" icon={Users} width="lg:w-60" searchable selected={clientFilter} onChange={setClientFilter}
-                        options={uniqueClientsDropdown.map(c => ({ value: c.id, label: c.name, hint: `${c.id}${c.cedula ? ` · C.C. ${c.cedula}` : ''}` }))} />
-
-                    <MultiSelect label="Estado" icon={Activity} width="lg:w-52" selected={statusFilter} onChange={setStatusFilter}
-                        options={uniqueStatusDropdown.map(st => ({ value: st, label: st }))} />
-
-                    <MultiSelect label="Detrimento" icon={AlertCircle} width="lg:w-48" selected={filterPenalty} onChange={setFilterPenalty}
-                        options={[{ value: 'SI', label: 'Con Detrimento' }, { value: 'NO', label: 'Sin Detrimento' }]} />
-
-                    <div className="flex items-center gap-2 shrink-0">
-                        <Button variant="secondary" onClick={handleExport} title="Exportar a Excel" className="px-3">
-                            <Download className="h-4 w-4 sm:mr-2" />
-                            <span className="hidden sm:inline">Exportar</span>
-                        </Button>
-                        <Button variant="ghost" onClick={fetchSavings} title="Recargar datos" className="px-2.5">
-                            <RefreshCw className="h-4 w-4" />
-                        </Button>
-                    </div>
-                </div>
             </div>
 
             {/* EMPTY */}
@@ -705,14 +756,11 @@ const SavingsListPage = () => {
                                 : (<>Total: <span className="font-semibold text-gray-900">{totalFromServer}</span> registros</>)
                             }
                         </p>
-                        {hayFiltros && (
-                            <button onClick={limpiarFiltros} className="text-brand-primary hover:text-brand-dark text-xs underline">Limpiar filtros</button>
-                        )}
                     </div>
                 </>
             )}
-            {showMoraModal && <MoraModal details={dashboardStats?.detalleMora} onClose={() => setShowMoraModal(false)} />}
-            {showPenaltyModal && <PenaltyModal details={dashboardStats?.detallePenalidad} onClose={() => setShowPenaltyModal(false)} />}
+            {showMoraModal && <MoraModal details={moraFiltrada ? moraFiltrada.socios : dashboardStats?.detalleMora} onClose={() => setShowMoraModal(false)} />}
+            {showPenaltyModal && <PenaltyModal details={detallePenalidadFiltrado} nota={hayFiltros ? 'Registros con penalización según los filtros' : 'Registros con penalización'} onClose={() => setShowPenaltyModal(false)} />}
         </div>
     );
 };

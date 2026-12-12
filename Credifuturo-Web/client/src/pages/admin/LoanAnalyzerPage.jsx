@@ -10,6 +10,7 @@ import {
 import { useUi } from '../../context/UiContext';
 import { calcVerdict, colorMap, kpiDescriptions } from '../../utils/loanCapacity';
 import { pesos } from '../../utils/pesos';
+import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
 
 const SocioSelect = ({ clients, selectedId, onSelect }) => {
     const [open, setOpen] = useState(false);
@@ -37,7 +38,7 @@ const SocioSelect = ({ clients, selectedId, onSelect }) => {
             <button
                 type="button"
                 onClick={() => { setOpen(o => !o); setSearch(''); }}
-                className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl border transition-colors text-left ${selectedId ? 'bg-brand-primary/10 border-brand-primary/40' : 'bg-emerald-50 border-emerald-200'}`}
+                className={`w-full h-11 flex items-center gap-2 px-3 rounded-xl border transition-colors text-left ${selectedId ? 'bg-brand-primary/10 border-brand-primary/40' : 'bg-emerald-50 border-emerald-200'}`}
             >
                 <Users className={`h-4 w-4 flex-shrink-0 ${selectedId ? 'text-brand-primary' : 'text-emerald-600'}`} />
                 <span className={`flex-1 text-sm font-semibold truncate ${selectedId ? 'text-gray-800' : 'text-gray-500'}`}>{label}</span>
@@ -163,10 +164,17 @@ const LoanAnalyzerPage = () => {
                         Evaluación financiera experta · Regla 3× Ahorro Acumulado · Sin mínimo requerido
                     </p>
                 </div>
-                <div className="w-full md:w-80">
-                    <SocioSelect clients={clients} selectedId={selectedId} onSelect={setSelectedId} />
-                </div>
             </div>
+
+            {/* El socio es el sujeto de la pantalla: todas las cifras de abajo son suyas. «Limpiar» lo quita y
+                devuelve la pantalla a su estado inicial («Selecciona un socio»), que es lo único que hay que limpiar. */}
+            <BarraFiltros
+                titulo="Socio a analizar"
+                activos={contarFiltros(selectedId)}
+                onLimpiar={() => setSelectedId('')}
+            >
+                <SocioSelect clients={clients} selectedId={selectedId} onSelect={setSelectedId} />
+            </BarraFiltros>
 
             {/* Main card */}
             <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">

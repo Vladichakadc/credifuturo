@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../config/api';
 import { notifyUpdate } from '../../utils/sync';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Download, Edit, Trash2, X, RefreshCw, Search, Filter, FileDown } from 'lucide-react';
+import { Plus, Download, RefreshCw, FileDown, Calendar, Activity } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
 import DataTable from '../../components/ui/DataTable';
@@ -11,26 +11,8 @@ import * as XLSX from 'xlsx';
 import { useUi } from '../../context/UiContext';
 import { pesos } from '../../utils/pesos';
 import MultiSelect from '../../components/ui/MultiSelect';
-
-// ——— Small reusable select ———
-const FilterSelect = ({ id, label, value, onChange, options, allLabel = 'Todos' }) => (
-    <div className="flex flex-col gap-1 min-w-[130px]">
-        <label htmlFor={id} className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-            {label}
-        </label>
-        <select
-            id={id}
-            value={value}
-            onChange={e => onChange(e.target.value)}
-            className="h-9 rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-800 font-medium focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary outline-none"
-        >
-            <option value="">{allLabel}</option>
-            {options.map(opt => (
-                <option key={opt} value={opt}>{opt}</option>
-            ))}
-        </select>
-    </div>
-);
+import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
+import { hoyISO } from '../../utils/fechas';
 
 const SavingsPage = () => {
     const { toast } = useUi();
@@ -51,6 +33,8 @@ const SavingsPage = () => {
     // Años marcados (selección múltiple); [] = todos.
     const [filterYear, setFilterYear] = useState([]);
     const [filterStatus, setFilterStatus] = useState('');
+    const filtrosActivos = contarFiltros(searchTerm, filterYear, filterStatus);
+    const limpiarFiltros = () => { setSearchTerm(''); setFilterYear([]); setFilterStatus(''); };
 
     // Fila en edición (null cuando el modal está creando un ahorro nuevo).
     // El formulario y sus cálculos de penalización viven dentro de SavingFormModal.
@@ -127,14 +111,9 @@ const SavingsPage = () => {
     }, [savings]);
 
     // ——— Parte D: Filtered savings (Año, Estado, Nombre/Apellido) ———
-    const filteredSavings = useMemo(() => {
+    // Primero los filtros que no son el año (las tarjetas los necesitan así para comparar con el año anterior)…
+    const sinAnio = useMemo(() => {
         let result = savings;
-
-        // Filter by Año
-        if (filterYear.length) {
-            const marcados = filterYear.map(String);
-            result = result.filter(s => marcados.includes(String(s.year)));
-        }
 
         // Filter by Estado
         if (filterStatus) {
@@ -155,7 +134,14 @@ const SavingsPage = () => {
         }
 
         return result;
-    }, [savings, clients, filterYear, filterStatus, searchTerm]);
+    }, [savings, clients, filterStatus, searchTerm]);
+
+    // …y luego el año: esto es lo que muestra la tabla.
+    const filteredSavings = useMemo(() => {
+        if (!filterYear.length) return sinAnio;
+        const marcados = filterYear.map(String);
+        return sinAnio.filter(s => marcados.includes(String(s.year)));
+    }, [sinAnio, filterYear]);
 
     const exportToExcel = () => {
         const dataToExport = filteredSavings.map(s => {
@@ -316,28 +302,53 @@ const SavingsPage = () => {
                     </p>
                 </div>
                 <div className="flex gap-2">
-                    <Button variant="ghost" size="sm" onClick={fetchData} title="Recargar desde servidor">
-                        <RefreshCw className="h-4 w-4" />
-                    </Button>
-                    <Button variant="secondary" onClick={exportToExcel}>
-                        <Download className="mr-2 h-4 w-4" /> Exportar Excel
-                    </Button>
                     <Button onClick={() => handleOpenModal()}>
                         <Plus className="mr-2 h-4 w-4" /> Nuevo Ahorro
                     </Button>
                 </div>
             </div>
 
-            {/* ── Mini-KPI Bar ─────────────────────────────────────────────────── */}
+            {/* ——— Filtros: arriba, mandan sobre las tarjetas y la tabla ——— */}
+            <BarraFiltros
+                activos={filtrosActivos}
+                onLimpiar={limpiarFiltros}
+                nota={`${filteredSavings.length} de ${savings.length} registros`}
+                acciones={<>
+                    <Button variant="ghost" size="sm" onClick={fetchData} title="Recargar desde servidor" className="h-9">
+                        <RefreshCw className="h-4 w-4" />
+                    </Button>
+                    <Button variant="secondary" onClick={exportToExcel} className="h-9">
+                        <Download className="mr-2 h-4 w-4" /> Exportar Excel
+                    </Button>
+                </>}
+            >
+                <CampoBusqueda value={searchTerm} onChange={setSearchTerm} placeholder="Nombre, apellido o ID_VM…" label="Buscar por nombre, apellido o ID_VM" />
+                {/* Selección múltiple: se pueden marcar varios años; vacío = todos. */}
+                <MultiSelect label="Año" icon={Calendar} selected={filterYear}
+                    onChange={(v) => setFilterYear([...v].map(String))}
+                    options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
+                <FiltroSelect label="Estado" icon={Activity} value={filterStatus} onChange={setFilterStatus} options={availableStatuses} />
+            </BarraFiltros>
+
+            {/* ── Mini-KPI Bar ─────────────────────────────────────────────────
+                Sale de los mismos registros que la tabla (búsqueda y estado aplicados). Sin año marcado mira el año en
+                curso, como siempre; con años marcados, esos años (por «Año pago», como la tabla), y el crecimiento
+                compara el último de ellos con el anterior, con los demás filtros puestos. */}
             {!loading && savings.length > 0 && (() => {
-                const currentYear = new Date().getFullYear();
+                const hayAnio = filterYear.length > 0;
+                const anios = hayAnio ? filterYear.map(Number) : [parseInt(hoyISO().slice(0, 4), 10)];
+                const textoAnios = [...anios].sort((x, y) => x - y).join(', ');
+                const currentYear = Math.max(...anios); // año de referencia del crecimiento
                 const prevYear = currentYear - 1;
+                // Con año marcado manda el «Año pago», como en la tabla; sin él, el año abonado, como antes.
+                const anioDe = (s) => Number(hayAnio ? s.year : (s.anioAbonado || s.year));
+                const delPeriodo = sinAnio.filter(s => anios.includes(anioDe(s)));
 
-                const abonosSoloMensuales = savings.filter(s => s.type !== 'Aporte Inicial');
+                const abonosSoloMensuales = sinAnio.filter(s => s.type !== 'Aporte Inicial');
 
-                // Ahorro promedio por socio activo (año actual, neto)
+                // Ahorro promedio por socio (años mirados, neto)
                 const porSocioMap = {};
-                abonosSoloMensuales.filter(s => (s.anioAbonado || s.year) === currentYear).forEach(s => {
+                abonosSoloMensuales.filter(s => anios.includes(anioDe(s))).forEach(s => {
                     const id = s.clientId || s.client_id;
                     porSocioMap[id] = (porSocioMap[id] || 0) + parseFloat(s.valorAhorrado || 0);
                 });
@@ -347,39 +358,36 @@ const SavingsPage = () => {
 
                 // Crecimiento interanual
                 const totalActual = abonosSoloMensuales
-                    .filter(s => (s.anioAbonado || s.year) === currentYear)
+                    .filter(s => anioDe(s) === currentYear)
                     .reduce((s, r) => s + parseFloat(r.valorAhorrado || 0), 0);
                 const totalAnterior = abonosSoloMensuales
-                    .filter(s => (s.anioAbonado || s.year) === prevYear)
+                    .filter(s => anioDe(s) === prevYear)
                     .reduce((s, r) => s + parseFloat(r.valorAhorrado || 0), 0);
                 const crecimiento = totalAnterior > 0 ? ((totalActual - totalAnterior) / totalAnterior) * 100 : null;
 
-                // Penalidades del año actual
-                const penalidades = savings
-                    .filter(s => (s.anioAbonado || s.year) === currentYear && s.valorAPenalizar > 0)
-                    .reduce((s, r) => s + parseFloat(r.valorAPenalizar || 0), 0);
-                const sociosConPenalidad = new Set(
-                    savings.filter(s => (s.anioAbonado || s.year) === currentYear && s.valorAPenalizar > 0).map(s => s.clientId)
-                ).size;
+                // Penalidades de los años mirados
+                const conPenalidad = delPeriodo.filter(s => s.valorAPenalizar > 0);
+                const penalidades = conPenalidad.reduce((s, r) => s + parseFloat(r.valorAPenalizar || 0), 0);
+                const sociosConPenalidad = new Set(conPenalidad.map(s => s.clientId)).size;
 
                 const kpis = [
                     {
                         label: 'Ahorro Promedio / Socio',
                         value: `${pesos(ahorroPromedio)}`,
-                        sub: `${sociosConAhorro.length} socios con ahorros en ${currentYear}`,
+                        sub: `${sociosConAhorro.length} socios con ahorros en ${textoAnios}`,
                         color: 'border-l-emerald-400', icon: '👤',
                     },
                     {
-                        label: `Crecimiento vs ${prevYear}`,
+                        label: `Crecimiento ${currentYear} vs ${prevYear}`,
                         value: crecimiento === null ? 'N/A' : `${crecimiento >= 0 ? '+' : ''}${crecimiento.toFixed(1)}%`,
                         sub: crecimiento === null ? 'Sin datos del año anterior' : crecimiento >= 0 ? `▲ Más que en ${prevYear}` : `▼ Menos que en ${prevYear}`,
                         color: crecimiento === null ? 'border-l-gray-300' : crecimiento >= 0 ? 'border-l-emerald-400' : 'border-l-red-400',
                         icon: crecimiento === null ? '📊' : crecimiento >= 0 ? '📈' : '📉',
                     },
                     {
-                        label: `Penalidades ${currentYear}`,
+                        label: `Penalidades ${textoAnios}`,
                         value: penalidades > 0 ? `${pesos(penalidades)}` : '$0',
-                        sub: penalidades > 0 ? `${sociosConPenalidad} socio(s) con retraso` : 'Sin recargos por mora este año',
+                        sub: penalidades > 0 ? `${sociosConPenalidad} socio(s) con retraso` : `Sin recargos por mora en ${textoAnios}`,
                         color: penalidades > 0 ? 'border-l-amber-400' : 'border-l-emerald-400', icon: penalidades > 0 ? '⚠️' : '✓',
                     },
                 ];
@@ -398,79 +406,6 @@ const SavingsPage = () => {
                     </div>
                 );
             })()}
-
-            {/* ——— PARTE D: Filter Bar ——— */}
-            <Card>
-                <CardContent className="p-4">
-                    <div className="flex flex-wrap items-end gap-4">
-                        {/* Search by Nombre/Apellido */}
-                        <div className="flex flex-col gap-1 flex-1 min-w-[200px]">
-                            <label htmlFor="search-savings" className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                                Buscar por Nombre / Apellido
-                            </label>
-                            <div className="relative">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                                <input
-                                    id="search-savings"
-                                    type="text"
-                                    placeholder="Ej: García, López..."
-                                    value={searchTerm}
-                                    onChange={e => setSearchTerm(e.target.value)}
-                                    className="w-full pl-9 pr-3 h-9 rounded-md border border-gray-300 bg-white text-sm text-gray-800 placeholder-gray-400 focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary outline-none"
-                                />
-                            </div>
-                        </div>
-
-                        {/* Filtro Año */}
-                        {/* Selección múltiple: se pueden marcar varios años; vacío = todos. */}
-                        <div className="self-end">
-                            <MultiSelect label="Año" width="sm:w-44" selected={filterYear}
-                                onChange={(v) => setFilterYear([...v].map(String))}
-                                options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
-                        </div>
-
-                        {/* Filtro Estado */}
-                        <FilterSelect
-                            id="filter-status"
-                            label="Filtrar por Estado"
-                            value={filterStatus}
-                            onChange={v => setFilterStatus(v)}
-                            options={availableStatuses}
-                            allLabel="Todos los estados"
-                        />
-
-                        {/* Clear Filters */}
-                        {(searchTerm || filterYear.length > 0 || filterStatus) && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => { setSearchTerm(''); setFilterYear([]); setFilterStatus(''); }}
-                                className="text-gray-500 hover:text-gray-700 self-end"
-                            >
-                                <X className="h-3.5 w-3.5 mr-1" /> Limpiar
-                            </Button>
-                        )}
-                    </div>
-
-                    {/* Active filter chips */}
-                    {(filterYear.length > 0 || filterStatus) && (
-                        <div className="flex gap-2 mt-3 flex-wrap">
-                            {filterYear.length > 0 && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-brand-primary/10 text-brand-primary">
-                                    📅 Año: {[...filterYear].sort().join(', ')}
-                                    <button onClick={() => setFilterYear([])} className="ml-1 hover:text-brand-dark"><X className="h-3 w-3" /></button>
-                                </span>
-                            )}
-                            {filterStatus && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-brand-gold/20 text-amber-700">
-                                    🏷️ Estado: {filterStatus}
-                                    <button onClick={() => setFilterStatus('')} className="ml-1 hover:text-amber-900"><X className="h-3 w-3" /></button>
-                                </span>
-                            )}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
 
             {/* ——— Table ——— */}
             <Card>

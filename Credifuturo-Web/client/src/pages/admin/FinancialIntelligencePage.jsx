@@ -9,6 +9,7 @@ import { useVisibilidad } from '../../context/VisibilidadContext';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import MovimientoMensualChart from '../../components/admin/MovimientoMensualChart';
+import BarraFiltros from '../../components/ui/BarraFiltros';
 import { buildSerieMensual } from '../../utils/savingsSeries';
 
 /**
@@ -29,6 +30,13 @@ import { buildSerieMensual } from '../../utils/savingsSeries';
  * que esta página nunca pueda mostrar una cifra distinta de la que ya conoce
  * un socio que entra por "Nuestro Fondo".
  */
+
+// Qué cambia con el año y qué no (GET /admin/dashboard-stats aplica `years` a las cuotas, los desembolsos y el
+// recaudo; el resto lo calcula sobre todo el fondo). Se dice en la barra para que nadie lea una cifra fija como
+// si hubiera seguido el filtro.
+const NOTA_ANIOS = 'El año cambia las cifras de cartera, préstamos y recaudo (Capital Total, Liquidez, cartera al día). '
+    + 'No cambian con el año (se calculan sobre todo el fondo o sobre el año en curso): la Ganancia del año, el patrimonio, '
+    + 'la mora vencida, los socios en mora, el comparativo «Resultados del año» y el «Movimiento mensual».';
 
 const FinancialIntelligencePage = () => {
     const location = useLocation();
@@ -142,13 +150,16 @@ const FinancialIntelligencePage = () => {
                 }
             `}</style>
 
-            {/* Barra de acciones. El título y la descripción de la pantalla los
-                pinta ahora el encabezado del layout (utils/paginasInfo.js), así
-                que aquí solo quedan los controles: sello de última carga a la
-                izquierda, filtro de años e impresión a la derecha. */}
-            <div className="flex items-center justify-between gap-3 flex-wrap bg-white rounded-2xl border border-gray-200 shadow-sm px-3 py-2.5">
-                <div>
-                    <div className="flex items-center gap-2">
+            {/* Barra de filtros (pedido del gerente, 12 dic 2026): el filtro de años arriba, antes de las
+                tarjetas, con «Limpiar» (vuelve al período por defecto del fondo). El sello de última carga y la
+                impresión van como acciones. El título y la descripción los pinta el encabezado del layout
+                (utils/paginasInfo.js). */}
+            <BarraFiltros
+                activos={aniosFondo.esPorDefecto ? 0 : 1}
+                onLimpiar={aniosFondo.restablecer}
+                nota={NOTA_ANIOS}
+                acciones={(
+                    <>
                         {ultimaCarga && (
                             <button
                                 onClick={() => fetchAll({ esRefresco: true })}
@@ -156,7 +167,7 @@ const FinancialIntelligencePage = () => {
                                 title={falloRefresco
                                     ? 'El último intento de actualizar falló. Los datos que ves son los de la hora indicada.'
                                     : 'Actualizar ahora'}
-                                className={`print:hidden text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full flex items-center gap-1.5 transition-colors disabled:opacity-60 ${
+                                className={`print:hidden h-9 text-[11px] font-bold uppercase tracking-wider px-3 rounded-xl flex items-center gap-1.5 transition-colors disabled:opacity-60 ${
                                     falloRefresco
                                         ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
                                         : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -168,20 +179,17 @@ const FinancialIntelligencePage = () => {
                                     : `${falloRefresco ? 'Sin conexión · datos' : 'Datos'} de las ${ultimaCarga.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`}
                             </button>
                         )}
-                    </div>
-                </div>
-                <div className="flex items-center gap-3" data-html2canvas-ignore="true">
-                    <div className="print:hidden">
-                        <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
-                    </div>
-                    <button
-                        onClick={() => window.print()}
-                        className="print:hidden inline-flex items-center gap-2 bg-brand-primary hover:bg-brand-dark text-white text-xs font-bold px-4 py-2.5 rounded-lg transition-colors min-h-[44px]"
-                    >
-                        <Printer className="h-4 w-4" /> Descargar / imprimir
-                    </button>
-                </div>
-            </div>
+                        <button
+                            onClick={() => window.print()}
+                            className="print:hidden inline-flex h-9 items-center gap-2 bg-brand-primary hover:bg-brand-dark text-white text-xs font-bold px-4 rounded-xl transition-colors"
+                        >
+                            <Printer className="h-4 w-4" /> Descargar / imprimir
+                        </button>
+                    </>
+                )}
+            >
+                <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
+            </BarraFiltros>
 
             {/* Mismo lenguaje que las secciones que contiene (comparador interanual,
                 resultados del año): contenedor blanco con borde y el encabezado

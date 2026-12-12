@@ -7,6 +7,7 @@ import {
     Clock, ShieldAlert, Coins, Download, Calendar, ChevronDown, Maximize2, Save
 } from 'lucide-react';
 import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
 import ChartExpandModal, { analyzeMonthlyTrend, analyzeSavingsComposition } from '../../components/ChartExpandModal';
 import { useUi } from '../../context/UiContext';
 import RepartoUtilidadesPage from '../shared/RepartoUtilidadesPage';
@@ -88,7 +89,7 @@ const SocioSelect = ({ clients, selectedSocio, onSelect }) => {
             <button
                 type="button"
                 onClick={() => { setOpen(o => !o); setSearch(''); }}
-                className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl border transition-colors text-left ${selectedSocio ? 'bg-brand-primary/10 border-brand-primary/40' : 'bg-emerald-50 border-emerald-200'}`}
+                className={`w-full h-11 flex items-center gap-2 px-3 rounded-xl border transition-colors text-left ${selectedSocio ? 'bg-brand-primary/10 border-brand-primary/40' : 'bg-emerald-50 border-emerald-200'}`}
             >
                 <Users className={`h-4 w-4 flex-shrink-0 ${selectedSocio ? 'text-brand-primary' : 'text-emerald-600'}`} />
                 <span className={`flex-1 text-sm font-semibold truncate ${selectedSocio ? 'text-gray-800' : 'text-gray-500'}`}>{label}</span>
@@ -1196,41 +1197,38 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                 </div>
             )}
 
-            {/* Socio Selector & Year Filter Header */}
-            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-white p-4 lg:p-6 rounded-2xl border border-gray-100 shadow-sm relative z-50 print:hidden">
-                {!hideControls && (
-                    <div className="flex-1 max-w-xl">
-                        <SocioSelect clients={clients} selectedSocio={selectedSocio} onSelect={handleSelectSocio} />
-                    </div>
-                )}
-                {hideControls && (
-                    <div>
-                        <p className="text-sm font-bold text-gray-700">Tu estado de cuenta</p>
-                        <p className="text-xs text-gray-400">Filtra por año o descarga tu informe en PDF</p>
-                    </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-3 shrink-0 print:hidden">
+            {/* Filtros: el socio (sujeto de la página) y el año, arriba de las tarjetas, gráficas y detalle.
+                «Limpiar» quita el filtro de año pero deja al socio elegido: sin socio la página queda vacía, y elegir
+                a otro es cambiar de pantalla, no quitar un filtro. */}
+            <BarraFiltros
+                activos={contarFiltros(selectedYears)}
+                onLimpiar={() => setSelectedYears([])}
+                className="relative z-50"
+                nota={hideControls ? 'Filtra por año o descarga tu informe en PDF' : (!selectedSocio ? 'Elige un socio para ver su estado de cuenta' : undefined)}
+                acciones={<>
                     <button
                         onClick={() => window.print()}
-                        className="bg-brand-primary hover:bg-brand-dark text-white px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg shadow-brand-primary/20 transition-all active:scale-95 flex items-center gap-2 group min-h-[44px]"
+                        className="bg-brand-primary hover:bg-brand-dark text-white px-4 h-9 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg shadow-brand-primary/20 transition-all active:scale-95 flex items-center gap-2 group"
                     >
                         <Download className="h-4 w-4 group-hover:-translate-y-1 transition-transform" /> Informe PDF
                     </button>
                     {!hideControls && (
                         <button
                             onClick={() => setShowRankingModal(true)}
-                            className="bg-amber-400 hover:bg-amber-500 text-amber-950 px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg shadow-amber-400/20 transition-all active:scale-95 flex items-center gap-2 group min-h-[44px]"
+                            className="bg-amber-400 hover:bg-amber-500 text-amber-950 px-4 h-9 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg shadow-amber-400/20 transition-all active:scale-95 flex items-center gap-2 group"
                         >
                             <Coins className="h-4 w-4 group-hover:rotate-12 transition-transform" /> Reparto
                         </button>
                     )}
-
-                    <MultiSelect label="Año" icon={Calendar} width="w-44" selected={selectedYears} onChange={setSelectedYears}
-                        options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
-                    <button onClick={() => selectedSocio && fetchData(selectedSocio.cedula)} className="p-3.5 rounded-xl bg-brand-primary text-white hover:bg-brand-dark transition-all shadow-lg shadow-brand-primary/20 active:scale-95 min-h-[44px]"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button>
-                </div>
-            </div>
+                    <button onClick={() => selectedSocio && fetchData(selectedSocio.cedula)} title="Recargar" className="h-9 px-3 rounded-xl bg-brand-primary text-white hover:bg-brand-dark transition-all shadow-lg shadow-brand-primary/20 active:scale-95"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button>
+                </>}
+            >
+                {!hideControls && (
+                    <SocioSelect clients={clients} selectedSocio={selectedSocio} onSelect={handleSelectSocio} />
+                )}
+                <MultiSelect label="Año" icon={Calendar} selected={selectedYears} onChange={setSelectedYears}
+                    options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
+            </BarraFiltros>
 
             {!selectedSocio ? (
                 <Card className="py-20"><DefaultDetail /></Card>

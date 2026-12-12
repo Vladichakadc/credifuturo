@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import api from '../../config/api';
 import {
-    RefreshCw, Inbox, Download, Search, DollarSign, Users,
+    RefreshCw, Inbox, Download, DollarSign, Users,
     ChevronDown, Calendar, UserCheck, TrendingUp, Banknote,
     BarChart3, Hash, ChevronLeft, ChevronRight, Loader2
 } from 'lucide-react';
@@ -11,6 +11,7 @@ import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
 import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 import { esDevolucionAhorrosAnuales, ESTADO_DEVOLUCION_ANUAL } from '../../utils/savingsCalculations';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import { pesos } from '../../utils/pesos';
@@ -108,6 +109,7 @@ const DevolucionesAhorrosPage = () => {
 
     useEffect(() => { fetchData(); }, [fetchData]);
     useEffect(() => { setCurrentPage(1); }, [yearFilter, estatusFilter, search]);
+    const limpiar = () => { setYearFilter([]); setEstatusFilter([]); setSearch(''); setCurrentPage(1); };
 
     const years = useMemo(() => [...new Set(data.map(s => s.year).filter(Boolean))].sort((a, b) => b - a), [data]);
 
@@ -203,22 +205,35 @@ const DevolucionesAhorrosPage = () => {
                         <StatusBadge texto={ESTADO_DEVOLUCION_ANUAL} />
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
-                    <Button variant="secondary" onClick={handleExport}>
+            </div>
+
+            {/* Filtros: arriba, antes de las tarjetas — todas las cifras salen de las filas filtradas */}
+            <BarraFiltros
+                activos={contarFiltros(search, yearFilter, estatusFilter)}
+                onLimpiar={limpiar}
+                nota={`${filtered.length} de ${data.length} registros`}
+                acciones={<>
+                    <Button variant="secondary" onClick={handleExport} className="h-9">
                         <Download className="h-4 w-4 mr-2" />Exportar Excel
                     </Button>
-                    <Button variant="ghost" onClick={fetchData}>
+                    <Button variant="ghost" onClick={fetchData} title="Recargar" className="h-9">
                         <RefreshCw className="h-4 w-4" />
                     </Button>
-                </div>
-            </div>
+                </>}
+            >
+                <CampoBusqueda value={search} onChange={setSearch} placeholder="Nombre, Customer ID o ID_VM…" label="Buscar por nombre, Customer ID o ID_VM" />
+                <MultiSelect label="Año" icon={Calendar} selected={yearFilter} onChange={setYearFilter}
+                    options={years.map(y => ({ value: String(y), label: String(y) }))} />
+                <MultiSelect label="Estatus" icon={UserCheck} selected={estatusFilter} onChange={setEstatusFilter}
+                    options={[{ value: 'Activo', label: 'Activo' }, { value: 'Desactivado', label: 'Desactivado' }]} />
+            </BarraFiltros>
 
             {/* KPI Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <StatCard
                     title="Total Devuelto"
                     value={fmtCOP(stats.totalDevuelto)}
-                    description={`${filtered.length} registros filtrados`}
+                    description={`${filtered.length} registros`}
                     icon={TrendingUp}
                     gradient="linear-gradient(135deg, #052e16 0%, #166534 60%, #1a7a42 100%)"
                 />
@@ -263,25 +278,6 @@ const DevolucionesAhorrosPage = () => {
                     </div>
                 </Card>
             )}
-
-            {/* Filters */}
-            <div className="bg-white border border-gray-100 rounded-xl p-4 flex flex-wrap gap-3 items-end shadow-sm">
-                <div className="relative flex-1 min-w-[220px]">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                    <input
-                        type="text" placeholder="Buscar por nombre, Customer ID o ID_VM..."
-                        value={search} onChange={e => setSearch(e.target.value)}
-                        className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none"
-                    />
-                </div>
-                <MultiSelect label="Año" icon={Calendar} width="w-44" selected={yearFilter} onChange={setYearFilter}
-                    options={years.map(y => ({ value: String(y), label: String(y) }))} />
-                <MultiSelect label="Estatus" icon={UserCheck} width="w-52" selected={estatusFilter} onChange={setEstatusFilter}
-                    options={[{ value: 'Activo', label: 'Activo' }, { value: 'Desactivado', label: 'Desactivado' }]} />
-                <p className="text-xs text-gray-500 ml-auto self-center whitespace-nowrap">
-                    <span className="font-bold text-emerald-700">{filtered.length}</span> de {data.length} registros
-                </p>
-            </div>
 
             {/* Table */}
             {filtered.length === 0 ? (

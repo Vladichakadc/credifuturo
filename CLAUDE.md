@@ -651,6 +651,14 @@ When querying savings/payments and filtering to active clients only, pass the fi
 - `GET/PUT /settings/:key` — `AppSetting` key/value store; writing `utilidadesADistribuir` fan-outs a `Notification` to admins + the Ranking-de-Ahorro beta cohort
 - `GET /informes`, `GET /informes/:name`, `DELETE /informes/:name` — serves shared report files (`.md`/`.txt`/`.pdf`) from `Informes/` and `server/shared-informes/`; PDFs stream as `application/pdf` for the in-browser viewer, everything else as JSON; non-admins only see filenames listed in `JUNTA_INFORMES_VISIBLES`
 
+### Filter bars (`components/ui/BarraFiltros.jsx`)
+
+Every list, matrix and panel page puts its filters at the top in one `BarraFiltros`: a header with the count of active filters and a **Limpiar** button, then a grid whose cells are all the same width (`minmax(13rem, 1fr)`). Inside the bar, `MultiSelect`, `YearMultiSelect`, `StatusMultiSelect` and `PillSingleSelect` drop their own `width` and take `w-full h-11`; use `CampoBusqueda` and `FiltroSelect` for text and single-choice fields so heights match. Count active filters with `contarFiltros(...)` (empty arrays, empty strings and `'Todos'` don't count). Rules the pages follow (manager's request, 12 Dec 2026):
+- **Cards follow the filters.** A KPI card on a filtered page is computed from the filtered rows. Charts may ignore their own filter (Payments/Loans keep that rule) but cards never do.
+- **A card that can't follow says so** in its description ("no cambia con los filtros", "año en curso", "valor único del fondo"). Never leave a still number next to a filter without that line.
+- **Limpiar** empties every filter and drops the URL params that seeded them (`?status=`, `?search=`, `?estado=`…). Toggles that define the page's default view ("Solo socios activos", "Solo vigentes") and year selectors go back to their default, not to empty, because `YearMultiSelect` must keep one year. Display choices (Cifra, Orden de columnas) live in `acciones` and are not filters.
+- `GET /dashboard-stats` returns `moraCarteraEP` (whole fund, read by the executive panel, the fund band and the reparto) **and** `moraCarteraEPFiltro` / `moraCarteraEPOtrosAnios`, which follow `status` and `years` by each quota's due date. The admin dashboard card reads the filtered one; don't repoint the others.
+
 ## Documentation
 - `Credifuturo-Web/README.md` — installation and startup guide (Spanish)
 - `Informes/` — 50+ markdown files documenting architecture, past bug fixes, data migrations, and planning decisions; consult these before making structural changes

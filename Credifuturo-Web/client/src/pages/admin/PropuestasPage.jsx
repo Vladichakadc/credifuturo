@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../config/api';
+import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 import {
-    Lightbulb, Plus, Heart, ChevronDown, ChevronUp, Filter, Search,
+    Lightbulb, Plus, Heart, ChevronDown, ChevronUp, Filter,
     Clock, CheckCircle, XCircle, Eye, Trash2, MessageSquare, Rocket,
     TrendingUp, Users, Sparkles, X, Loader2, Lock, Pencil
 } from 'lucide-react';
@@ -501,12 +502,27 @@ const PropuestasPage = () => {
         return p.titulo.toLowerCase().includes(q) || p.descripcion.toLowerCase().includes(q) || p.autorNombre.toLowerCase().includes(q);
     });
 
-    // Stats
+    // Stats: de las mismas propuestas que se ven (categoría, estado y búsqueda), no de todo el buzón —
+    // antes la búsqueda cambiaba la lista y dejaba las cifras quietas (pedido del gerente, 12 dic 2026).
     const stats = {
-        total: propuestas.length,
-        pendientes: propuestas.filter(p => p.estado === 'pendiente').length,
-        aprobadas: propuestas.filter(p => p.estado === 'aprobada').length,
-        votos: propuestas.reduce((s, p) => s + (p.votos || 0), 0),
+        total: filtradas.length,
+        pendientes: filtradas.filter(p => p.estado === 'pendiente').length,
+        aprobadas: filtradas.filter(p => p.estado === 'aprobada').length,
+        votos: filtradas.reduce((s, p) => s + (p.votos || 0), 0),
+    };
+
+    // El orden no quita propuestas, pero es un ajuste del módulo: «Limpiar» también lo devuelve a «Más votadas».
+    const filtrosActivos = contarFiltros(
+        search,
+        filtroCategoria === 'Todas' ? '' : filtroCategoria,
+        filtroEstado === 'todas' ? '' : filtroEstado,
+        orden === 'votos' ? '' : orden,
+    );
+    const limpiar = () => {
+        setSearch('');
+        setFiltroCategoria('Todas');
+        setFiltroEstado('todas');
+        setOrden('votos');
     };
 
     if (checkingAccess) {
@@ -566,65 +582,52 @@ const PropuestasPage = () => {
                         <Plus className="w-4 h-4" /> Nueva Propuesta
                     </button>
                 </div>
-
-                {/* Stats strip */}
-                <div className="relative grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
-                    {/* Tonos para fondo claro: al dejar de ser un hero verde, el
-                        texto blanco de estas cifras quedaba invisible — se veían
-                        los iconos y no los números. */}
-                    {[
-                        { label: 'Total Propuestas', value: stats.total, icon: Lightbulb, color: 'text-brand-primary' },
-                        { label: 'Pendientes', value: stats.pendientes, icon: Clock, color: 'text-amber-500' },
-                        { label: 'Aprobadas', value: stats.aprobadas, icon: CheckCircle, color: 'text-emerald-600' },
-                        { label: 'Total Votos', value: stats.votos, icon: Heart, color: 'text-red-500' },
-                    ].map(s => (
-                        <div key={s.label} className="bg-gray-50 border border-gray-100 rounded-2xl px-4 py-3 flex items-center gap-3">
-                            <s.icon className={`w-5 h-5 flex-shrink-0 ${s.color}`} />
-                            <div>
-                                <div className="text-xl font-black text-gray-900 tabular-nums">{s.value}</div>
-                                <div className="text-[10px] font-bold text-gray-500 leading-tight">{s.label}</div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
             </div>
 
-            {/* ── FILTROS ── */}
-            <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-white shadow-sm p-4 mb-5">
-                <div className="flex flex-wrap gap-3 items-center">
-                    {/* Búsqueda */}
-                    <div className="relative flex-1 min-w-[180px]">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <input value={search} onChange={e => setSearch(e.target.value)}
-                            placeholder="Buscar propuesta..."
-                            className="w-full pl-9 pr-4 py-2.5 text-sm border-2 border-gray-100 rounded-xl bg-gray-50 focus:outline-none focus:border-brand-primary focus:bg-white focus:ring-4 focus:ring-brand-primary/10 transition-all font-semibold text-gray-700" />
+            {/* ── FILTROS ── arriba de las cifras: las cifras cuentan lo que dejan pasar. */}
+            <BarraFiltros activos={filtrosActivos} onLimpiar={limpiar} className="mb-5">
+                <CampoBusqueda value={search} onChange={setSearch} placeholder="Buscar propuesta..." label="Buscar propuesta" />
+                <FiltroSelect
+                    label="Categoría"
+                    icon={Filter}
+                    value={filtroCategoria === 'Todas' ? '' : filtroCategoria}
+                    onChange={(v) => setFiltroCategoria(v || 'Todas')}
+                    todos="Todas"
+                    options={CATEGORIAS.filter(c => c !== 'Todas').map(c => ({ value: c, label: `${CATEGORIA_ICONS[c]} ${c}` }))}
+                />
+                <FiltroSelect
+                    label="Estado"
+                    icon={Clock}
+                    value={filtroEstado === 'todas' ? '' : filtroEstado}
+                    onChange={(v) => setFiltroEstado(v || 'todas')}
+                    options={ESTADOS_ORDER.map(e => ({ value: e, label: ESTADOS[e].label }))}
+                />
+                <FiltroSelect
+                    label="Orden"
+                    icon={TrendingUp}
+                    value={orden === 'votos' ? '' : orden}
+                    onChange={(v) => setOrden(v || 'votos')}
+                    todos="Más votadas"
+                    options={[{ value: 'reciente', label: 'Más recientes' }, { value: 'antiguo', label: 'Más antiguas' }]}
+                />
+            </BarraFiltros>
+
+            {/* Stats strip — siguen los filtros de arriba */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+                {[
+                    { label: 'Total Propuestas', value: stats.total, icon: Lightbulb, color: 'text-brand-primary' },
+                    { label: 'Pendientes', value: stats.pendientes, icon: Clock, color: 'text-amber-500' },
+                    { label: 'Aprobadas', value: stats.aprobadas, icon: CheckCircle, color: 'text-emerald-600' },
+                    { label: 'Total Votos', value: stats.votos, icon: Heart, color: 'text-red-500' },
+                ].map(s => (
+                    <div key={s.label} className="bg-white border border-gray-100 shadow-sm rounded-2xl px-4 py-3 flex items-center gap-3">
+                        <s.icon className={`w-5 h-5 flex-shrink-0 ${s.color}`} />
+                        <div>
+                            <div className="text-xl font-black text-gray-900 tabular-nums">{s.value}</div>
+                            <div className="text-[10px] font-bold text-gray-500 leading-tight">{s.label}</div>
+                        </div>
                     </div>
-                    {/* Categorías */}
-                    <div className="flex flex-wrap gap-1.5">
-                        {CATEGORIAS.map(cat => (
-                            <button key={cat} onClick={() => setFiltroCategoria(cat)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all
-                                    ${filtroCategoria === cat
-                                        ? 'bg-brand-primary text-white border-brand-primary shadow-sm'
-                                        : 'bg-gray-50 text-gray-500 border-gray-200 hover:border-brand-primary/40 hover:text-brand-primary'
-                                    }`}>
-                                {cat === 'Todas' ? '🔍 Todas' : `${CATEGORIA_ICONS[cat]} ${cat}`}
-                            </button>
-                        ))}
-                    </div>
-                    {/* Estado y orden */}
-                    <select value={filtroEstado} onChange={e => setFiltroEstado(e.target.value)}
-                        className="text-xs font-bold border-2 border-gray-100 rounded-xl px-3 py-2.5 bg-gray-50 focus:outline-none focus:border-brand-primary text-gray-600">
-                        <option value="todas">Todos los estados</option>
-                        {ESTADOS_ORDER.map(e => <option key={e} value={e}>{ESTADOS[e].label}</option>)}
-                    </select>
-                    <select value={orden} onChange={e => setOrden(e.target.value)}
-                        className="text-xs font-bold border-2 border-gray-100 rounded-xl px-3 py-2.5 bg-gray-50 focus:outline-none focus:border-brand-primary text-gray-600">
-                        <option value="votos">↑ Más votadas</option>
-                        <option value="reciente">↑ Más recientes</option>
-                        <option value="antiguo">↑ Más antiguas</option>
-                    </select>
-                </div>
+                ))}
             </div>
 
             {/* ── CONTENIDO ── */}

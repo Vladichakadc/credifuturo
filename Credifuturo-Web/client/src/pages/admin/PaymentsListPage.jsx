@@ -85,6 +85,8 @@ import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { hoyISO } from '../../utils/fechas';
 import { cn } from '../../utils/cn';
 import KpiCard from '../../components/ui/KpiCard';
+import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
+import MultiSelect from '../../components/ui/MultiSelect';
 import Modal from '../../components/ui/Modal';
 import FormSection from '../../components/ui/FormSection';
 import { Select } from '../../components/ui/Select';
@@ -1612,8 +1614,17 @@ const PaymentsListPage = () => {
         setFilterMes([]);
         setFilterSituacion([]);
         aniosFondo.restablecer();
+        setCurrentPage(1);
+        // Si la pantalla llegó filtrada desde un enlace (?search=, ?estado=, ?estadoPrestamo=), esos
+        // parámetros también se quitan: si no, al recargar volverían los filtros que se acaban de limpiar.
+        if (['search', 'estado', 'estadoPrestamo'].some(k => searchParams.has(k))) {
+            const sig = new URLSearchParams(searchParams);
+            ['search', 'estado', 'estadoPrestamo'].forEach(k => sig.delete(k));
+            setSearchParams(sig, { replace: true });
+        }
     };
     const hasActiveFilters = filterSearch || filterIdVm || filterEstado.length > 0 || filterEstadoPrestamo.length > 0 || filterMes.length > 0 || filterSituacion.length > 0 || !aniosFondo.esPorDefecto;
+    const filtrosActivos = contarFiltros(filterSearch, filterIdVm, filterEstado, filterEstadoPrestamo, filterMes, filterSituacion, !aniosFondo.esPorDefecto);
 
     const totalPages = Math.max(1, Math.ceil(filteredPayments.length / ITEMS_PER_PAGE));
 
@@ -1740,12 +1751,6 @@ const PaymentsListPage = () => {
                     className="mb-0"
                 />
                 <div className="flex gap-2 flex-wrap">
-                    <Button variant="outline" size="sm" onClick={fetchPayments} className="gap-1.5">
-                        <RefreshCw className="h-3.5 w-3.5" /> Actualizar
-                    </Button>
-                    <Button size="sm" onClick={handleExport} className="gap-1.5" disabled={filteredPayments.length === 0}>
-                        <Download className="h-3.5 w-3.5" /> Exportar Excel
-                    </Button>
                     <Button size="sm" onClick={() => handleOpenModal()} className="gap-1.5">
                         <Edit className="h-3.5 w-3.5" /> Registrar Pago
                     </Button>
@@ -2045,6 +2050,67 @@ const PaymentsListPage = () => {
                 </details>
             )}
 
+            {/* Filtros del módulo, arriba de las tarjetas: mandan sobre tarjetas, gráficas y tabla.
+                (Las gráficas siguen ignorando el filtro que ellas mismas manejan; las tarjetas no.) */}
+            <BarraFiltros
+                activos={filtrosActivos}
+                onLimpiar={clearFilters}
+                nota={`${filteredPayments.length} de ${payments.length} cuotas`}
+                acciones={<>
+                    <Button variant="outline" size="sm" onClick={fetchPayments} className="gap-1.5">
+                        <RefreshCw className="h-3.5 w-3.5" /> Actualizar
+                    </Button>
+                    <Button size="sm" onClick={handleExport} className="gap-1.5" disabled={filteredPayments.length === 0}>
+                        <Download className="h-3.5 w-3.5" /> Exportar Excel
+                    </Button>
+                </>}
+            >
+                <PillSingleSelect
+                    options={Array.from(new Set(payments.map(p => p.socioKey).filter(Boolean))).sort()}
+                    selectedValue={filterSearch}
+                    onChange={setFilterSearch}
+                    labelPrefix="Socio"
+                    icon={Users}
+                />
+                <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
+                <StatusMultiSelect
+                    options={estadoOptions}
+                    selectedValues={filterEstado}
+                    onChange={setFilterEstado}
+                    labelPrefix="Estado Pago"
+                    icon={CheckCircle}
+                />
+                <StatusMultiSelect
+                    options={estadoPrestamoOptions}
+                    selectedValues={filterEstadoPrestamo}
+                    onChange={setFilterEstadoPrestamo}
+                    labelPrefix="Estado Préstamo"
+                    icon={Activity}
+                />
+                <StatusMultiSelect
+                    options={mesOptions}
+                    selectedValues={filterMes}
+                    onChange={setFilterMes}
+                    labelPrefix="Mes Pago"
+                    icon={Calendar}
+                />
+                <PillSingleSelect
+                    options={idVmOptions}
+                    selectedValue={filterIdVm}
+                    onChange={setFilterIdVm}
+                    labelPrefix="Id_VM"
+                    icon={Search}
+                />
+                {/* La situación también la ponen las tarjetas de cuotas y el anillo; aquí se ve y se cambia siempre. */}
+                <MultiSelect
+                    label="Situación"
+                    options={Object.entries(ETIQUETAS_SITUACION).map(([value, label]) => ({ value, label }))}
+                    selected={filterSituacion}
+                    onChange={setFilterSituacion}
+                    icon={Clock}
+                />
+            </BarraFiltros>
+
             {/* Tarjetas de indicadores.
                 Las de conteo son botones: tocar «Cuotas pagadas» filtra la tabla por
                 esa situación, y lo mismo hacen las porciones del panel gráfico de
@@ -2157,93 +2223,6 @@ const PaymentsListPage = () => {
                 onAbrir={setPanelAbierto}
             />
 
-
-            {/* Filters Bar */}
-            <div className="bg-white rounded-xl border border-ui-border shadow-sm p-4">
-                <div className="flex flex-wrap gap-3 items-end">
-                    <div>
-                        <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Socio, Cédula o ID Pago</label>
-                        <PillSingleSelect
-                            options={Array.from(new Set(payments.map(p => p.socioKey).filter(Boolean))).sort()}
-                            selectedValue={filterSearch}
-                            onChange={setFilterSearch}
-                            labelPrefix="Socio"
-                            icon={Users}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Año</label>
-                        <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
-                    </div>
-
-                    <div>
-                        <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Estado Pago</label>
-                        <StatusMultiSelect
-                            options={estadoOptions}
-                            selectedValues={filterEstado}
-                            onChange={setFilterEstado}
-                            labelPrefix="Estado Pago"
-                            icon={CheckCircle}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Estado Préstamo</label>
-                        <StatusMultiSelect
-                            options={estadoPrestamoOptions}
-                            selectedValues={filterEstadoPrestamo}
-                            onChange={setFilterEstadoPrestamo}
-                            labelPrefix="Estado Préstamo"
-                            icon={Activity}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Mes de Pago</label>
-                        <StatusMultiSelect
-                            options={mesOptions}
-                            selectedValues={filterMes}
-                            onChange={setFilterMes}
-                            labelPrefix="Mes Pago"
-                            icon={Calendar}
-                        />
-                    </div>
-
-                    <div>
-                        <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Id_VM (Préstamo)</label>
-                        <PillSingleSelect
-                            options={idVmOptions}
-                            selectedValue={filterIdVm}
-                            onChange={setFilterIdVm}
-                            labelPrefix="Id_VM"
-                            icon={Search}
-                        />
-                    </div>
-
-                    {filterSituacion.length > 0 && (
-                        <div>
-                            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">Situación</label>
-                            <button
-                                type="button"
-                                onClick={() => setFilterSituacion([])}
-                                title="Quitar el filtro de situación"
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-brand-primary/30 bg-brand-primary/5 px-3 text-xs font-semibold text-brand-primary hover:bg-brand-primary/10"
-                            >
-                                {filterSituacion.map(k => ETIQUETAS_SITUACION[k]).join(' + ')}
-                                <X className="h-3.5 w-3.5" />
-                            </button>
-                        </div>
-                    )}
-
-                    {/* Limpiar Filtros */}
-                    {hasActiveFilters && (
-                        <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1.5 text-gray-500 hover:text-gray-700 self-end">
-                            <X className="h-3.5 w-3.5" /> Limpiar
-                        </Button>
-                    )}
-                </div>
-            </div>
 
             {/* Table
                 La altura mínima evita que la página se encoja al filtrar: elegir un mes en
