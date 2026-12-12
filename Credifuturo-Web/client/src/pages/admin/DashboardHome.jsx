@@ -445,7 +445,8 @@ const PenaltyModal = ({ details, onClose }) => {
 // cifra quieta como si hubiera seguido el filtro (pedido del gerente, 12 dic 2026).
 const NOTA_FILTROS = 'Los años cambian la cartera, los desembolsos, el recaudo, los intereses y la caja. '
     + 'Los ahorros, aportes, patrimonio y recargos cuentan todos los años (o el año en curso, si así lo dice la tarjeta). '
-    + 'La mora de cartera y el rendimiento NU son de todo el fondo y no cambian con ningún filtro.';
+    + 'La mora de cartera sigue el estatus y los años (por la fecha en que venció cada cuota). '
+    + 'El rendimiento NU es de todo el fondo y no cambia con ningún filtro.';
 
 // ─── Dashboard Home ───────────────────────────────────────────────────────────
 const DashboardHome = () => {
@@ -486,6 +487,9 @@ const DashboardHome = () => {
         saldoEnBanco: 0,
         carteraMora: 0,
         moraCarteraEP: 0,
+        moraCarteraEPFiltro: 0,
+        moraCarteraEPFiltroCount: null,
+        moraCarteraEPOtrosAnios: 0,
         sociosMoraCount: 0,
         detalleMora: [],
         detalleMoraEP: [],
@@ -564,6 +568,11 @@ const DashboardHome = () => {
                     saldoEnBanco: res.data.saldoEnBanco || 0,
                     carteraMora: res.data.carteraMora || 0,
                     moraCarteraEP: res.data.moraCarteraEP || 0,
+                    // La tarjeta lee la mora de los años y el estatus marcados; si el servidor aún no la manda
+                    // (versión anterior), cae a la de todo el fondo.
+                    moraCarteraEPFiltro: res.data.moraCarteraEPFiltro ?? res.data.moraCarteraEP ?? 0,
+                    moraCarteraEPFiltroCount: res.data.moraCarteraEPFiltroCount ?? null,
+                    moraCarteraEPOtrosAnios: res.data.moraCarteraEPOtrosAnios || 0,
                     sociosMoraCount: res.data.sociosMoraCount || 0,
                     detalleMora: res.data.detalleMora || [],
                     detalleMoraEP: res.data.detalleMoraEP || [],
@@ -1339,8 +1348,10 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Mora de Cartera"
-                        value={loading ? '...' : `${pesos(stats?.moraCarteraEP || 0)}`}
-                        description="Cuotas vencidas · todo el fondo, no cambia con los filtros"
+                        value={loading ? '...' : `${pesos(stats?.moraCarteraEPFiltro || 0)}`}
+                        description={stats?.moraCarteraEPOtrosAnios > 0
+                            ? `Cuotas vencidas en los años marcados · ${pesos(stats.moraCarteraEPOtrosAnios)} más vencen en otros años`
+                            : 'Cuotas vencidas en los años marcados'}
                         icon={AlertTriangle}
                         color={COLOR_CONCEPTO.mora.texto}
                         customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)"
@@ -1442,7 +1453,7 @@ const DashboardHome = () => {
             {/* Modals */}
             {showModal && <ValidateModal result={validateResult} onClose={() => setShowModal(false)} />}
             {showMoraModal && <MoraModal details={stats?.detalleMora} onClose={() => setShowMoraModal(false)} />}
-            {showMoraEPModal && <MoraEPModal details={stats?.detalleMoraEP} onClose={() => setShowMoraEPModal(false)} />}
+            {showMoraEPModal && <MoraEPModal details={(stats?.detalleMoraEP || []).filter((d) => d.enFiltro !== false)} onClose={() => setShowMoraEPModal(false)} />}
             {showPenaltyModal && <PenaltyModal details={stats?.detallePenalidad} onClose={() => setShowPenaltyModal(false)} />}
 
             {/* Modal: Actualizar Rendimiento Cuenta NU */}

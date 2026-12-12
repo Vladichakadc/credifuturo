@@ -5990,7 +5990,7 @@ router.get('/dashboard-stats', async (req, res) => {
             },
             include: [{
                 model: Client,
-                attributes: ['name', 'surname1', 'cedula']
+                attributes: ['name', 'surname1', 'cedula', 'estatus']
             }]
         });
 
@@ -6011,6 +6011,16 @@ router.get('/dashboard-stats', async (req, res) => {
 
         let moraCarteraEP = 0;
         const detalleMoraEP = [];
+        // La misma mora, pero sólo de lo que pide el filtro del Panel: cuotas cuyo vencimiento cae en los años
+        // marcados y socios del estatus elegido. `moraCarteraEP` sigue siendo la de todo el fondo porque la leen
+        // el Panel Ejecutivo y el reparto, que no tienen filtros; la tarjeta del Panel Principal lee esta.
+        // `moraCarteraEPOtrosAnios` es la mora del mismo estatus que vence fuera de los años marcados, para que la
+        // tarjeta pueda decir cuánto queda por fuera en vez de esconderlo.
+        let moraCarteraEPFiltro = 0;
+        let moraCarteraEPFiltroCount = 0;
+        let moraCarteraEPOtrosAnios = 0;
+        const aniosMarcados = new Set(parsedYears);
+        const estatusPedido = statusTrimmed && statusTrimmed !== 'Todos' ? statusTrimmed.toLowerCase() : null;
         const nowLocal = new Date();
         // Umbral de mora EP: Hoy a las 00:00:00. Si la fecha máxima de pago ya pasó (ayer o antes), es mora.
         const todayThreshold = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
@@ -6049,13 +6059,20 @@ router.get('/dashboard-stats', async (req, res) => {
             if (fechaMax && fechaMax < todayThreshold) {
                 const val = parseFloat(p.valorCuotaVariable || 0);
                 moraCarteraEP += val;
+                const estatusOk = !estatusPedido || String(p.Client?.estatus || '').toLowerCase().includes(estatusPedido);
+                const enAnios = aniosMarcados.has(fechaMax.getFullYear());
+                if (estatusOk && enAnios) { moraCarteraEPFiltro += val; moraCarteraEPFiltroCount++; }
+                else if (estatusOk) moraCarteraEPOtrosAnios += val;
                 detalleMoraEP.push({
                     nombre: `${p.Client.name} ${p.Client.surname1 || ''}`.trim(),
                     cedula: p.Client.cedula,
                     mes: p.mesPago || '—',
                     valor: val,
                     fecha: p.fechaPagoMax,
-                    idVm: p.idVm
+                    idVm: p.idVm,
+                    anio: fechaMax.getFullYear(),
+                    estatus: p.Client?.estatus || null,
+                    enFiltro: estatusOk && enAnios
                 });
             }
         });
@@ -6293,6 +6310,9 @@ router.get('/dashboard-stats', async (req, res) => {
             ),
             carteraMora,
             moraCarteraEP: Math.round(moraCarteraEP),
+            moraCarteraEPFiltro: Math.round(moraCarteraEPFiltro),
+            moraCarteraEPFiltroCount,
+            moraCarteraEPOtrosAnios: Math.round(moraCarteraEPOtrosAnios),
             sociosMoraCount: sociosMora,
             // A01 (Broken Access Control): estos cinco campos contienen datos
             // INDIVIDUALES de otros socios — nombre, cédula, días de mora, montos
