@@ -1,3 +1,4 @@
+import { valorMoraAhorro } from './moraAhorro.js';
 // Reglas de negocio para el registro de un ahorro mensual/aporte inicial.
 // Debe coincidir con la lógica de penalización del backend (server/routes/admin.js) —
 // si cambia una, cambia la otra, o el admin verá en pantalla un valor distinto
@@ -13,7 +14,6 @@ const MONTH_NAME_TO_INDEX = {
     julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12
 };
 
-const PENALIZACION_POR_DIA = 1000;
 
 export const getMonthIndex = (year, month) => year * 12 + (month - 1);
 
@@ -88,7 +88,7 @@ const detectarMesesAdeudados = ({ savings, clientId, anio, mes, isEditing, exter
     return {
         months: missed.map(m => MONTH_NAMES[m - 1]).join(', '),
         days,
-        penalty: days * PENALIZACION_POR_DIA
+        penalty: valorMoraAhorro(days, paymentDate)
     };
 };
 
@@ -130,11 +130,11 @@ export const calcularAhorro = ({ date, month, anioAbonado, amount, clientId, isE
             penalizacion = 'SI';
             const targetDate = getBaseDate(anioAbonadoUser, mesAbonadoCalc - 1, 10);
             diasPenalizacion = Math.max(0, Math.floor((paymentDate - targetDate) / (1000 * 60 * 60 * 24)));
-            valorAPenalizar = diasPenalizacion * PENALIZACION_POR_DIA;
+            valorAPenalizar = valorMoraAhorro(diasPenalizacion, paymentDate);
         } else if (dia > 10 && !isPagoAdelantado) {
             penalizacion = 'SI';
             diasPenalizacion = dia - 10;
-            valorAPenalizar = diasPenalizacion * PENALIZACION_POR_DIA;
+            valorAPenalizar = valorMoraAhorro(diasPenalizacion, paymentDate);
         }
     }
 
