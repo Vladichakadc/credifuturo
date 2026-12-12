@@ -8,6 +8,7 @@ import { TrendingUp, PieChart as PieIcon, AlertTriangle, Users, Info } from 'luc
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { fmt, fmtCorto, buildSerieMensual } from '../../utils/savingsSeries';
 import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros from '../../components/ui/BarraFiltros';
 
 const SavingsEvolutionPage = ({ user }) => {
     const { esVisible } = useVisibilidad();
@@ -67,6 +68,13 @@ const SavingsEvolutionPage = ({ user }) => {
 
     const derived = useMemo(() => buildSerieMensual(data, hoyKey), [data, hoyKey]);
 
+    // Estado inicial del filtro: todo el fondo, salvo para el socio que no tiene el botón «Todo el fondo» (él arranca,
+    // y se queda, en su propia evolución). «Limpiar» vuelve ahí; cuenta como filtro solo lo que se aparte de eso.
+    const esSocio = !!(user && user.role !== 'admin');
+    const idsIniciales = esSocio && !mostrarBotonTodoElFondo ? [String(user.id)] : [];
+    const filtrosPuestos = clientIds.map(String).sort().join(',') !== idsIniciales.join(',') ? 1 : 0;
+    const limpiar = () => setClientIds(idsIniciales);
+
     const socioSel = unSocio !== null ? clients.find(c => String(c.id) === String(unSocio)) : null;
     const titulo = clientIds.length > 1 ? `${clientIds.length} socios` : socioSel ? `${socioSel.name} ${socioSel.apellido1 || socioSel.surname1 || ''}`.trim() : 'Todo el fondo';
 
@@ -103,16 +111,22 @@ const SavingsEvolutionPage = ({ user }) => {
                         Stock · Flujo · Composición — con devoluciones visibles y prepagos diferenciados
                     </p>
                 </div>
-                {/* Selector de socio / Filtros */}
-                {user && user.role !== 'admin' ? (
-                    <div className="flex items-center gap-2">
+            </div>
+
+            {/* Filtros: arriba de las gráficas y las cifras; la serie entera (y «Hoy», y la composición) sale del
+                socio o socios elegidos. */}
+            <BarraFiltros activos={filtrosPuestos} onLimpiar={limpiar}>
+                {esSocio ? (
+                    // Los dos botones del socio son un interruptor, no una lista (así quedó decidido); ocupan la celda
+                    // completa de la barra, con la altura de los demás filtros.
+                    <div className="flex h-11 w-full gap-1 rounded-xl border border-emerald-200 bg-emerald-50 p-1" role="group" aria-label="Qué evolución ver">
                         {mostrarBotonTodoElFondo && (
                             <button
                                 onClick={() => setClientIds([])}
-                                className={`inline-flex items-center gap-1.5 border text-xs font-bold px-4 py-2 rounded-lg transition-colors min-h-[38px] ${
+                                className={`flex-1 rounded-lg text-xs font-bold transition-colors ${
                                     clientIds.length === 0
-                                        ? 'bg-brand-primary border-brand-primary text-white'
-                                        : 'border-brand-primary text-brand-primary hover:bg-brand-primary/5'
+                                        ? 'bg-brand-primary text-white'
+                                        : 'text-brand-primary hover:bg-brand-primary/10'
                                 }`}
                             >
                                 Todo el fondo
@@ -120,17 +134,17 @@ const SavingsEvolutionPage = ({ user }) => {
                         )}
                         <button
                             onClick={() => setClientIds([String(user.id)])}
-                            className={`inline-flex items-center gap-1.5 border text-xs font-bold px-4 py-2 rounded-lg transition-colors min-h-[38px] ${
+                            className={`flex-1 rounded-lg text-xs font-bold transition-colors ${
                                 String(unSocio) === String(user.id)
-                                    ? 'bg-brand-primary border-brand-primary text-white' 
-                                    : 'border-brand-primary text-brand-primary hover:bg-brand-primary/5'
+                                    ? 'bg-brand-primary text-white'
+                                    : 'text-brand-primary hover:bg-brand-primary/10'
                             }`}
                         >
                             Mi evolución
                         </button>
                     </div>
                 ) : (
-                    <MultiSelect label="Socio" icon={Users} width="sm:w-64" searchable selected={clientIds} onChange={setClientIds}
+                    <MultiSelect label="Socio" icon={Users} searchable selected={clientIds} onChange={setClientIds}
                         singularTodos="Todo el fondo"
                         options={clients.map(c => ({
                             value: String(c.id),
@@ -138,7 +152,7 @@ const SavingsEvolutionPage = ({ user }) => {
                             hint: `${c.customerId ? `#${c.customerId}` : ''}${c.cedula ? ` · C.C. ${c.cedula}` : ''}`.replace(/^ · /, ''),
                         }))} />
                 )}
-            </div>
+            </BarraFiltros>
 
             {loading ? (
                 <div className="space-y-4">

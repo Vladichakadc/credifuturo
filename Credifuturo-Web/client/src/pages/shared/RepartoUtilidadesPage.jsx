@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     Loader2, RefreshCw, Coins, Users, TrendingUp, Award,
-    Search, Info, AlertTriangle, ArrowRight,
+    Info, AlertTriangle, ArrowRight, CalendarDays,
 } from 'lucide-react';
 import api from '../../config/api';
+import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 import { computeFundProjection } from '../../utils/fundProjection';
 import { construirReparto, NOMBRE_MES } from '../../utils/reparto';
 import PesoPorMes from '../../components/reparto/PesoPorMes';
@@ -72,6 +73,8 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     const [cargando, setCargando] = useState(true);
     const [refrescando, setRefrescando] = useState(false);
     const [anio, setAnio] = useState(null);
+    // El año con que abre la pantalla (el que elige el servidor): «Limpiar» vuelve a él.
+    const [anioPorDefecto, setAnioPorDefecto] = useState(null);
     const [ganancia, setGanancia] = useState({ monto: 0, origen: '' });
     const [guardado, setGuardado] = useState({ factorPermanencia: 1 });
     // Sube cada vez que el panel registra una retención, para que la tarjeta
@@ -106,6 +109,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             const d = rep.value.data;
             setDatos(d);
             setAnio(d.periodo.anio);
+            if (!anioPedido) setAnioPorDefecto(d.periodo.anio);
             setGuardado(d.parametros);
             setRetencion(d.parametros.retencion || { tipo: 'porcentaje', valor: 0, destino: '' });
             setDescuentos(d.parametros.descuentos || {});
@@ -175,7 +179,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     // del Capital" del Panel de Administración (ganancia de fundProjection entre
     // el capital ponderado de services/reparto.js). El promedio por socio se mide
     // contra lo que de verdad se reparte, igual que la línea del gráfico.
-    const cab = useMemo(() => indicadoresCabecera(reparto), [reparto]);
+    const cabFondo = useMemo(() => indicadoresCabecera(reparto), [reparto]);
     // Las tres tarjetas del año del fondo (solo vista de administración). Las
     // cifras son las de computeFondoIndicadores, la misma fuente del Panel
     // Principal y el Ejecutivo; repartoFondo.js solo las ordena para pintar.
@@ -195,6 +199,34 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             ? reparto.filas.filter(f => f.fullName.toLowerCase().includes(busqueda.toLowerCase()))
             : reparto.filas;
     }, [reparto, busqueda]);
+
+    // Con una búsqueda, las tres cifras de la cabecera pasan a ser las de los socios que deja ver la tabla
+    // (pedido del gerente, 12 dic 2026: las tarjetas siguen todos los filtros). Las definiciones no cambian,
+    // sólo las filas: su parte de la ganancia del fondo (participación × ganancia), lo que les llega tras
+    // retención y descuentos, y su capital ponderado. Sin búsqueda son las del fondo, como siempre.
+    const hayBusqueda = busqueda.trim() !== '';
+    const cab = useMemo(() => {
+        if (!reparto || !hayBusqueda) return cabFondo;
+        const participacion = listado.reduce((acc, f) => acc + (Number(f.participacion) || 0), 0);
+        const ganancia = Math.round(participacion * (Number(reparto.ganancia) || 0));
+        const repartido = listado.reduce((acc, f) => acc + (Number(f.utilidad) || 0), 0);
+        return indicadoresCabecera({
+            filas: listado,
+            ganancia,
+            totalRepartido: repartido,
+            totalRetenido: Math.max(0, ganancia - repartido),
+            totalCapitalPonderado: listado.reduce((acc, f) => acc + (Number(f.capitalPonderado) || 0), 0),
+        });
+    }, [reparto, hayBusqueda, listado, cabFondo]);
+
+    const cambiarAnio = (a) => { setAnio(a); cargar(a, true); };
+    const anioActivo = anio != null && anioPorDefecto != null && anio !== anioPorDefecto;
+    const filtrosActivos = contarFiltros(busqueda, anioActivo);
+    const limpiar = () => {
+        setBusqueda('');
+        setExpandido(null);
+        if (anioActivo) cambiarAnio(anioPorDefecto);
+    };
 
     if (cargando) {
         return <div className="min-h-[60vh] flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-brand-primary" /></div>;
@@ -221,6 +253,32 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     return (
         <div className="max-w-6xl mx-auto space-y-5 pb-10">
 
+            {/* ── Filtros ─────────────────────────────────────────────────────
+                Arriba de todo (pedido del gerente, 12 dic 2026): el año manda sobre toda la pantalla
+                (se vuelve a pedir al servidor) y la búsqueda sobre la tabla y las tres cifras de la
+                cabecera. «Limpiar» vuelve al año con que abrió la pantalla y borra la búsqueda. */}
+            <BarraFiltros
+                activos={filtrosActivos}
+                onLimpiar={limpiar}
+                nota={hayBusqueda ? `${listado.length} de ${reparto.filas.length} socios` : null}
+                acciones={(
+                    <button onClick={() => cargar(anio, true)} disabled={refrescando} title="Actualizar"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-500 transition-colors hover:bg-gray-50 hover:text-brand-primary disabled:opacity-50">
+                        <RefreshCw className={`h-4 w-4 ${refrescando ? 'animate-spin' : ''}`} /> Actualizar
+                    </button>
+                )}
+            >
+                <FiltroSelect
+                    label="Año"
+                    icon={CalendarDays}
+                    value={anioActivo ? String(anio) : ''}
+                    onChange={(v) => cambiarAnio(v ? Number(v) : anioPorDefecto)}
+                    todos={anioPorDefecto != null ? String(anioPorDefecto) : '—'}
+                    options={datos.anios.filter(a => a !== anioPorDefecto).map(a => ({ value: String(a), label: String(a) }))}
+                />
+                <CampoBusqueda value={busqueda} onChange={setBusqueda} placeholder="Buscar socio…" label="Buscar socio" />
+            </BarraFiltros>
+
             {/* ── Encabezado ───────────────────────────────────────────────── */}
             <Tarjeta className="overflow-hidden">
                 <div className="bg-gradient-to-br from-brand-dark via-brand-primary to-brand-dark text-white px-6 py-5">
@@ -242,16 +300,6 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                                 </a>
                             )}
                         </div>
-                        <div className="flex items-center gap-2">
-                            <select value={anio ?? ''} onChange={(e) => { const a = Number(e.target.value); setAnio(a); cargar(a, true); }}
-                                className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-brand-gold [&>option]:text-gray-800">
-                                {datos.anios.map(a => <option key={a} value={a}>{a}</option>)}
-                            </select>
-                            <button onClick={() => cargar(anio, true)} disabled={refrescando}
-                                className="bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl p-2 transition-colors disabled:opacity-50">
-                                <RefreshCw className={`h-4 w-4 ${refrescando ? 'animate-spin' : ''}`} />
-                            </button>
-                        </div>
                     </div>
 
                     {/* Tres cifras, no cuatro, y ninguna repetida más abajo: lo que
@@ -270,7 +318,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
                         {[
                             {
-                                icono: Coins, etiqueta: 'Ganancia del fondo', valor: fmtCorto(cab.ganancia),
+                                icono: Coins, etiqueta: hayBusqueda ? 'Su parte de la ganancia' : 'Ganancia del fondo', valor: fmtCorto(cab.ganancia),
                                 ayuda: 'Intereses cobrados + rendimiento de la cuenta NU + recargos por mora, tal como los muestra el Panel de Administración.',
                                 pies: [
                                     // La ganancia del panel es siempre la del año en curso;
@@ -279,20 +327,21 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                                     periodo.esAnioActual === false
                                         ? { texto: `⚠ es la del año en curso, no la de ${periodo.anio}`, aviso: true }
                                         : { texto: `${fmt(cab.ganancia)} ${periodo.cerrado ? `en ${periodo.anio}` : `en ${periodo.anio} hasta hoy`}` },
+                                    hayBusqueda ? { texto: `de ${fmt(cabFondo.ganancia)} de todo el fondo` } : null,
                                     cab.retenido > 0 ? { texto: `se reparten ${fmt(cab.repartido)}` } : null,
                                 ],
                             },
                             {
-                                icono: TrendingUp, etiqueta: 'Rindió el fondo', valor: pctCo(cab.rentabilidad),
+                                icono: TrendingUp, etiqueta: hayBusqueda ? 'Les rindió' : 'Rindió el fondo', valor: pctCo(cab.rentabilidad),
                                 ayuda: 'Ganancia del fondo dividida entre el capital ponderado: lo que rindió cada peso por los días que estuvo trabajando.',
                                 pies: [
-                                    { texto: cab.rentabilidad == null ? 'todavía no hay capital que haya trabajado' : 'sobre el capital que trabajó' },
+                                    { texto: cab.rentabilidad == null ? 'todavía no hay capital que haya trabajado' : hayBusqueda ? 'sobre su capital que trabajó' : 'sobre el capital que trabajó' },
                                     cab.retenido > 0 && cab.rentabilidadSocios != null
                                         ? { texto: `a los socios les llega ${pctCo(cab.rentabilidadSocios)}` } : null,
                                 ],
                             },
                             {
-                                icono: Users, etiqueta: 'Se reparte entre',
+                                icono: Users, etiqueta: hayBusqueda ? 'Socios buscados que reciben' : 'Se reparte entre',
                                 valor: `${cab.receptores} ${cab.receptores === 1 ? 'socio' : 'socios'}`,
                                 ayuda: 'Socios que reciben algo en este reparto. El promedio es lo repartido entre ellos, la misma línea de promedio del gráfico.',
                                 pies: [
@@ -338,7 +387,10 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 <Tarjeta className="overflow-hidden">
                     <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
                         <h2 className="font-bold text-sm text-gray-800">Cómo va el año del fondo</h2>
-                        <p className="text-[11px] text-gray-500">Las mismas cifras del Panel de Administración, junto al reparto.</p>
+                        <p className="text-[11px] text-gray-500">
+                            Las mismas cifras del Panel de Administración, junto al reparto. Son de todo el fondo en el año
+                            en curso: no cambian con la búsqueda ni con el año del filtro.
+                        </p>
                     </div>
                     <div className="p-5">
                         <TarjetasFondo datos={tarjetasFondo} esAnioActual={periodo.esAnioActual !== false}
@@ -451,11 +503,9 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
 
                 <div className="border-t border-gray-100">
                     <div className="px-5 py-3 flex flex-wrap items-center gap-2 justify-between">
-                        <div className="relative flex-1 min-w-[12rem]">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-300" />
-                            <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar socio…"
-                                className="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary" />
-                        </div>
+                        <span className="text-[11px] font-semibold text-gray-500">
+                            {hayBusqueda ? `${listado.length} de ${reparto.filas.length} socios` : `${reparto.filas.length} socios`}
+                        </span>
                         <span className="text-[11px] text-gray-400">de mayor a menor distribución</span>
                     </div>
 

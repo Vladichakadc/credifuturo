@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-    Grid3x3, RefreshCw, Download, Search, X, Users, CalendarCheck,
-    AlertTriangle, Wallet, TrendingUp, CheckCircle2, Info,
+    Grid3x3, RefreshCw, Download, X, Users, CalendarCheck,
+    AlertTriangle, Wallet, TrendingUp, CheckCircle2, Info, Calendar, CalendarDays, Layers, UserCheck,
 } from 'lucide-react';
 import api from '../../config/api';
 import { cn } from '../../utils/cn';
 import TiraMeses, { CabeceraTira } from '../../components/admin/TiraMeses';
 import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../../components/ui/Button';
 import { exportToExcel } from '../../utils/excelUtils';
@@ -211,6 +212,8 @@ export default function SavingsMatrixPage({ mio = false }) {
     // Años marcados (selección múltiple). null hasta la primera carga; [] = todos los años. Con varios, cada casilla suma
     // los años marcados. `anio` queda como resumen: un año, 'todos' o 'varios' (los textos y el cuadre lo leen).
     const [aniosSel, setAniosSel] = useState(null);
+    // Los años con que abrió la pantalla (los que el servidor eligió en la primera respuesta): «Limpiar» vuelve a ellos.
+    const [aniosIniciales, setAniosIniciales] = useState(null);
     const [modo, setModo] = useState('abonos');       // 'abonos' | 'neto' | 'aportes'
     // El aporte inicial se paga una vez, al entrar: no es una obligación mensual,
     // así que en esa cifra no hay meses "en falta" ni cuadre contra el ahorro.
@@ -243,6 +246,7 @@ export default function SavingsMatrixPage({ mio = false }) {
             if (!res.data?.ok) throw new Error(res.data?.error || 'Respuesta inesperada del servidor');
             setDatos(res.data);
             setAniosSel((previo) => previo ?? (res.data.aniosSeleccionados ?? []));
+            setAniosIniciales((previo) => previo ?? (res.data.aniosSeleccionados ?? []));
         } catch (err) {
             setError(err.response?.data?.error || err.message || 'No se pudo cargar la matriz');
             setDatos(null);
@@ -309,10 +313,18 @@ export default function SavingsMatrixPage({ mio = false }) {
         const lec = lecturaDe(modo);
         const historico = filas.reduce((s, f) => s + lec.acumulado(f), 0);
         // Sin obligación mensual no hay huecos que contar ni "al día" que medir.
+        // Con meses marcados, cobertura, huecos y «al día» se miden en ESOS meses: las tarjetas responden lo que el
+        // filtro pregunta, no el año entero.
+        const mesesMirados = hayFoco ? mesesFoco : Array.from({ length: 12 }, (_, i) => i + 1);
+        const exigibles = mesesMirados.filter((m) => m <= lim);
         const huecos = !lec.exigible ? 0
-            : filas.reduce((s, f) => s + f.meses.filter((c, i) => !lec.hay(c) && i + 1 <= lim).length, 0);
+            : filas.reduce((s, f) => s + exigibles.filter((m) => !lec.hay(f.meses[m - 1])).length, 0);
         const alDia = !lec.exigible ? filas.length
-            : filas.filter((f) => f.meses.every((c, i) => i + 1 > lim || lec.hay(c))).length;
+            : filas.filter((f) => exigibles.every((m) => lec.hay(f.meses[m - 1]))).length;
+        const aportesRegistrados = filas.reduce((a, f) => a + mesesMirados.reduce((b, m) => b + (f.meses[m - 1].nAportes || 0), 0), 0);
+        const sociosConAporte = filas.filter((f) => (hayFoco
+            ? mesesFoco.some((m) => (f.meses[m - 1].aportes || 0) > 0)
+            : totalDe(f, 'aportes') > 0)).length;
         const conceptos = filas.reduce((s2, f) => s2 + f.meses.reduce((a, c) => a + c.conceptos, 0), 0);
         // Lo que movió EL MES elegido. Sin esto, elegir "Marzo" dejaba la tarjeta
         // del período mostrando el total del año entero: el control parecía no
@@ -326,8 +338,9 @@ export default function SavingsMatrixPage({ mio = false }) {
         const variacion = previo > 0 ? ((delMes - previo) / previo) * 100 : null;
         return {
             totalPeriodo, totalMes, historico, huecos, alDia, mesRef, delMes, variacion, conceptos,
-            celdasExigibles: filas.length * lim,
-            cobertura: filas.length * lim > 0 ? ((filas.length * lim - huecos) / (filas.length * lim)) * 100 : 100,
+            aportesRegistrados, sociosConAporte,
+            celdasExigibles: filas.length * exigibles.length,
+            cobertura: filas.length * exigibles.length > 0 ? ((filas.length * exigibles.length - huecos) / (filas.length * exigibles.length)) * 100 : 100,
             // El cuadre solo puede afirmarse mirando todos los años y en modo
             // neto: en modo abonos la fila suma únicamente lo que consignaron
             // los socios, y el acumulado del fondo incluye además devoluciones y
@@ -383,8 +396,16 @@ export default function SavingsMatrixPage({ mio = false }) {
         return l;
     }, [busqueda, mesesFoco, soloFaltantes, soloActivos, modo, mio]);
 
+    // «Limpiar» devuelve la pantalla a como abrió: sin búsqueda ni meses, sin «solo con faltantes», con «solo socios
+    // activos» puesto (así arranca) y con los años iniciales (si eran otros, se vuelve a pedir la matriz).
+    const aniosCambiados = aniosSel !== null && aniosIniciales !== null
+        && [...aniosSel].sort().join(',') !== [...aniosIniciales].sort().join(',');
+    const filtrosPuestos = contarFiltros(
+        busqueda, mesesFoco, soloFaltantes && lecturaDe(modo).exigible, !mio && !soloActivos, aniosCambiados,
+    );
     const limpiarFiltros = () => {
-        setBusqueda(''); setMesesFoco([]); setSoloFaltantes(false); setSoloActivos(false);
+        setBusqueda(''); setMesesFoco([]); setSoloFaltantes(false); setSoloActivos(true);
+        if (aniosCambiados) cambiarAnios(aniosIniciales);
     };
 
     const totalesColumna = useMemo(() => (
@@ -432,15 +453,76 @@ export default function SavingsMatrixPage({ mio = false }) {
                             : `${mio ? 'Tu ahorro mes a mes. ' : 'Control mes a mes del ahorro de cada socio. '}En verde lo aportado, en rojo el mes vencido sin aporte, y en gris el que todavía no ha llegado.`}
                     </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" onClick={() => cargar(aniosSel)} className="gap-1.5" disabled={cargando}>
+            </div>
+
+            {/* ── Filtros ────────────────────────────────────────────────
+                Arriba de todo: mandan sobre las tarjetas, la rejilla y el cuadre. Los botones de Actualizar y
+                Exportar viven en la barra, así se ven también en el teléfono del socio (donde el encabezado se
+                oculta porque el de la ruta ya nombra la pantalla). */}
+            <BarraFiltros
+                activos={filtrosPuestos}
+                onLimpiar={limpiarFiltros}
+                acciones={<>
+                    <Button variant="outline" size="sm" onClick={() => cargar(aniosSel)} className="h-9 gap-1.5" disabled={cargando}>
                         <RefreshCw className={`h-3.5 w-3.5 ${cargando ? 'animate-spin' : ''}`} /> Actualizar
                     </Button>
-                    <Button size="sm" onClick={exportar} className="gap-1.5" disabled={!datos || filas.length === 0}>
+                    <Button size="sm" onClick={exportar} className="h-9 gap-1.5" disabled={!datos || filas.length === 0}>
                         <Download className="h-3.5 w-3.5" /> Exportar Excel
                     </Button>
+                </>}
+            >
+                {/* Buscar entre una sola fila —la propia— no busca nada. */}
+                {!mio && (
+                    <CampoBusqueda value={busqueda} onChange={setBusqueda} placeholder="Socio, cédula o id…" label="Buscar socio, cédula o id" />
+                )}
+                {/* Selección múltiple: se marcan los años y los meses que se quieran; vacío = todos. */}
+                <MultiSelect label="Año" icon={Calendar} selected={aniosSel ?? []} onChange={cambiarAnios}
+                    options={(datos?.anios || []).map((a) => ({ value: a, label: String(a) }))} />
+                <MultiSelect label="Mes" icon={CalendarDays} selected={mesesFoco}
+                    onChange={(v) => setMesesFoco([...v].map(Number).sort((a, b) => a - b))}
+                    options={MESES_LARGOS.map((m, i) => ({ value: i + 1, label: m }))} />
+                {/* Qué cifra lleva cada casilla. No es un filtro (no quita filas) y «Limpiar» no la cambia. */}
+                <FiltroSelect label="Cifra" icon={Layers} value={modo} onChange={setModo} todos={null}
+                    options={[{ value: 'abonos', label: 'Abonos' }, { value: 'neto', label: 'Neto' }, { value: 'aportes', label: 'Aportes' }]} />
+                {/* En aportes no hay "faltantes": no se debe uno cada mes. */}
+                {!modoAportes && (
+                    <FiltroSelect label="Faltantes" icon={AlertTriangle} value={soloFaltantes ? 'si' : ''}
+                        onChange={(v) => setSoloFaltantes(v === 'si')}
+                        options={[{ value: 'si', label: 'Solo con faltantes' }]} />
+                )}
+                {/* Filtrar "socios activos" sobre una sola fila —la propia— no filtra nada; en la vista del socio no va. */}
+                {!mio && (
+                    <FiltroSelect label="Socios" icon={UserCheck} value={soloActivos ? 'activos' : ''}
+                        onChange={(v) => setSoloActivos(v === 'activos')}
+                        options={[{ value: 'activos', label: 'Solo activos' }]} />
+                )}
+            </BarraFiltros>
+
+            {/* ── Qué se está dejando fuera ──────────────────────────
+                Una cifra recortada por un filtro y un total legítimamente
+                pequeño se ven igual. Esa ambigüedad es la que hizo que
+                "$2.900.000" pasara por el total de aportes cuando el total
+                era $3.650.000 y había un filtro activo. Si algo filtra, se
+                dice aquí y se puede quitar de un clic (para quitarlos todos,
+                «Limpiar» en la barra). */}
+            {filtrosActivos.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 print:hidden">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+                        Mostrando {filas.length} de {datos?.data?.length ?? 0}
+                    </span>
+                    {filtrosActivos.map((fl) => (
+                        <button
+                            key={fl.etiqueta}
+                            onClick={fl.quitar}
+                            title={`Quitar: ${fl.etiqueta}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                        >
+                            {fl.etiqueta}
+                            <X className="h-3 w-3" />
+                        </button>
+                    ))}
                 </div>
-            </div>
+            )}
 
             {/* ── Tarjetas de resumen ────────────────────────────────── */}
             {/* Dos por fila en móvil: apiladas a lo ancho ocupaban 1.250px de
@@ -470,21 +552,21 @@ export default function SavingsMatrixPage({ mio = false }) {
                         icon={CalendarCheck}
                         titulo={modoAportes ? 'Aportes registrados' : 'Cobertura del período'}
                         valor={modoAportes
-                            ? filas.reduce((a, f) => a + f.meses.reduce((b, c) => b + (c.nAportes || 0), 0), 0).toLocaleString('es-CO')
+                            ? resumen.aportesRegistrados.toLocaleString('es-CO')
                             : `${resumen.cobertura.toFixed(1)}%`}
                         nota={modoAportes
-                            ? (mio ? 'Movimientos de aporte inicial tuyos' : 'Movimientos de aporte inicial en el período')
-                            : `${resumen.celdasExigibles - resumen.huecos} de ${resumen.celdasExigibles} ${mio ? 'meses cubiertos' : 'meses-socio cubiertos'}`}
+                            ? `${mio ? 'Movimientos de aporte inicial tuyos' : 'Movimientos de aporte inicial en el período'}${hayFoco ? ` · ${textoMeses}` : ''}`
+                            : `${resumen.celdasExigibles - resumen.huecos} de ${resumen.celdasExigibles} ${mio ? 'meses cubiertos' : 'meses-socio cubiertos'}${hayFoco ? ` · ${textoMeses}` : ''}`}
                         acento={modoAportes ? 'emerald' : (resumen.cobertura >= 95 ? 'emerald' : 'amber')}
                     />
                     <Tarjeta
                         icon={AlertTriangle}
                         titulo={modoAportes ? (mio ? 'Socios con aporte' : 'Socios que aportaron') : 'Meses sin aporte'}
                         valor={modoAportes
-                            ? `${filas.filter(f => (f.historicoAportes || 0) > 0).length} / ${filas.length}`
+                            ? `${resumen.sociosConAporte} / ${filas.length}`
                             : resumen.huecos.toLocaleString('es-CO')}
-                        nota={modoAportes ? 'Con aporte inicial registrado'
-                            : resumen.huecos > 0 ? 'Casillas rojas por revisar' : 'Ningún mes vencido sin aporte'}
+                        nota={modoAportes ? `Con aporte inicial registrado${hayFoco ? ` en ${textoMeses}` : ''}`
+                            : resumen.huecos > 0 ? `Casillas rojas por revisar${hayFoco ? ` en ${textoMeses}` : ''}` : `Ningún mes vencido sin aporte${hayFoco ? ` en ${textoMeses}` : ''}`}
                         acento={modoAportes ? 'emerald' : (resumen.huecos > 0 ? 'rose' : 'emerald')}
                         alerta={!modoAportes && resumen.huecos > 0}
                     />
@@ -498,7 +580,7 @@ export default function SavingsMatrixPage({ mio = false }) {
                             : `${resumen.alDia} / ${filas.length}`}
                         nota={mio
                             ? (resumen.alDia === filas.length ? 'Ningún mes vencido sin aporte' : 'Revisa los meses en rojo')
-                            : 'Sin ningún mes vencido en descubierto'}
+                            : `Sin ningún mes vencido en descubierto${hayFoco ? ` en ${textoMeses}` : ''}`}
                         acento={resumen.alDia === filas.length ? 'emerald' : 'amber'}
                     />
                     <Tarjeta
@@ -512,131 +594,24 @@ export default function SavingsMatrixPage({ mio = false }) {
                 </div>
             )}
 
-            {/* ── Filtros ────────────────────────────────────────────── */}
-            <div className="rounded-xl border border-ui-border bg-white p-3 shadow-card sm:p-4">
-                {/* En móvil los desplegables van a dos por fila: cada uno en su
-                    propia línea, con su rótulo encima, ocupaba media pantalla de
-                    controles antes de llegar a un solo dato. */}
-                <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap sm:gap-4">
-                    {/* Buscar entre una sola fila —la propia— no busca nada. */}
-                    {!mio && (
-                    <label className="col-span-2 sm:min-w-[240px] sm:flex-1">
-                        <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Socio, cédula o id</span>
-                        <div className="relative">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                            <input
-                                value={busqueda}
-                                onChange={(e) => setBusqueda(e.target.value)}
-                                placeholder="Buscar socio…"
-                                className="w-full rounded-lg border border-ui-border py-2 pl-9 pr-8 text-sm outline-none transition-colors focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
-                            />
-                            {busqueda && (
-                                <button onClick={() => setBusqueda('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700">
-                                    <X className="h-4 w-4" />
-                                </button>
-                            )}
-                        </div>
-                    </label>
-                    )}
-
-                    {/* Selección múltiple: se marcan los años y los meses que se quieran; vacío = todos. */}
-                    <div className="self-end">
-                        <MultiSelect label="Año" width="sm:w-48" selected={aniosSel ?? []} onChange={cambiarAnios}
-                            options={(datos?.anios || []).map((a) => ({ value: a, label: String(a) }))} />
-                    </div>
-
-                    <div className="self-end">
-                        <MultiSelect label="Mes" width="sm:w-48" selected={mesesFoco}
-                            onChange={(v) => setMesesFoco([...v].map(Number).sort((a, b) => a - b))}
-                            options={MESES_LARGOS.map((m, i) => ({ value: i + 1, label: m }))} />
-                    </div>
-
-                    <div className="col-span-2 sm:col-auto">
-                        <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Cifra</span>
-                        <div className="flex rounded-lg border border-ui-border p-0.5">
-                            {[['abonos', 'Abonos'], ['neto', 'Neto'], ['aportes', 'Aportes']].map(([v, etiqueta]) => (
-                                <button
-                                    key={v}
-                                    onClick={() => setModo(v)}
-                                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${modo === v ? 'bg-brand-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}
-                                >
-                                    {etiqueta}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2 pb-0.5">
-                        {[
-                            // En aportes no hay "faltantes": no se debe uno cada mes.
-                            ...(modoAportes ? [] : [[soloFaltantes, setSoloFaltantes, 'Solo con faltantes']]),
-                            // Filtrar "socios activos" sobre una sola fila —la
-                            // propia— no filtra nada; en la vista del socio no va.
-                            ...(mio ? [] : [[soloActivos, setSoloActivos, 'Solo socios activos']]),
-                        ].map(([valor, set, etiqueta]) => (
-                            <button
-                                key={etiqueta}
-                                onClick={() => set(!valor)}
-                                className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${valor
-                                    ? 'border-brand-primary bg-brand-primary/10 text-brand-primary'
-                                    : 'border-ui-border text-gray-600 hover:border-gray-300'}`}
-                            >
-                                {etiqueta}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                {/* ── Qué se está dejando fuera ──────────────────────────
-                    Una cifra recortada por un filtro y un total legítimamente
-                    pequeño se ven igual. Esa ambigüedad es la que hizo que
-                    "$2.900.000" pasara por el total de aportes cuando el total
-                    era $3.650.000 y había un filtro activo. Si algo filtra, se
-                    dice aquí y se puede quitar de un clic. */}
-                {filtrosActivos.length > 0 && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
-                            Mostrando {filas.length} de {datos?.data?.length ?? 0}
-                        </span>
-                        {filtrosActivos.map((fl) => (
-                            <button
-                                key={fl.etiqueta}
-                                onClick={fl.quitar}
-                                title={`Quitar: ${fl.etiqueta}`}
-                                className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100"
-                            >
-                                {fl.etiqueta}
-                                <X className="h-3 w-3" />
-                            </button>
-                        ))}
-                        <button
-                            onClick={limpiarFiltros}
-                            className="ml-auto text-[11px] font-bold text-amber-800 underline underline-offset-2 hover:text-amber-900"
-                        >
-                            Quitar todos
-                        </button>
-                    </div>
+            {/* Leyenda: sin ella la rejilla es un mosaico de colores sin significado. */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-ui-border bg-white px-3 py-2.5 text-xs text-gray-600 shadow-card sm:px-4">
+                <span className="font-semibold uppercase tracking-wider text-gray-500">Lectura</span>
+                {modoAportes ? (
+                    <>
+                        <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-emerald-500" /> mes en que se registró el aporte inicial</span>
+                        <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-gray-100 ring-1 ring-inset ring-gray-200" /> sin aporte ese mes — no es una falta: se paga una sola vez</span>
+                    </>
+                ) : (
+                    <>
+                        <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-emerald-700" /> por encima de lo habitual</span>
+                        <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-emerald-500" /> aporte habitual</span>
+                        <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-emerald-200" /> por debajo</span>
+                        <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-rose-500" /> mes vencido sin aporte</span>
+                        <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-gray-100 ring-1 ring-inset ring-gray-200" /> aún no vence</span>
+                        <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-amber-100 ring-1 ring-inset ring-amber-300" /> movimiento del fondo</span>
+                    </>
                 )}
-
-                {/* Leyenda: sin ella la rejilla es un mosaico de colores sin significado. */}
-                <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-ui-border pt-3 text-xs text-gray-600">
-                    <span className="font-semibold uppercase tracking-wider text-gray-500">Lectura</span>
-                    {modoAportes ? (
-                        <>
-                            <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-emerald-500" /> mes en que se registró el aporte inicial</span>
-                            <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-gray-100 ring-1 ring-inset ring-gray-200" /> sin aporte ese mes — no es una falta: se paga una sola vez</span>
-                        </>
-                    ) : (
-                        <>
-                            <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-emerald-700" /> por encima de lo habitual</span>
-                            <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-emerald-500" /> aporte habitual</span>
-                            <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-emerald-200" /> por debajo</span>
-                            <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-rose-500" /> mes vencido sin aporte</span>
-                            <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-gray-100 ring-1 ring-inset ring-gray-200" /> aún no vence</span>
-                            <span className="flex items-center gap-1.5"><i className="h-3.5 w-5 rounded-sm bg-amber-100 ring-1 ring-inset ring-amber-300" /> movimiento del fondo</span>
-                        </>
-                    )}
-                </div>
             </div>
 
             {/* ── La matriz ──────────────────────────────────────────── */}

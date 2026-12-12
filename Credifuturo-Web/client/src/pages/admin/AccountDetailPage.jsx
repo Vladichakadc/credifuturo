@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useUi } from '../../context/UiContext';
 import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
 import { 
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, 
     ResponsiveContainer, Cell, AreaChart, Area, LabelList,
@@ -755,21 +756,26 @@ const AccountDetailPage = () => {
                         </p>
                     )}
                 </div>
-                
-                <div className="flex items-center gap-3">
-                    {/* Filtro de Año */}
-                    <MultiSelect label="Año" icon={TrendingUp} width="w-44" selected={selectedYears} onChange={setSelectedYears}
-                        options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
+            </div>
 
+            {/* Filtros arriba de las tarjetas y gráficas: todo lo de abajo sigue el año marcado. */}
+            <BarraFiltros
+                activos={contarFiltros(selectedYears)}
+                onLimpiar={() => setSelectedYears([])}
+                nota={textoAnios}
+                acciones={(
                     <button
                         onClick={fetchData}
-                        className="p-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-400 hover:text-brand-primary transition-colors shadow-sm"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-500 shadow-sm transition-colors hover:bg-gray-50 hover:text-brand-primary"
                         title="Actualizar datos"
                     >
-                        <RefreshCw className="h-4 w-4" />
+                        <RefreshCw className="h-4 w-4" /> Actualizar
                     </button>
-                </div>
-            </div>
+                )}
+            >
+                <MultiSelect label="Año" icon={TrendingUp} selected={selectedYears} onChange={setSelectedYears}
+                    options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
+            </BarraFiltros>
 
             {/* Permanent Chart Section (DUAL) */}
             {userStats.totalAhorradoGeneral > 0 && (
@@ -820,7 +826,9 @@ const AccountDetailPage = () => {
 
                     <div className="mt-4 mb-2 flex items-center gap-2 px-1">
                         <div className="h-px bg-gray-100 flex-1" />
-                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Resumen Histórico del Socio</span>
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">
+                            {selectedYears.length === 0 ? 'Resumen Histórico del Socio' : 'Resumen por estado · años marcados'}
+                        </span>
                         <div className="h-px bg-gray-100 flex-1" />
                     </div>
 
@@ -830,6 +838,7 @@ const AccountDetailPage = () => {
                                 key={i}
                                 title={card.title}
                                 value={card.value}
+                                description={card.description}
                                 icon={card.icon}
                                 color={card.color}
                                 bgColor={card.bgColor}

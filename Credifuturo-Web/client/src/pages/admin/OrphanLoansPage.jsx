@@ -5,6 +5,7 @@ import { AlertTriangle, Search, User, Loader2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input, Label } from '../../components/ui/Input';
 import { pesos } from '../../utils/pesos';
+import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 
 const OrphanLoansPage = () => {
     const { toast } = useUi();
@@ -15,6 +16,9 @@ const OrphanLoansPage = () => {
     const [match, setMatch] = useState(null);
     const [searching, setSearching] = useState(false);
     const [saving, setSaving] = useState(false);
+    // Filtros de la lista (no existían): préstamo y estado. Recortan la tabla y el conteo de arriba.
+    const [busqueda, setBusqueda] = useState('');
+    const [filtroEstado, setFiltroEstado] = useState('');
 
     const fetchOrphans = async () => {
         setLoading(true);
@@ -61,6 +65,15 @@ const OrphanLoansPage = () => {
         }
     };
 
+    const estados = [...new Set(orphans.map(o => (o.estado || '').trim()).filter(Boolean))].sort();
+    const q = busqueda.trim().toLowerCase();
+    const visibles = orphans.filter(o =>
+        (!q || `${o.id} ${o.idVm || ''}`.toLowerCase().includes(q)) &&
+        (!filtroEstado || (o.estado || '').trim() === filtroEstado)
+    );
+    const nFiltros = contarFiltros(busqueda, filtroEstado);
+    const limpiarFiltros = () => { setBusqueda(''); setFiltroEstado(''); };
+
     return (
         <div className="space-y-6">
             <div>
@@ -73,10 +86,17 @@ const OrphanLoansPage = () => {
                 </p>
             </div>
 
+            <BarraFiltros activos={nFiltros} onLimpiar={limpiarFiltros}>
+                <CampoBusqueda value={busqueda} onChange={setBusqueda} placeholder="ID o idVm del préstamo…" label="Buscar préstamo" />
+                <FiltroSelect label="Estado" value={filtroEstado} onChange={setFiltroEstado} options={estados} />
+            </BarraFiltros>
+
             <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
                 <div className="px-5 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
                     <p className="text-sm font-semibold text-gray-700">
-                        {loading ? 'Cargando...' : `${orphans.length} préstamo(s) sin asignar`}
+                        {loading ? 'Cargando...' : nFiltros > 0
+                            ? `${visibles.length} de ${orphans.length} préstamo(s) sin asignar`
+                            : `${orphans.length} préstamo(s) sin asignar`}
                     </p>
                 </div>
                 {loading ? (
@@ -86,6 +106,10 @@ const OrphanLoansPage = () => {
                 ) : orphans.length === 0 ? (
                     <div className="py-12 text-center text-gray-400 text-sm">
                         🎉 No hay préstamos huérfanos. Todos los registros tienen socio asignado.
+                    </div>
+                ) : visibles.length === 0 ? (
+                    <div className="py-12 text-center text-gray-400 text-sm">
+                        Ningún préstamo coincide con los filtros.
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
@@ -102,7 +126,7 @@ const OrphanLoansPage = () => {
                                 </tr>
                             </thead>
                             <tbody>
-                                {orphans.map((o, i) => (
+                                {visibles.map((o, i) => (
                                     <tr key={o.id} className={`border-t border-gray-100 ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
                                         <td className="px-3 py-2.5 font-mono text-gray-500">{o.id}</td>
                                         <td className="px-3 py-2.5 font-bold text-gray-700">{o.idVm || '—'}</td>

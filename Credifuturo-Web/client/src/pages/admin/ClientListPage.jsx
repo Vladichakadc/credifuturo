@@ -3,8 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiWithRetry } from '../../config/api';
 import api from '../../config/api';
 import {
-    Search, RefreshCw, Users, AlertTriangle, Inbox, Download, ChevronLeft, ChevronRight,
-    Filter, Building2, Tag, Award, PercentDiamond, XCircle, MoreVertical, Eye, Pencil, PowerOff, Power
+    RefreshCw, Users, AlertTriangle, Inbox, Download, ChevronLeft, ChevronRight,
+    Building2, Tag, Award, PercentDiamond, MoreVertical, Eye, Pencil, PowerOff, Power
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
@@ -14,6 +14,7 @@ import ListHeader from '../../components/admin/ListHeader';
 import StatusMultiSelect from '../../components/admin/StatusMultiSelect';
 import PillSingleSelect from '../../components/admin/PillSingleSelect';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 import { exportToExcel, formatDate } from '../../utils/excelUtils';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 
@@ -177,7 +178,7 @@ const RowActions = ({ client, onView, onEdit, onToggleStatus }) => {
 const ClientListPage = () => {
     const { toast } = useUi();
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     // States
     const [clients, setClients] = useState([]);
@@ -231,11 +232,18 @@ const ClientListPage = () => {
     const availableFundador = useMemo(() => uniqueSorted('socioFundador'), [clients]);
     const availableCiudades = useMemo(() => uniqueSorted('ciudad'), [clients]);
 
-    const activeFilterCount =
-        statusSel.length + tipoSel.length + (fundadorSel ? 1 : 0) + (ciudadSel ? 1 : 0) + (soloSinTasa ? 1 : 0);
+    const activeFilterCount = contarFiltros(statusSel, tipoSel, fundadorSel, ciudadSel, soloSinTasa, searchTerm);
 
+    // Limpiar devuelve la lista a su estado inicial: todos los filtros, la búsqueda, la página y el
+    // `?status=` con que se pudo llegar desde otra pantalla (si no, volvería a aplicarse al recargar).
     const clearFilters = () => {
         setStatusSel([]); setTipoSel([]); setFundadorSel(''); setCiudadSel(''); setSoloSinTasa(false); setSearchTerm('');
+        setCurrentPage(1);
+        if (searchParams.has('status')) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('status');
+            setSearchParams(next, { replace: true });
+        }
     };
 
     // Filtrado client-side (búsqueda + facetas)
@@ -424,35 +432,26 @@ const ClientListPage = () => {
                         className="mb-0"
                     />
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                    <Button variant="secondary" onClick={handleExport} title="Exportar a Excel" className="px-3">
-                        <Download className="h-4 w-4 sm:mr-2" />
-                        <span className="hidden sm:inline">Exportar</span>
-                    </Button>
-                    <Button variant="ghost" onClick={fetchClients} title="Recargar datos" className="px-2.5">
-                        <RefreshCw className="h-4 w-4" />
-                    </Button>
-                </div>
             </div>
 
-            {/* Barra de filtros multi-faceta */}
-            <div className="flex flex-wrap items-center gap-3">
-                <div className="relative flex-1 min-w-[220px] max-w-sm">
-                    <div className="flex items-center gap-2 bg-white px-4 rounded-xl border-2 border-gray-200/80 shadow-sm transition-all hover:shadow-lg hover:border-gray-300 h-11">
-                        <Search className="h-4 w-4 text-gray-400" />
-                        <input
-                            id="search-clients"
-                            aria-label="Buscar socio"
-                            type="text"
-                            placeholder="Buscar socio..."
-                            className="w-full bg-transparent border-none focus:ring-0 text-sm font-medium text-gray-800 placeholder:text-gray-400 p-0"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
-                    </div>
-                </div>
-
+            {/* Todos los filtros en una barra, arriba de la tabla (pedido del gerente, 12 dic 2026). */}
+            <BarraFiltros
+                activos={activeFilterCount}
+                onLimpiar={clearFilters}
+                nota={`${filteredClients.length} de ${clients.length} socios`}
+                acciones={(
+                    <>
+                        <Button variant="secondary" onClick={handleExport} title="Exportar a Excel" className="h-9 px-3">
+                            <Download className="h-4 w-4 sm:mr-2" />
+                            <span className="hidden sm:inline">Exportar</span>
+                        </Button>
+                        <Button variant="ghost" onClick={fetchClients} title="Recargar datos" className="h-9 px-2.5">
+                            <RefreshCw className="h-4 w-4" />
+                        </Button>
+                    </>
+                )}
+            >
+                <CampoBusqueda value={searchTerm} onChange={setSearchTerm} placeholder="Buscar socio..." label="Buscar socio" />
                 <StatusMultiSelect
                     options={availableStatuses}
                     selectedValues={statusSel}
@@ -487,27 +486,14 @@ const ClientListPage = () => {
                         icon={Building2}
                     />
                 )}
-                <button
-                    onClick={() => setSoloSinTasa(v => !v)}
-                    className={`inline-flex items-center gap-2 px-4 rounded-xl border-2 shadow-sm transition-all h-11 text-sm font-bold ${
-                        soloSinTasa
-                            ? 'bg-amber-500 border-amber-500 text-white hover:bg-amber-600'
-                            : 'bg-white border-gray-200/80 text-gray-600 hover:border-amber-300 hover:text-amber-700'
-                    }`}
-                    title="Mostrar solo socios sin tasa de préstamo efectiva"
-                >
-                    <PercentDiamond className="h-4 w-4" /> Sin tasa
-                </button>
-
-                {activeFilterCount > 0 && (
-                    <button
-                        onClick={clearFilters}
-                        className="inline-flex items-center gap-1.5 px-3 h-11 rounded-xl text-sm font-semibold text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
-                    >
-                        <XCircle className="h-4 w-4" /> Limpiar ({activeFilterCount})
-                    </button>
-                )}
-            </div>
+                <FiltroSelect
+                    label="Tasa"
+                    icon={PercentDiamond}
+                    value={soloSinTasa ? 'sin' : ''}
+                    onChange={(v) => setSoloSinTasa(v === 'sin')}
+                    options={[{ value: 'sin', label: 'Sin tasa efectiva' }]}
+                />
+            </BarraFiltros>
 
             {/* EMPTY STATE */}
             {filteredClients.length === 0 && !loading ? (
@@ -518,11 +504,11 @@ const ClientListPage = () => {
                         </div>
                         <h3 className="text-lg font-semibold text-gray-900 mb-1">Sin registros</h3>
                         <p className="text-gray-500 text-sm">
-                            {activeFilterCount > 0 || searchTerm
+                            {activeFilterCount > 0
                                 ? 'No se encontraron socios que coincidan con los filtros aplicados.'
                                 : 'No hay socios registrados en el sistema.'}
                         </p>
-                        {(activeFilterCount > 0 || searchTerm) && (
+                        {activeFilterCount > 0 && (
                             <Button variant="ghost" onClick={clearFilters} className="mt-4 text-brand-primary hover:text-brand-dark">
                                 Limpiar filtros
                             </Button>

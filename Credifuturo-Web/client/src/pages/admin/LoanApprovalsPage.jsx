@@ -12,6 +12,7 @@ import {
     Vote, Calculator, Inbox, History, Banknote, ShieldCheck
 } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
+import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 
 const fmt = pesos;
 const fmtFecha = (d) => d ? new Date(d).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -33,6 +34,9 @@ const LoanApprovalsPage = () => {
     const [loadingAnalysis, setLoadingAnalysis] = useState(false);
     const [aprobando, setAprobando] = useState(false);
     const [notaGerente, setNotaGerente] = useState('');
+    // Filtros (no existían): buscar el socio y, en el Historial, la decisión. Recortan la lista y el detalle.
+    const [busqueda, setBusqueda] = useState('');
+    const [estadoHist, setEstadoHist] = useState('');
 
     const fetchRequests = async (keepSelection = true) => {
         setLoading(true);
@@ -52,7 +56,20 @@ const LoanApprovalsPage = () => {
 
     useEffect(() => { fetchRequests(false); }, [viewMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const selected = requests.find(r => r.id === selectedId) || null;
+    const nombreDe = (r) => {
+        const c = r?.Client;
+        return `${c?.name || ''} ${c?.surname1 || ''} ${c?.surname2 || ''} ${c?.cedula || ''}`.toLowerCase();
+    };
+    const q = busqueda.trim().toLowerCase();
+    const visibles = requests.filter(r =>
+        (!q || nombreDe(r).includes(q)) &&
+        (viewMode !== 'history' || !estadoHist || r.status === estadoHist)
+    );
+    const nFiltros = contarFiltros(busqueda, viewMode === 'history' ? estadoHist : '');
+    const limpiarFiltros = () => { setBusqueda(''); setEstadoHist(''); };
+
+    // El detalle sólo muestra una solicitud que siga en la lista filtrada.
+    const selected = visibles.find(r => r.id === selectedId) || null;
 
     useEffect(() => {
         if (!selected || viewMode !== 'pending') { setAnalysis(null); return; }
@@ -112,6 +129,22 @@ const LoanApprovalsPage = () => {
                 </button>
             </div>
 
+            <BarraFiltros
+                activos={nFiltros}
+                onLimpiar={limpiarFiltros}
+                nota={nFiltros > 0 ? `${visibles.length} de ${requests.length} solicitudes` : undefined}
+            >
+                <CampoBusqueda value={busqueda} onChange={setBusqueda} placeholder="Socio o cédula…" label="Buscar socio o cédula" />
+                {viewMode === 'history' && (
+                    <FiltroSelect
+                        label="Decisión"
+                        value={estadoHist}
+                        onChange={setEstadoHist}
+                        options={['approved', 'disbursed', 'rejected'].map(k => ({ value: k, label: ESTADO_BADGE[k].label }))}
+                    />
+                )}
+            </BarraFiltros>
+
             {viewMode === 'history' ? (
                 <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
                     {loading ? (
@@ -119,10 +152,10 @@ const LoanApprovalsPage = () => {
                             <Loader2 className="h-5 w-5 animate-spin" />
                             <span className="text-sm">Cargando...</span>
                         </div>
-                    ) : requests.length === 0 ? (
+                    ) : visibles.length === 0 ? (
                         <div className="text-center py-12 text-gray-400 px-4">
                             <History className="h-10 w-10 mx-auto mb-2 opacity-30" />
-                            <p className="text-sm font-medium">Aún no hay solicitudes revisadas.</p>
+                            <p className="text-sm font-medium">{requests.length === 0 ? 'Aún no hay solicitudes revisadas.' : 'Ninguna solicitud coincide con los filtros.'}</p>
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
@@ -140,7 +173,7 @@ const LoanApprovalsPage = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-50">
-                                    {requests.map(r => {
+                                    {visibles.map(r => {
                                         const badge = ESTADO_BADGE[r.status] || ESTADO_BADGE.rejected;
                                         const votos = r.BoardVotes || [];
                                         return (
@@ -206,7 +239,7 @@ const LoanApprovalsPage = () => {
                 <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
                     <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
                         <p className="text-xs font-black uppercase tracking-widest text-gray-500">
-                            Pendientes ({requests.length})
+                            Pendientes ({nFiltros > 0 ? `${visibles.length} de ${requests.length}` : requests.length})
                         </p>
                     </div>
                     {loading ? (
@@ -214,14 +247,14 @@ const LoanApprovalsPage = () => {
                             <Loader2 className="h-5 w-5 animate-spin" />
                             <span className="text-sm">Cargando...</span>
                         </div>
-                    ) : requests.length === 0 ? (
+                    ) : visibles.length === 0 ? (
                         <div className="text-center py-12 text-gray-400 px-4">
                             <Inbox className="h-10 w-10 mx-auto mb-2 opacity-30" />
-                            <p className="text-sm font-medium">No hay solicitudes pendientes.</p>
+                            <p className="text-sm font-medium">{requests.length === 0 ? 'No hay solicitudes pendientes.' : 'Ninguna solicitud coincide con la búsqueda.'}</p>
                         </div>
                     ) : (
                         <div className="max-h-[70vh] overflow-y-auto divide-y divide-gray-50">
-                            {requests.map(r => (
+                            {visibles.map(r => (
                                 <button
                                     key={r.id}
                                     onClick={() => setSelectedId(r.id)}

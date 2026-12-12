@@ -15,6 +15,7 @@ import nuLogo from '../../assets/nu-logo.png';
 import nuBg from '../../assets/nu-bg.png';
 import logo from '../../assets/logo.jpg';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
+import BarraFiltros, { FiltroSelect } from '../../components/ui/BarraFiltros';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import FinancialChart from '../../components/admin/FinancialChart';
 import BandaFondo from '../../components/admin/BandaFondo';
@@ -439,6 +440,13 @@ const PenaltyModal = ({ details, onClose }) => {
 // pages/admin/FinancialIntelligencePage.jsx, la página dedicada para
 // socios, sin duplicar ~1160 líneas entre los dos archivos.
 
+// Qué sigue a cada filtro. Todas las tarjetas salen de GET /admin/dashboard-stats, que recibe los dos filtros,
+// pero el servidor no aplica los dos a todas las cifras; se dice aquí y en la tarjeta para que nadie lea una
+// cifra quieta como si hubiera seguido el filtro (pedido del gerente, 12 dic 2026).
+const NOTA_FILTROS = 'Los años cambian la cartera, los desembolsos, el recaudo, los intereses y la caja. '
+    + 'Los ahorros, aportes, patrimonio y recargos cuentan todos los años (o el año en curso, si así lo dice la tarjeta). '
+    + 'La mora de cartera y el rendimiento NU son de todo el fondo y no cambian con ningún filtro.';
+
 // ─── Dashboard Home ───────────────────────────────────────────────────────────
 const DashboardHome = () => {
     const { esVisible } = useVisibilidad();
@@ -653,6 +661,20 @@ const DashboardHome = () => {
         const interval = setInterval(() => { fetchStats(); fetchYearCmp(); }, 30000);
         return () => clearInterval(interval);
     }, [fetchStats, fetchYearCmp]);
+
+    // ── Filtros (pedido del gerente, 12 dic 2026) ──────────────────────────────
+    // Los dos van a GET /admin/dashboard-stats, que alimenta todas las tarjetas. El estado arranca en «Activo»
+    // y los años en el período por defecto del fondo; «Limpiar» vuelve a los dos.
+    const ESTADO_POR_DEFECTO = 'Activo';
+    const TODOS_LOS_SOCIOS = '__todos__';
+    const filtrosActivos = (statusFilter !== ESTADO_POR_DEFECTO ? 1 : 0) + (aniosFondo.esPorDefecto ? 0 : 1);
+    // Con «Todos», el servidor sigue sumando ahorros y aportes sólo de los activos (effectiveClientWhere).
+    const etiquetaSociosAhorro = statusFilter === 'Todos' || statusFilter === ESTADO_POR_DEFECTO
+        ? 'socios activos' : `socios en estado ${statusFilter}`;
+    const limpiarFiltros = () => {
+        setStatusFilter(ESTADO_POR_DEFECTO);
+        aniosFondo.restablecer();
+    };
 
     const handleCardClick = (path, params = {}) => {
         const queryParams = new URLSearchParams(params);
@@ -1081,81 +1103,83 @@ const DashboardHome = () => {
                         </span>
                     </div>
                 </div>
+            </div>
 
-                <div className="flex flex-col sm:flex-row gap-3 items-center" data-html2canvas-ignore="true">
-                    {/* Status Filter */}
-                    {isAdmin && (
-                        <div className="inline-flex items-center gap-2 bg-gradient-to-r from-emerald-50 to-green-50 px-6 py-3 rounded-xl border-2 border-emerald-200/80 shadow-sm transition-all hover:shadow-lg hover:border-emerald-300">
-                            <Users className="h-4 w-4 text-emerald-600 flex-shrink-0" />
-                            <select
-                                id="status-filter"
-                                aria-label="Filtrar por estado de socio"
-                                value={statusFilter}
-                                onChange={(e) => setStatusFilter(e.target.value)}
-                                className="text-sm font-bold text-emerald-900 bg-transparent border-none focus:ring-0 cursor-pointer outline-none p-0"
-                            >
-                                <option value="Todos">Todos los Socios</option>
-                                {availableStatuses.map(s => (
-                                    <option key={s} value={s}>{s}</option>
-                                ))}
-                            </select>
-                        </div>
-                    )}
-
-                    {/* Year Multi-Select Filter */}
-                    <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
-
-                    <button
-                        onClick={handleGenerateReport}
-                        disabled={generatingPdf || loading}
-                        className={`
-                            inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm
-                            shadow-lg shadow-emerald-500/20 hover:shadow-xl hover:shadow-emerald-500/30 
-                            transition-all duration-300 shrink-0
-                            ${generatingPdf || loading
-                                ? 'bg-emerald-500/60 text-white cursor-not-allowed'
-                                : 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white hover:from-emerald-600 hover:to-emerald-700 active:scale-[0.97] border border-emerald-700/50'
-                            }
-                        `}
-                    >
-                        {generatingPdf
-                            ? <><RefreshCw className="h-4 w-4 animate-spin" /> Generando...</>
-                            : <><FileDown className="h-4 w-4" /> Generar Informe</>
-                        }
-                    </button>
-
-                    {isAdmin && (
+            {/* ── Filtros: arriba de todas las tarjetas, porque mandan sobre todas ──
+                El estado de socio sólo lo ve el administrador; el socio que entra por «Nuestro Fondo» ve
+                siempre los socios activos. «Generar Informe» y la revisión de la base son acciones. */}
+            <BarraFiltros
+                activos={filtrosActivos}
+                onLimpiar={limpiarFiltros}
+                nota={NOTA_FILTROS}
+                acciones={(
+                    <>
                         <button
-                            id="save-db-button"
-                            onClick={handleSaveChanges}
-                            disabled={saving}
+                            onClick={handleGenerateReport}
+                            disabled={generatingPdf || loading}
                             className={`
-                                inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-sm
-                                shadow-lg shadow-brand-primary/20 hover:shadow-xl hover:shadow-brand-primary/30
+                                inline-flex h-9 items-center gap-2 px-4 rounded-xl font-semibold text-sm
+                                shadow-sm 
                                 transition-all duration-300 shrink-0
-                                ${saving
-                                    ? 'bg-brand-primary/60 text-white cursor-not-allowed'
-                                    : 'bg-gradient-to-br from-brand-primary to-brand-dark text-white hover:bg-brand-dark active:scale-[0.97] border border-brand-dark/50'
+                                ${generatingPdf || loading
+                                    ? 'bg-emerald-500/60 text-white cursor-not-allowed'
+                                    : 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white hover:from-emerald-600 hover:to-emerald-700 active:scale-[0.97] border border-emerald-700/50'
                                 }
                             `}
                         >
-                            {/* Este botón tuvo dos vidas en falso. Primero decía "Guardar
-                                Cambios en la Base de Datos" y no guardaba nada; después
-                                pasó a decir "Revisar" y solo contaba registros, así que
-                                quien lo pulsaba esperando que los cálculos quedaran al día
-                                veía todo igual. Ahora hace lo que dice: POST /validate-db
-                                aplica los abonos a capital sin propagar, cierra los
-                                préstamos ya pagos, alinea el estado de las cuotas con su
-                                préstamo y refresca la foto del score — y el modal muestra
-                                qué cambió y qué quedó para decidir a mano. */}
-                            {saving
-                                ? <><RefreshCw className="h-4 w-4 animate-spin" /> Revisando y actualizando...</>
-                                : <><Database className="h-4 w-4" /> Revisar y Actualizar la Base</>
+                            {generatingPdf
+                                ? <><RefreshCw className="h-4 w-4 animate-spin" /> Generando...</>
+                                : <><FileDown className="h-4 w-4" /> Generar Informe</>
                             }
                         </button>
-                    )}
-                </div>
-            </div>
+                        {isAdmin && (
+                            <button
+                                id="save-db-button"
+                                onClick={handleSaveChanges}
+                                disabled={saving}
+                                className={`
+                                    inline-flex h-9 items-center gap-2 px-4 rounded-xl font-semibold text-sm
+                                    shadow-sm
+                                    transition-all duration-300 shrink-0
+                                    ${saving
+                                        ? 'bg-brand-primary/60 text-white cursor-not-allowed'
+                                        : 'bg-gradient-to-br from-brand-primary to-brand-dark text-white hover:bg-brand-dark active:scale-[0.97] border border-brand-dark/50'
+                                    }
+                                `}
+                            >
+                                {/* Este botón tuvo dos vidas en falso. Primero decía "Guardar
+                                    Cambios en la Base de Datos" y no guardaba nada; después
+                                    pasó a decir "Revisar" y solo contaba registros, así que
+                                    quien lo pulsaba esperando que los cálculos quedaran al día
+                                    veía todo igual. Ahora hace lo que dice: POST /validate-db
+                                    aplica los abonos a capital sin propagar, cierra los
+                                    préstamos ya pagos, alinea el estado de las cuotas con su
+                                    préstamo y refresca la foto del score — y el modal muestra
+                                    qué cambió y qué quedó para decidir a mano. */}
+                                {saving
+                                    ? <><RefreshCw className="h-4 w-4 animate-spin" /> Revisando y actualizando...</>
+                                    : <><Database className="h-4 w-4" /> Revisar y Actualizar la Base</>
+                                }
+                            </button>
+                        )}
+                    </>
+                )}
+            >
+                {isAdmin && (
+                    <FiltroSelect
+                        label="Socios"
+                        icon={Users}
+                        value={statusFilter === ESTADO_POR_DEFECTO ? '' : statusFilter === 'Todos' ? TODOS_LOS_SOCIOS : statusFilter}
+                        onChange={(v) => setStatusFilter(!v ? ESTADO_POR_DEFECTO : v === TODOS_LOS_SOCIOS ? 'Todos' : v)}
+                        todos={ESTADO_POR_DEFECTO}
+                        options={[
+                            { value: TODOS_LOS_SOCIOS, label: 'Todos los socios' },
+                            ...availableStatuses.filter(st => st !== ESTADO_POR_DEFECTO).map(st => ({ value: st, label: st })),
+                        ]}
+                    />
+                )}
+                <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
+            </BarraFiltros>
 
             {/* ── Primera macro-zona: el estado general del fondo, primero. Antes esta
                 tarjeta vivía debajo de cuatro secciones de indicadores sueltos —
@@ -1233,7 +1257,7 @@ const DashboardHome = () => {
                     <StatCard
                         title="Ahorros Mensuales"
                         value={loading ? '...' : `${pesos(stats?.totalSavings || 0)}`}
-                        description="Abonos acumulados · socios activos"
+                        description={`Abonos acumulados · ${etiquetaSociosAhorro} · todos los años`}
                         icon={PiggyBank}
                         color={COLOR_CONCEPTO.ahorro.texto}
                         onClick={() => handleCardClick('/admin/savings/list', { type: 'Mensual' })}
@@ -1241,7 +1265,7 @@ const DashboardHome = () => {
                     <StatCard
                         title="Base Patrimonial"
                         value={loading ? '...' : `${pesos(stats?.totalInitialContributions || 0)}`}
-                        description="Capital inicial de socios activos"
+                        description={`Capital inicial · ${etiquetaSociosAhorro} · todos los años`}
                         icon={Database}
                         color={COLOR_CONCEPTO.aporte.texto}
                         onClick={() => handleCardClick('/admin/contributions/initial-list')}
@@ -1249,7 +1273,7 @@ const DashboardHome = () => {
                     <StatCard
                         title="Patrimonio de Socios"
                         value={loading ? '...' : `${pesos(stats?.totalAhorradoGeneral || 0)}`}
-                        description="Ahorros + aportes consolidados"
+                        description="Ahorros + aportes consolidados · todos los años"
                         icon={PiggyBank}
                         color={COLOR_CONCEPTO.ahorro.texto}
                         onClick={() => handleCardClick('/admin/savings/list')}
@@ -1316,7 +1340,7 @@ const DashboardHome = () => {
                     <StatCard
                         title="Mora de Cartera"
                         value={loading ? '...' : `${pesos(stats?.moraCarteraEP || 0)}`}
-                        description="Cuotas con vencimiento superado"
+                        description="Cuotas vencidas · todo el fondo, no cambia con los filtros"
                         icon={AlertTriangle}
                         color={COLOR_CONCEPTO.mora.texto}
                         customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)"
@@ -1351,7 +1375,7 @@ const DashboardHome = () => {
                     <StatCard
                         title="Intereses Pendientes"
                         value={loading ? '...' : `${pesos(Math.max(0, (stats?.totalIntereses || 0) - (stats?.totalInteresesPagados || 0)))}`}
-                        description="Por recaudar al cierre del año"
+                        description="Por recaudar en los años marcados"
                         icon={Clock}
                         color={COLOR_CONCEPTO.ganancia.texto}
                         customBg="linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%)"
@@ -1378,7 +1402,7 @@ const DashboardHome = () => {
                         <StatCard
                             title="Rendimiento Cuenta NU"
                             value={loading ? '...' : `${pesos(stats?.rentabilidadCajaNU || 0)}`}
-                            description={isAdmin ? 'Clic para actualizar el valor' : 'Intereses generados por depósitos'}
+                            description={isAdmin ? 'Valor único del fondo · clic para actualizarlo' : 'Valor único del fondo · no cambia con los filtros'}
                             icon={nuLogo}
                             customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
                             isDark={false}

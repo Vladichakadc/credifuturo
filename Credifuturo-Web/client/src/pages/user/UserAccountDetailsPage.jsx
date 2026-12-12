@@ -19,6 +19,7 @@ import html2canvas from 'html2canvas';
 import AccountSummaryPDF from './AccountSummaryPDF';
 import { pesos, pesosOGuion } from '../../utils/pesos';
 import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
 
 // ─── Vertical Stat Card ───────────────────────────────────────────────────────
 const VerticalStatCard = ({ title, value, description, icon: Icon, color, bgColor, active, onClick }) => {
@@ -1008,32 +1009,41 @@ const UserAccountDetailsPage = () => {
                         </p>
                     )}
                 </div>
+            </div>
 
-                <div className="flex items-center gap-3">
+            {/* Filtros arriba, antes de las gráficas y las tarjetas: todas las cifras de la página
+                (tarjetas, estados, gráficas, detalle y PDF) salen de los años marcados. */}
+            <BarraFiltros
+                activos={contarFiltros(selectedYears)}
+                onLimpiar={() => setSelectedYears([])}
+                nota={selectedYears.length > 0 ? `${filteredSavings.length} de ${rawSavings.length} ahorros · ${filteredAportes.length} de ${rawAportes.length} aportes` : undefined}
+                acciones={<>
                     <button
+                        type="button"
                         onClick={handleGeneratePdf}
                         disabled={isGeneratingPdf}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-500 hover:text-red-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-wait"
+                        className="inline-flex h-9 items-center gap-2 rounded-xl border border-red-200 bg-white px-3 text-red-500 shadow-sm transition-colors hover:bg-red-50 hover:text-red-700 disabled:cursor-wait disabled:opacity-50"
                         title="Descargar Resumen en PDF"
                     >
                         {isGeneratingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
                         <span className="text-sm font-bold">{isGeneratingPdf ? 'Generando...' : 'PDF'}</span>
                     </button>
-
-                    {/* Filtro de Año: selección múltiple, se pueden marcar varios años; vacío = todos. */}
-                    <MultiSelect label="Año" width="sm:w-44" selected={selectedYears}
-                        onChange={(v) => setSelectedYears([...v].map(String))}
-                        options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
-
                     <button
+                        type="button"
                         onClick={fetchData}
-                        className="p-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-400 hover:text-brand-primary transition-colors shadow-sm"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-400 shadow-sm transition-colors hover:bg-gray-50 hover:text-brand-primary"
                         title="Actualizar datos"
+                        aria-label="Actualizar datos"
                     >
                         <RefreshCw className="h-4 w-4" />
                     </button>
-                </div>
-            </div>
+                </>}
+            >
+                {/* Filtro de Año: selección múltiple, se pueden marcar varios años; vacío = todos. */}
+                <MultiSelect label="Año" selected={selectedYears}
+                    onChange={(v) => setSelectedYears([...v].map(String))}
+                    options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
+            </BarraFiltros>
 
             {/* Permanent Chart Section (DUAL) */}
             {userStats.totalAhorradoGeneral > 0 && (
@@ -1080,7 +1090,7 @@ const UserAccountDetailsPage = () => {
 
                     <div className="mt-4 mb-2 flex items-center gap-2 px-1">
                         <div className="h-px bg-gray-100 flex-1" />
-                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">Resumen Histórico del Socio</span>
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest whitespace-nowrap">{selectedYears.length === 0 ? 'Resumen Histórico del Socio' : 'Resumen del Socio · años marcados'}</span>
                         <div className="h-px bg-gray-100 flex-1" />
                     </div>
 
@@ -1090,6 +1100,7 @@ const UserAccountDetailsPage = () => {
                                 key={i}
                                 title={card.title}
                                 value={card.value}
+                                description={card.description}
                                 icon={card.icon}
                                 color={card.color}
                                 bgColor={card.bgColor}

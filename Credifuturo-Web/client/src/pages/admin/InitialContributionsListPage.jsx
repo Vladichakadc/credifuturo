@@ -3,9 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import api from '../../config/api';
 import { notifyUpdate } from '../../utils/sync';
 import {
-    Search, RefreshCw, AlertTriangle, Inbox, Download,
+    RefreshCw, AlertTriangle, Inbox, Download,
     Edit, Trash2, DollarSign, Users, Hash, TrendingUp,
-    Filter, X
+    Filter
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
@@ -17,6 +17,7 @@ import {
 } from 'recharts';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 import { pesos } from '../../utils/pesos';
 
 // ─── Paleta corporativa ────────────────────────────────────────────────────────
@@ -165,6 +166,7 @@ const InitialContributionsListPage = () => {
     const [currentPage, setCurrentPage] = useState(1);
 
     useEffect(() => { setCurrentPage(1); }, [search, yearFilter]);
+    const limpiar = () => { setSearch(''); setYearFilter([]); setCurrentPage(1); };
 
     const fetchData = useCallback(async () => {
         setLoading(true); setError(null);
@@ -213,8 +215,10 @@ const InitialContributionsListPage = () => {
         const chartData = Object.entries(yearMap)
             .sort(([a],[b]) => +a - +b)
             .map(([yr, val]) => ({ yr, val }));
-        return { totalAmount, uniqueClients, count: active.length, chartData };
-    }, [active]);
+        // Años con actividad en lo que se está mirando (antes salía de todos los registros y no cambiaba con los filtros).
+        const aniosConActividad = new Set(filtered.map(i => i.year).filter(Boolean)).size;
+        return { totalAmount, uniqueClients, count: active.length, chartData, aniosConActividad };
+    }, [active, filtered]);
 
     const { sortedData, sortConfig, handleSort } = useSortTable(filtered);
     const totalPages = Math.max(1, Math.ceil(sortedData.length / ITEMS_PER_PAGE));
@@ -306,12 +310,38 @@ const InitialContributionsListPage = () => {
         <div className="space-y-6">
 
             {/* ══════════════════════════════════════════════════════
-                BARRA DE CIFRAS Y ACCIONES
+                FILTROS — arriba de todo: las cifras, las tarjetas, la
+                gráfica y la tabla salen de las filas filtradas
+            ══════════════════════════════════════════════════════ */}
+            <BarraFiltros
+                activos={contarFiltros(search, yearFilter)}
+                onLimpiar={limpiar}
+                nota={`${filtered.length} de ${data.length} registros`}
+                acciones={<>
+                    <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+                        onClick={handleExport}
+                        className="flex items-center gap-2 px-4 h-9 rounded-xl text-sm font-bold bg-brand-primary hover:bg-brand-dark text-white transition-colors">
+                        <Download className="h-4 w-4" /> Exportar
+                    </motion.button>
+                    <motion.button whileHover={{ rotate: 180 }} transition={{ duration: 0.4 }}
+                        onClick={fetchData} title="Recargar"
+                        className="h-9 px-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors">
+                        <RefreshCw className="h-4 w-4" />
+                    </motion.button>
+                </>}
+            >
+                <CampoBusqueda value={search} onChange={setSearch} placeholder="Nombre, ID, banco…" label="Buscar aporte inicial" />
+                <MultiSelect label="Año" icon={Filter} selected={yearFilter} onChange={setYearFilter}
+                    options={years.map(y => ({ value: String(y), label: String(y) }))} />
+            </BarraFiltros>
+
+            {/* ══════════════════════════════════════════════════════
+                BARRA DE CIFRAS
             ══════════════════════════════════════════════════════ */}
             {/* Era un segundo hero en degradado, apilado justo debajo del
                 encabezado de presentación del layout: dos bandas verdes con el
-                mismo título. Pasa a barra clara con las cifras y las acciones,
-                que es lo único que aportaba de más. */}
+                mismo título. Pasa a barra clara con las cifras (las acciones
+                Exportar/Recargar viven ahora en la barra de filtros). */}
             <motion.div variants={fadeUp(0)} initial="hidden" animate="visible"
                 className="relative overflow-hidden rounded-2xl bg-white border border-gray-200 shadow-sm p-4 sm:p-5 text-gray-800">
 
@@ -323,19 +353,6 @@ const InitialContributionsListPage = () => {
                         </p>
                     </div>
 
-                    {/* Action buttons */}
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                        <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-                            onClick={handleExport}
-                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-brand-primary hover:bg-brand-dark text-white transition-colors min-h-[40px]">
-                            <Download className="h-4 w-4" /> Exportar
-                        </motion.button>
-                        <motion.button whileHover={{ rotate: 180 }} transition={{ duration: 0.4 }}
-                            onClick={fetchData}
-                            className="p-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors">
-                            <RefreshCw className="h-4 w-4" />
-                        </motion.button>
-                    </div>
                 </div>
 
                 {/* Mini stats bar */}
@@ -343,7 +360,7 @@ const InitialContributionsListPage = () => {
                     {[
                         { label: 'Socios únicos', val: stats.uniqueClients },
                         { label: 'Registros filtrados', val: filtered.length },
-                        { label: 'Años con actividad', val: years.length },
+                        { label: 'Años con actividad', val: stats.aniosConActividad },
                     ].map((s, i) => (
                         <div key={i} className="flex items-center gap-2">
                             <span className="text-lg font-black tabular-nums text-gray-900">{s.val}</span>
@@ -415,49 +432,6 @@ const InitialContributionsListPage = () => {
             </AnimatePresence>
 
             {/* ══════════════════════════════════════════════════════
-                FILTERS + SEARCH
-            ══════════════════════════════════════════════════════ */}
-            <motion.div variants={fadeUp(0.26)} initial="hidden" animate="visible"
-                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-
-                {/* Search */}
-                <div className="relative flex-1 max-w-sm">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-300 pointer-events-none" />
-                    <input
-                        type="text"
-                        placeholder="Buscar por nombre, ID, banco..."
-                        aria-label="Buscar aporte inicial"
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        className="w-full pl-10 pr-10 py-2.5 bg-gray-50/80 border border-gray-200 rounded-xl text-sm
-                                   text-gray-800 placeholder:text-gray-300 outline-none
-                                   focus:bg-white focus:border-brand-primary/40 focus:ring-2 focus:ring-brand-primary/10
-                                   transition-all duration-200"
-                    />
-                    {search && (
-                        <button onClick={() => setSearch('')}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-300 hover:text-gray-500 transition-colors">
-                            <X className="h-3.5 w-3.5" />
-                        </button>
-                    )}
-                </div>
-
-                {/* Year filter */}
-                <MultiSelect label="Año" icon={Filter} width="w-44" selected={yearFilter} onChange={setYearFilter}
-                    options={years.map(y => ({ value: String(y), label: String(y) }))} />
-
-                {/* Results badge */}
-                <AnimatePresence>
-                    {(search || yearFilter.length > 0) && (
-                        <motion.span initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
-                            className="text-xs font-semibold text-brand-primary bg-green-50 border border-green-200 px-3 py-1.5 rounded-xl whitespace-nowrap">
-                            {filtered.length} resultado{filtered.length !== 1 ? 's' : ''}
-                        </motion.span>
-                    )}
-                </AnimatePresence>
-            </motion.div>
-
-            {/* ══════════════════════════════════════════════════════
                 TABLE
             ══════════════════════════════════════════════════════ */}
             <AnimatePresence mode="wait">
@@ -474,7 +448,7 @@ const InitialContributionsListPage = () => {
                             <p className="text-sm text-gray-400 mt-0.5">Prueba con otro término de búsqueda o filtra por año</p>
                         </div>
                         {(search || yearFilter.length > 0) && (
-                            <button onClick={() => { setSearch(''); setYearFilter([]); }}
+                            <button onClick={limpiar}
                                 className="text-sm font-semibold text-brand-primary hover:underline">
                                 Limpiar filtros
                             </button>

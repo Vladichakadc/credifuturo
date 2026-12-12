@@ -33,6 +33,8 @@ import {
 import { pesos } from '../../utils/pesos';
 import { darFormatoPesos } from '../../utils/excelUtils';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
+import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros, { contarFiltros, FiltroSelect } from '../../components/ui/BarraFiltros';
 
 /**
  * DetalleCuentaPage — vista única de Ahorros del socio.
@@ -241,6 +243,15 @@ const coincideTipo = (r, filtro) => {
 // hay nada que mostrar, así que no necesitan además el aviso genérico de tabla.
 const PESTANAS_CON_RESUMEN = new Set(['distribucion', 'devolucion', 'descuento']);
 
+// Opciones del filtro «Movimiento» (antes, pastillas encima del extracto).
+const TIPOS_MOVIMIENTO = [
+    { value: 'ahorro', label: 'Ahorros' },
+    { value: 'aporte', label: 'Aportes' },
+    { value: 'distribucion', label: 'Distribución de intereses' },
+    { value: 'devolucion', label: 'Devolución anual' },
+    { value: 'descuento', label: 'Descuentos' },
+];
+
 const PosicionCard = ({ icon: Icon, label, value, sub, to, accent = 'text-brand-primary' }) => {
     const body = (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 h-full flex flex-col justify-between transition-all hover:shadow-md">
@@ -268,8 +279,15 @@ const DetalleCuentaPage = () => {
     const [loans, setLoans] = useState([]);
     const [capacity, setCapacity] = useState(null);
     const [utilidades, setUtilidades] = useState(null);
-    const [yearFilter, setYearFilter] = useState('Todos');
+    // Años marcados (selección múltiple); [] = todos. `yearFilter` queda como la lectura «un año o
+    // Todos» que entienden el gráfico de tendencia y su análisis: con varios años marcados se les pasa
+    // 'Todos' y solo los años marcados (`aniosGrafico`), igual que en Resumen Total Socio.
+    const [selectedYears, setSelectedYears] = useState([]);
+    const yearFilter = selectedYears.length === 1 ? selectedYears[0] : 'Todos';
+    const textoAnios = selectedYears.length === 0 ? null : [...selectedYears].sort().join(', ');
     const [tipoFilter, setTipoFilter] = useState('Todos');
+    const hayFiltros = contarFiltros(selectedYears, tipoFilter) > 0;
+    const etiquetaTipo = TIPOS_MOVIMIENTO.find(t => t.value === tipoFilter)?.label;
     const [verTodo, setVerTodo] = useState(false);
     const [expandCompo, setExpandCompo] = useState(false);
     const [expandTrend, setExpandTrend] = useState(false);
@@ -402,12 +420,17 @@ const DetalleCuentaPage = () => {
             return base;
         });
         src.forEach(r => {
-            if (yearFilter !== 'Todos' && r.yr !== String(yearFilter)) return;
+            if (selectedYears.length && !selectedYears.includes(r.yr)) return;
             rows[r.mi - 1].monto += r.neto;
             if (rows[r.mi - 1][r.yr] !== undefined) rows[r.mi - 1][r.yr] += r.neto;
         });
         return { rows, years };
-    }, [savings, yearFilter]);
+    }, [savings, selectedYears]);
+
+    // Años que dibuja la tendencia cuando se mira «Todos»: todos, o solo los marcados si son varios.
+    const aniosGrafico = useMemo(
+        () => (selectedYears.length > 1 ? trendInfo.years.filter(y => selectedYears.includes(String(y))) : trendInfo.years),
+        [trendInfo.years, selectedYears]);
 
     // Años disponibles para el filtro: unión de años de transacción y años abonados
     const availableYears = useMemo(() => {
@@ -416,36 +439,40 @@ const DetalleCuentaPage = () => {
         return [...ys].sort((a, b) => Number(b) - Number(a));
     }, [trendInfo.years, movimientos]);
 
+    // Las filas que pasan TODOS los filtros (años y movimiento). De aquí salen la tabla, las tarjetas,
+    // los resúmenes de cada tipo y las gráficas (pedido del gerente, 12 dic 2026: los filtros mandan
+    // sobre las tarjetas). El saldo corrido de cada fila sigue calculado sobre el historial completo.
     const visibles = useMemo(() => (
         movimientos
-            .filter(r => yearFilter === 'Todos' || r.fecha?.getFullYear() === Number(yearFilter))
+            .filter(r => selectedYears.length === 0 || (r.fecha && selectedYears.includes(String(r.fecha.getFullYear()))))
             .filter(r => coincideTipo(r, tipoFilter))
-    ), [movimientos, yearFilter, tipoFilter]);
+    ), [movimientos, selectedYears, tipoFilter]);
+
+    const limpiarFiltros = () => { setSelectedYears([]); setTipoFilter('Todos'); setVerTodo(false); };
 
     // ── Resúmenes por año de las dos entregas del fondo ────────────────
     // En el extracto estos movimientos pueden ir en negativo porque salen del
     // saldo de ahorros, y eso lee como una pérdida. Aquí se presentan en
     // positivo, que es lo que de verdad ocurrió: el fondo entregó ese dinero.
     //
-    // Se calculan sobre el historial completo y no sobre `visibles`, porque la
-    // pregunta que responden es "¿cuánto me han entregado?", no "¿cuánto en el
-    // año que tengo filtrado?".
+    // Desde el 12 dic 2026 salen de `visibles`: con años marcados responden
+    // "¿cuánto me entregaron en esos años?" (sin filtros, todo el historial).
     const devolucionesPorAnio = useMemo(
-        () => agruparPorAnio(movimientos.filter(r => r.tipo === 'devolucion')),
-        [movimientos]
+        () => agruparPorAnio(visibles.filter(r => r.tipo === 'devolucion')),
+        [visibles]
     );
 
     const distribucionesPorAnio = useMemo(
-        () => agruparPorAnio(movimientos.filter(r => r.tipo === 'distribucion')),
-        [movimientos]
+        () => agruparPorAnio(visibles.filter(r => r.tipo === 'distribucion')),
+        [visibles]
     );
 
     // ── Lo que le ha costado pagar tarde ───────────────────────────────
     // Los dos conjuntos son disjuntos por construcción: una fila de tipo
     // 'descuento' lleva `recargo` en cero, así que nada se cuenta dos veces.
     const descuentosResumen = useMemo(() => {
-        const anuales = movimientos.filter(r => r.tipo === 'descuento');
-        const conRecargo = movimientos.filter(r => r.recargo > 0);
+        const anuales = visibles.filter(r => r.tipo === 'descuento');
+        const conRecargo = visibles.filter(r => r.recargo > 0);
         const totalAnual = Math.abs(anuales.reduce((s, r) => s + r.neto, 0));
         const totalRecargos = conRecargo.reduce((s, r) => s + r.recargo, 0);
         return {
@@ -456,16 +483,23 @@ const DetalleCuentaPage = () => {
             vecesRecargo: conRecargo.length,
             dias: conRecargo.reduce((s, r) => s + r.dias, 0),
         };
-    }, [movimientos]);
+    }, [visibles]);
 
     const FILAS_INICIALES = 30;
     const visiblesLimitados = verTodo ? visibles : visibles.slice(0, FILAS_INICIALES);
 
-    // ── Mi posición (siempre historial completo) ─────────────────────
-    const patrimonioNeto = movimientos.length > 0 ? movimientos[0].saldo : 0;
+    // ── Mi posición ─────────────────────────────────────────────────
+    // El patrimonio es un saldo, no una suma de filas: sin años marcados es el saldo de hoy; con años
+    // marcados es el saldo corrido al último movimiento de esos años (la misma cifra de la columna
+    // «Saldo» del extracto). El tipo de movimiento no lo cambia: un saldo incluye todos los tipos.
+    const ultimoDelPeriodo = useMemo(
+        () => movimientos.find(r => selectedYears.length === 0 || (r.fecha && selectedYears.includes(String(r.fecha.getFullYear())))) || null,
+        [movimientos, selectedYears]);
+    const patrimonioNeto = ultimoDelPeriodo ? ultimoDelPeriodo.saldo : 0;
+    // Las casillas del hero son sumas de movimientos y siguen todos los filtros.
     const heroTotals = useMemo(() => ({
-        ahorros: movimientos.filter(r => r.tipo === 'ahorro').reduce((s, r) => s + r.neto, 0),
-        aportes: movimientos.filter(r => r.tipo === 'aporte').reduce((s, r) => s + r.neto, 0),
+        ahorros: visibles.filter(r => r.tipo === 'ahorro').reduce((s, r) => s + r.neto, 0),
+        aportes: visibles.filter(r => r.tipo === 'aporte').reduce((s, r) => s + r.neto, 0),
         // Cada concepto va por separado porque significan cosas distintas para el
         // socio: la distribución y la devolución son dinero que RECIBIÓ, el
         // descuento es dinero que PERDIÓ por pagar tarde.
@@ -483,15 +517,14 @@ const DetalleCuentaPage = () => {
         // total dejaría al socio con dos números distintos para lo mismo en la
         // misma pantalla.
         descuentos: descuentosResumen.total,
-    }), [movimientos, distribucionesPorAnio, devolucionesPorAnio, descuentosResumen]);
+    }), [visibles, distribucionesPorAnio, devolucionesPorAnio, descuentosResumen]);
 
-    // Composición para el gráfico: sigue el filtro de año (capital neto incluye devoluciones)
+    // Composición para el gráfico: sigue todos los filtros (capital neto incluye devoluciones)
     const chartStats = useMemo(() => {
-        const inYear = (r) => yearFilter === 'Todos' || r.fecha?.getFullYear() === Number(yearFilter);
-        const totalSavings = movimientos.filter(r => r.tipo !== 'aporte' && inYear(r)).reduce((s, r) => s + r.neto, 0);
-        const totalInitialContributions = movimientos.filter(r => r.tipo === 'aporte' && inYear(r)).reduce((s, r) => s + r.neto, 0);
+        const totalSavings = visibles.filter(r => r.tipo !== 'aporte').reduce((s, r) => s + r.neto, 0);
+        const totalInitialContributions = visibles.filter(r => r.tipo === 'aporte').reduce((s, r) => s + r.neto, 0);
         return { totalSavings, totalInitialContributions, totalAhorradoGeneral: totalSavings + totalInitialContributions };
-    }, [movimientos, yearFilter]);
+    }, [visibles]);
 
     const cupo = useMemo(() => {
         if (!capacity) return null;
@@ -515,17 +548,19 @@ const DetalleCuentaPage = () => {
 
     // ── Recargos, constancia y relación con el fondo ─────────────────
     const recargos = useMemo(() => {
-        const conRecargo = movimientos.filter(r => r.recargo > 0);
+        const conRecargo = visibles.filter(r => r.recargo > 0);
         return {
             total: conRecargo.reduce((s, r) => s + r.recargo, 0),
             dias: conRecargo.reduce((s, r) => s + r.dias, 0),
             registros: conRecargo.length,
         };
-    }, [movimientos]);
+    }, [visibles]);
 
-    // Diagnóstico de constancia sobre el año seleccionado (o el actual si "Todos")
+    // Diagnóstico de constancia sobre el año marcado más reciente (o el actual si no hay años marcados)
     const constancia = useMemo(() => {
-        const yr = yearFilter === 'Todos' ? String(currentYear) : String(yearFilter);
+        const yr = selectedYears.length === 0
+            ? String(currentYear)
+            : String(Math.max(...selectedYears.map(Number)));
         const montos = trendInfo.rows.map(r => Number(r[yr] || 0));
         const transcurridos = Number(yr) === currentYear ? hoy.getMonth() + 1 : 12;
         const conAhorro = montos.slice(0, transcurridos).filter(v => v > 0).length;
@@ -539,11 +574,12 @@ const DetalleCuentaPage = () => {
         let racha = 0;
         for (let i = inicio; i >= 0 && montos[i] > 0; i--) racha++;
         return { anio: yr, conAhorro, transcurridos, promedio, racha };
-    }, [trendInfo.rows, yearFilter, currentYear, hoy]);
+    }, [trendInfo.rows, selectedYears, currentYear, hoy]);
 
-    // Cumplimiento histórico: % de aportes de ahorro pagados sin recargo (toda la historia)
+    // Cumplimiento: % de aportes de ahorro pagados sin recargo (de los movimientos filtrados;
+    // sin filtros, toda la historia)
     const cumplimiento = useMemo(() => {
-        const ahorros = movimientos.filter(r => r.tipo === 'ahorro');
+        const ahorros = visibles.filter(r => r.tipo === 'ahorro');
         const aTiempo = ahorros.filter(r => r.recargo === 0).length;
         const ultimo = ahorros.reduce((max, r) => (!max || (r.fecha && r.fecha > max)) ? r.fecha : max, null);
         return {
@@ -553,12 +589,13 @@ const DetalleCuentaPage = () => {
             ultimoAporte: ultimo,
             diasDesdeUltimo: ultimo ? Math.floor((hoy - ultimo) / 86400000) : null,
         };
-    }, [movimientos, hoy]);
+    }, [visibles, hoy]);
 
-    // Exportación a Excel: el libro completo de movimientos con columnas crudas
+    // Exportación a Excel: los movimientos que pasan los filtros (sin filtros, el libro completo),
+    // con columnas crudas. El saldo acumulado es el del historial completo, como en pantalla.
     const exportarExcel = () => {
-        if (movimientos.length === 0) { toast.error('No hay movimientos para exportar.'); return; }
-        const cronologico = [...movimientos].reverse(); // más antiguo primero, como un libro contable
+        if (visibles.length === 0) { toast.error('No hay movimientos para exportar.'); return; }
+        const cronologico = [...visibles].reverse(); // más antiguo primero, como un libro contable
         const data = cronologico.map(r => ({
             'Fecha': r.fecha ? r.fecha.toISOString().split('T')[0] : '',
             'Tipo': TIPO_META[r.tipo]?.label || r.tipo,
@@ -604,12 +641,12 @@ const DetalleCuentaPage = () => {
         };
     }, [loans, payments, hoy]);
 
-    const trendHeight = trendInfo.years.length > 1 && yearFilter === 'Todos' ? 420 : 350;
+    const trendHeight = aniosGrafico.length > 1 && yearFilter === 'Todos' ? 420 : 350;
 
-    // ── Tendencia mensual (últimos 12 meses, por fecha de consignación) ──
+    // ── Tendencia mensual (últimos 12 meses con movimientos filtrados, por fecha de consignación) ──
     const trend12 = useMemo(() => {
         const buckets = {};
-        movimientos.filter(r => r.tipo !== 'aporte' && r.fecha).forEach(r => {
+        visibles.filter(r => r.tipo !== 'aporte' && r.fecha).forEach(r => {
             const key = `${r.fecha.getFullYear()}-${String(r.fecha.getMonth() + 1).padStart(2, '0')}`;
             buckets[key] = (buckets[key] || 0) + r.neto;
         });
@@ -621,17 +658,17 @@ const DetalleCuentaPage = () => {
         const avg = positivos.length ? positivos.reduce((s, r) => s + r.valor, 0) / positivos.length : 0;
         const latest = rows[rows.length - 1]?.valor || 0;
         return { rows, avg, deltaPct: avg > 0 ? ((latest - avg) / avg) * 100 : 0 };
-    }, [movimientos]);
+    }, [visibles]);
 
-    // ── Evolución de ahorros por año (neto acreditado por año de consignación) ──
+    // ── Evolución de ahorros por año (neto acreditado por año de consignación, filtrado) ──
     const porAnio = useMemo(() => {
         const buckets = {};
-        movimientos.filter(r => r.tipo !== 'aporte' && r.fecha).forEach(r => {
+        visibles.filter(r => r.tipo !== 'aporte' && r.fecha).forEach(r => {
             const y = r.fecha.getFullYear();
             buckets[y] = (buckets[y] || 0) + r.neto;
         });
         return Object.keys(buckets).sort((a, b) => a - b).map(y => ({ name: String(y), ahorros: buckets[y] }));
-    }, [movimientos]);
+    }, [visibles]);
 
     if (loading) {
         return (
@@ -667,44 +704,47 @@ const DetalleCuentaPage = () => {
                 </p>
             </div>
 
-            {/* Encabezado + filtro de año */}
-            <div className="flex flex-wrap items-center gap-3 print:hidden">
-                {/* Sin título propio: lo da el encabezado del layout. Queda solo
-                    la fecha de corte, que es lo único que el encabezado no puede
-                    saber y que sí cambia lo que el socio está leyendo. */}
-                <p className="text-gray-500 text-sm">Datos al {fmtFecha(hoy)}</p>
-                <div className="ml-auto flex items-center gap-2 flex-wrap">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                        {['Todos', ...availableYears].map(y => (
-                            <button
-                                key={y}
-                                onClick={() => { setYearFilter(y); setVerTodo(false); }}
-                                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors min-h-[32px] ${
-                                    String(yearFilter) === String(y)
-                                        ? 'bg-brand-primary text-white'
-                                        : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-                                }`}
-                            >
-                                {y}
-                            </button>
-                        ))}
-                    </div>
+            {/* Fecha de corte: sin título propio, lo da el encabezado del layout. Queda
+                solo la fecha, que es lo único que el encabezado no puede saber. */}
+            <p className="text-gray-500 text-sm print:hidden">Datos al {fmtFecha(hoy)}</p>
+
+            {/* Filtros arriba, antes del hero y las tarjetas: años y tipo de movimiento mandan sobre
+                las cifras, las gráficas y el extracto. Excel e Informe PDF salen de lo filtrado. */}
+            <BarraFiltros
+                activos={contarFiltros(selectedYears, tipoFilter)}
+                onLimpiar={limpiarFiltros}
+                nota={hayFiltros ? `${visibles.length} de ${movimientos.length} movimiento${movimientos.length === 1 ? '' : 's'}` : undefined}
+                acciones={<>
                     <button
+                        type="button"
                         onClick={exportarExcel}
-                        className="bg-white border-2 border-brand-primary/20 hover:border-brand-primary/50 text-brand-primary px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest transition-all active:scale-95 flex items-center gap-2 min-h-[44px]"
+                        className="inline-flex h-9 items-center gap-2 rounded-xl border-2 border-brand-primary/20 bg-white px-3 text-xs font-bold uppercase tracking-widest text-brand-primary transition-all hover:border-brand-primary/50 active:scale-95"
                     >
                         <FileSpreadsheet className="h-4 w-4" /> Excel
                     </button>
                     <button
+                        type="button"
                         onClick={() => { setVerTodo(true); setTimeout(() => window.print(), 150); }}
-                        className="bg-brand-primary hover:bg-brand-dark text-white px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg shadow-brand-primary/20 transition-all active:scale-95 flex items-center gap-2 min-h-[44px]"
+                        className="inline-flex h-9 items-center gap-2 rounded-xl bg-brand-primary px-3 text-xs font-bold uppercase tracking-widest text-white shadow-lg shadow-brand-primary/20 transition-all hover:bg-brand-dark active:scale-95"
                     >
                         <Download className="h-4 w-4" /> Informe PDF
                     </button>
-                </div>
-            </div>
+                </>}
+            >
+                {/* Selección múltiple: se pueden marcar varios años; vacío = todos. */}
+                <MultiSelect label="Año" selected={selectedYears}
+                    onChange={(v) => { setSelectedYears([...v].map(String)); setVerTodo(false); }}
+                    options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
+                <FiltroSelect
+                    label="Movimiento"
+                    value={tipoFilter === 'Todos' ? '' : tipoFilter}
+                    onChange={(v) => { setTipoFilter(v || 'Todos'); setVerTodo(false); }}
+                    options={TIPOS_MOVIMIENTO}
+                    icon={Activity}
+                />
+            </BarraFiltros>
 
-            {/* Hero del socio: identidad + patrimonio (siempre histórico completo) */}
+            {/* Hero del socio: identidad + patrimonio + sumas por concepto (siguen los filtros) */}
             <div className="rounded-2xl overflow-hidden shadow-card"
                  style={{ background: 'linear-gradient(135deg, #052e16 0%, #166534 70%, #14532d 100%)' }}>
                 <div className="p-5 lg:p-6 text-white">
@@ -720,7 +760,9 @@ const DetalleCuentaPage = () => {
                                 identifican el documento, que sale del sistema.) */}
                         </div>
                         <div className="text-right shrink-0">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">Patrimonio neto</p>
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+                                {selectedYears.length === 0 || !ultimoDelPeriodo ? 'Patrimonio neto' : `Saldo al ${fmtFecha(ultimoDelPeriodo.fecha)}`}
+                            </p>
                             <p className="text-xl lg:text-2xl font-black text-brand-gold tabular-nums">{fmt(patrimonioNeto)}</p>
                         </div>
                     </div>
@@ -752,7 +794,9 @@ const DetalleCuentaPage = () => {
                         </div>
                     </div>
                     <p className="text-[10px] text-white/40 mt-2">
-                        Histórico completo, neto de recargos · el patrimonio es la suma de todos tus movimientos
+                        {hayFiltros
+                            ? `Solo ${[textoAnios, etiquetaTipo].filter(Boolean).join(' · ')}, neto de recargos · el saldo es tu saldo corrido a esa fecha y no depende del tipo de movimiento`
+                            : 'Histórico completo, neto de recargos · el patrimonio es la suma de todos tus movimientos'}
                         {cumplimiento.ultimoAporte && ` · último aporte: ${fmtFecha(cumplimiento.ultimoAporte)} (hace ${cumplimiento.diasDesdeUltimo} día${cumplimiento.diasDesdeUltimo === 1 ? '' : 's'})`}
                     </p>
                 </div>
@@ -764,7 +808,9 @@ const DetalleCuentaPage = () => {
                     icon={Scale}
                     label="Cupo disponible"
                     value={cupo ? fmt(Math.max(0, cupo.capacidadDisponible)) : '—'}
-                    sub={cupo ? 'Crédito sin votación (regla 3×) · toca para simular' : 'Análisis no disponible'}
+                    sub={cupo
+                        ? `Crédito sin votación (regla 3×) · toca para simular${hayFiltros ? ' · no cambia con los filtros' : ''}`
+                        : 'Análisis no disponible'}
                     to="/dashboard/solicitud-prestamo"
                 />
                 <PosicionCard
@@ -772,9 +818,9 @@ const DetalleCuentaPage = () => {
                     label="Próxima cuota"
                     value={proximaCuota ? fmt(proximaCuota.valor) : 'Sin cuotas'}
                     sub={proximaCuota
-                        ? (proximaCuota.dias < 0
+                        ? `${proximaCuota.dias < 0
                             ? `⚠ Venció hace ${Math.abs(proximaCuota.dias)} día(s) — ${fmtFecha(proximaCuota.fecha)}`
-                            : `Vence en ${proximaCuota.dias} día(s) · ${fmtFecha(proximaCuota.fecha)}`)
+                            : `Vence en ${proximaCuota.dias} día(s) · ${fmtFecha(proximaCuota.fecha)}`}${hayFiltros ? ' · no cambia con los filtros' : ''}`
                         : 'No tienes préstamos con cuotas pendientes'}
                     accent={proximaCuota && proximaCuota.dias < 0 ? 'text-red-600' : 'text-brand-primary'}
                 />
@@ -784,7 +830,9 @@ const DetalleCuentaPage = () => {
                     value={fmt(recargos.total)}
                     sub={recargos.total > 0
                         ? `${recargos.registros} aporte(s) tarde · ${recargos.dias} día(s) acumulados. Pagar a tiempo evita este costo.`
-                        : 'Nunca has pagado recargos. Disciplina perfecta — sigue así.'}
+                        : hayFiltros
+                            ? 'Sin recargos en los movimientos filtrados.'
+                            : 'Nunca has pagado recargos. Disciplina perfecta — sigue así.'}
                     accent={recargos.total > 0 ? 'text-red-600' : 'text-emerald-600'}
                 />
             </div>
@@ -795,7 +843,7 @@ const DetalleCuentaPage = () => {
                     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col" style={{ height: 320 }}>
                         <h2 className="text-base font-bold text-brand-primary mb-3 flex items-center gap-2">
                             <BarChart3 className="h-5 w-5" /> Composición del Patrimonio
-                            <span className="text-[10px] font-bold text-gray-400 uppercase">{yearFilter === 'Todos' ? 'Histórico' : yearFilter}</span>
+                            <span className="text-[10px] font-bold text-gray-400 uppercase">{[textoAnios || 'Histórico', etiquetaTipo].filter(Boolean).join(' · ')}</span>
                             <button onClick={() => setExpandCompo(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-brand-primary to-blue-600 text-white text-xs font-bold shadow-md shadow-brand-primary/30 hover:shadow-lg hover:scale-105 active:scale-95 transition-all duration-200 print:hidden" title="Ampliar y analizar">
                                 <Maximize2 className="h-3.5 w-3.5" />
                                 <span className="hidden sm:inline">Ampliar y analizar</span>
@@ -829,11 +877,11 @@ const DetalleCuentaPage = () => {
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                 cumplimiento.pct >= 90 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                             }`}>
-                                Cumplimiento histórico: {cumplimiento.pct}% ({cumplimiento.aTiempo} de {cumplimiento.total} a tiempo)
+                                {hayFiltros ? 'Cumplimiento (filtrado)' : 'Cumplimiento histórico'}: {cumplimiento.pct}% ({cumplimiento.aTiempo} de {cumplimiento.total} a tiempo)
                             </span>
                         </div>
                         <div className="flex-1 min-h-[220px]">
-                            <MonthlySavingsTrendChart data={trendInfo.rows} availableYears={trendInfo.years} selectedYear={yearFilter} />
+                            <MonthlySavingsTrendChart data={trendInfo.rows} availableYears={aniosGrafico} selectedYear={yearFilter} />
                         </div>
                     </div>
                 </div>
@@ -853,15 +901,15 @@ const DetalleCuentaPage = () => {
                 analysisResult={analyzeMonthlyTrend(
                     trendInfo.rows,
                     yearFilter,
-                    trendInfo.years,
+                    aniosGrafico,
                     savings,
                     { name: nombreCompleto, customerId: socio?.customerId }
                 )}
             >
-                <MonthlySavingsTrendChart data={trendInfo.rows} availableYears={trendInfo.years} selectedYear={yearFilter} />
+                <MonthlySavingsTrendChart data={trendInfo.rows} availableYears={aniosGrafico} selectedYear={yearFilter} />
             </ChartExpandModal>
 
-            {/* Tendencia 12 meses + Evolución por año (siempre historial completo) */}
+            {/* Tendencia 12 meses + Evolución por año (siguen los filtros) */}
             {(trend12.rows.length > 1 || porAnio.length > 0) && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
                     {trend12.rows.length > 1 && (
@@ -922,35 +970,18 @@ const DetalleCuentaPage = () => {
                             un subconjunto, y el recuento de al lado ya dice cuántos. */}
                         <p className="text-[11px] text-gray-400">
                             Tus movimientos con el fondo en una sola línea de tiempo, con saldo corrido
-                            {yearFilter !== 'Todos' ? ` · mostrando ${yearFilter}` : ''} · {visibles.length} registro{visibles.length === 1 ? '' : 's'}
+                            {hayFiltros ? ` · mostrando ${[etiquetaTipo, textoAnios].filter(Boolean).join(' · ')}` : ''} · {visibles.length} registro{visibles.length === 1 ? '' : 's'}
                         </p>
                     </div>
-                    <div className="ml-auto flex items-center gap-1.5 flex-wrap print:hidden">
-                        {[['Todos', 'Todos'], ['ahorro', 'Ahorros'], ['aporte', 'Aportes'], ['distribucion', 'Distribución de intereses'], ['devolucion', 'Devolución anual'], ['descuento', 'Descuentos']].map(([val, label]) => (
-                            <button
-                                key={val}
-                                onClick={() => { setTipoFilter(val); setVerTodo(false); }}
-                                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors min-h-[32px] ${
-                                    tipoFilter === val
-                                        ? 'bg-brand-primary text-white'
-                                        : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-                                }`}
-                            >
-                                {label}
-                            </button>
-                        ))}
-                    </div>
+                    {/* El tipo de movimiento (antes pastillas aquí) está en la barra de filtros de arriba. */}
                 </div>
 
-                {/* Resúmenes por pestaña. Solo aparecen en la suya: en la vista
-                    general serían cifras sueltas sin contexto. El resumen cubre
-                    todo el historial y la tabla obedece al filtro de año, así que
-                    cuando hay un año elegido se dice, o las dos cifras parecerían
-                    contradecirse. */}
+                {/* Resúmenes por tipo de movimiento. Solo aparecen con su tipo elegido: en
+                    la vista general serían cifras sueltas sin contexto. Siguen el filtro de
+                    años igual que la tabla, y cuando hay años marcados se dice. */}
                 {(() => {
-                    const notaAnio = yearFilter !== 'Todos'
-                        ? `El resumen cubre todo tu historial. Abajo estás viendo solo el detalle de ${yearFilter}.`
-                        : null;
+                    const notaAnio = textoAnios ? `Resumen de ${textoAnios}, igual que el detalle de abajo.` : null;
+                    const enLosAnios = textoAnios ? ` en ${textoAnios}` : '';
                     const tarjetasDe = (resumen) => resumen.lista.map(d => ({
                         clave: d.anio ?? 'sin-fecha',
                         titulo: d.anio ?? 'Sin fecha',
@@ -961,7 +992,7 @@ const DetalleCuentaPage = () => {
                     if (tipoFilter === 'distribucion') {
                         return distribucionesPorAnio.lista.length === 0 ? (
                             <VacioPestana
-                                titulo="Todavía no tienes intereses distribuidos."
+                                titulo={textoAnios ? `Sin intereses distribuidos${enLosAnios}.` : 'Todavía no tienes intereses distribuidos.'}
                                 detalle="Cada año el fondo reparte entre los socios los intereses que generó el ahorro."
                             />
                         ) : (
@@ -979,7 +1010,7 @@ const DetalleCuentaPage = () => {
                     if (tipoFilter === 'devolucion') {
                         return devolucionesPorAnio.lista.length === 0 ? (
                             <VacioPestana
-                                titulo="No has solicitado devolución de ahorros."
+                                titulo={textoAnios ? `Sin devoluciones de ahorros${enLosAnios}.` : 'No has solicitado devolución de ahorros.'}
                                 detalle="Aquí aparecerá el valor que el fondo te entregue el año en que la solicites."
                             />
                         ) : (
@@ -997,7 +1028,7 @@ const DetalleCuentaPage = () => {
                     if (tipoFilter === 'descuento') {
                         return descuentosResumen.total === 0 ? (
                             <VacioPestana
-                                titulo="Nunca has pagado recargos."
+                                titulo={textoAnios ? `Sin recargos ni descuentos${enLosAnios}.` : 'Nunca has pagado recargos.'}
                                 detalle="Ni descuentos anuales ni penalizaciones por pagar tarde. Disciplina perfecta."
                             />
                         ) : (
@@ -1036,7 +1067,7 @@ const DetalleCuentaPage = () => {
                 {visibles.length === 0 ? (
                     PESTANAS_CON_RESUMEN.has(tipoFilter) ? null : (
                         <div className="p-10 text-center text-sm text-gray-400">
-                            {yearFilter === 'Todos' ? 'Sin movimientos todavía.' : `Sin movimientos en ${yearFilter}.`}
+                            {!hayFiltros ? 'Sin movimientos todavía.' : `Sin movimientos${etiquetaTipo ? ` de ${etiquetaTipo.toLowerCase()}` : ''}${textoAnios ? ` en ${textoAnios}` : ''}.`}
                         </div>
                     )
                 ) : (
@@ -1131,7 +1162,7 @@ const DetalleCuentaPage = () => {
                     La <b>distribución de intereses</b> es tu parte de lo que rindió el fondo y la reciben todos los socios; la <b>devolución de ahorros</b> es distinta: solo la recibe quien la solicita, y es el ahorro que se le entrega.
                     Ambas se totalizan en positivo en su pestaña —que es lo que recibiste— aunque en el extracto puedan ir en negativo, porque salen de tu saldo acumulado.
                     Un <b>descuento</b> es lo contrario: dinero que se te resta por pagar tarde. Su pestaña reúne el descuento anual y las penalizaciones de cada abono, que es todo lo que te ha costado pagar fuera de plazo.
-                    El saldo corrido se calcula sobre tu historial completo; el filtro por año solo cambia qué movimientos y gráficos ves.
+                    El saldo corrido se calcula sobre tu historial completo; los filtros de año y de movimiento cambian qué movimientos, cifras y gráficos ves (no el saldo de cada fila).
                     La tendencia mensual usa el <b>mes abonado</b> (el período que cubre cada pago), no la fecha de consignación.
                 </p>
             </div>

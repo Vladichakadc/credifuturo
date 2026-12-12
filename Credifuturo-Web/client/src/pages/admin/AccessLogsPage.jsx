@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../config/api';
 import { useUi } from '../../context/UiContext';
-import { History, Search, Loader2, ShieldAlert, LogIn, LogOut, KeyRound, RefreshCw, Clock, Ban, Globe } from 'lucide-react';
+import { History, Loader2, ShieldAlert, LogIn, LogOut, KeyRound, RefreshCw, Clock, Ban, Globe, Filter } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
-import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
+import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 
 const EVENT_META = {
     LOGIN_SUCCESS: { label: 'Inicio de sesión exitoso', variant: 'success', icon: LogIn },
@@ -150,14 +150,21 @@ const AccessLogsPage = () => {
         });
     }, [logs, search, filter]);
 
+    // Las tarjetas cuentan lo mismo que la tabla: siguen la búsqueda y el tipo de evento (pedido del gerente,
+    // 12 dic 2026). Sin filtros dan los totales de siempre.
     const kpis = useMemo(() => {
-        const total = logs.length;
-        const exitosos = logs.filter(l => l.event === 'LOGIN_SUCCESS').length;
-        const fallidos = logs.filter(l => l.event.startsWith('LOGIN_FAIL')).length;
-        const alertas = logs.filter(l => l.event === 'ALERT_BRUTE_FORCE_SUSPECTED').length;
-        const conectados = logs.filter(l => l.online).length;
+        const total = filtered.length;
+        const exitosos = filtered.filter(l => l.event === 'LOGIN_SUCCESS').length;
+        const fallidos = filtered.filter(l => l.event.startsWith('LOGIN_FAIL')).length;
+        const alertas = filtered.filter(l => l.event === 'ALERT_BRUTE_FORCE_SUSPECTED').length;
+        const conectados = filtered.filter(l => l.online).length;
         return { total, exitosos, fallidos, alertas, conectados };
-    }, [logs]);
+    }, [filtered]);
+
+    const filtrosAcceso = contarFiltros(search, filter === 'ALL' ? '' : filter);
+    const limpiarAcceso = () => { setSearch(''); setFilter('ALL'); };
+    const filtrosAtaque = contarFiltros(attackSearch, attackFilter === 'ALL' ? '' : attackFilter);
+    const limpiarAtaque = () => { setAttackSearch(''); setAttackFilter('ALL'); };
 
     const attackFiltered = useMemo(() => {
         return attackLogs.filter((l) => {
@@ -178,14 +185,24 @@ const AccessLogsPage = () => {
         });
     }, [attackLogs, attackSearch, attackFilter]);
 
+    // Las tarjetas siguen los filtros de la pestaña; la insignia de la pestaña sigue contando todo lo
+    // registrado (avisa de que hay eventos aunque los filtros los oculten).
     const attackKpis = useMemo(() => {
-        const total = attackLogs.length;
-        const bruteForce = attackLogs.filter(l => l.event === 'ALERT_BRUTE_FORCE_SUSPECTED').length;
-        const rateLimit = attackLogs.filter(l => l.event.startsWith('ALERT_RATE_LIMIT')).length;
-        const ipsUnicas = new Set(attackLogs.map(l => l.ip).filter(Boolean)).size;
-        const alta = attackLogs.filter(l => l.severity === 'alta').length;
-        return { total, bruteForce, rateLimit, ipsUnicas, alta };
-    }, [attackLogs]);
+        const total = attackFiltered.length;
+        const bruteForce = attackFiltered.filter(l => l.event === 'ALERT_BRUTE_FORCE_SUSPECTED').length;
+        const rateLimit = attackFiltered.filter(l => l.event.startsWith('ALERT_RATE_LIMIT')).length;
+        const ipsUnicas = new Set(attackFiltered.map(l => l.ip).filter(Boolean)).size;
+        return { total, bruteForce, rateLimit, ipsUnicas };
+    }, [attackFiltered]);
+    const attackTotal = attackLogs.length;
+    const attackAlta = useMemo(() => attackLogs.filter(l => l.severity === 'alta').length, [attackLogs]);
+
+    const botonActualizar = (
+        <Button variant="secondary" size="sm" onClick={refreshActive} disabled={loading || attackLoading} className="h-9">
+            <RefreshCw className={`h-4 w-4 mr-1 ${(loading || attackLoading) ? 'animate-spin' : ''}`} />
+            Actualizar
+        </Button>
+    );
 
     return (
         <div className="space-y-6">
@@ -196,10 +213,6 @@ const AccessLogsPage = () => {
                         No incluye contraseñas: el logger ya las redacta antes de escribir al archivo.
                     </p>
                 </div>
-                <Button variant="secondary" size="sm" onClick={refreshActive} disabled={loading || attackLoading}>
-                    <RefreshCw className={`h-4 w-4 mr-1 ${(loading || attackLoading) ? 'animate-spin' : ''}`} />
-                    Actualizar
-                </Button>
             </div>
 
             {/* Tabs */}
@@ -219,9 +232,9 @@ const AccessLogsPage = () => {
                         >
                             <Icon className="h-4 w-4" />
                             {t.label}
-                            {t.key === 'ataques' && attackKpis.total > 0 && (
-                                <Badge variant={attackKpis.alta > 0 ? 'error' : 'secondary'} className="ml-1">
-                                    {attackKpis.total}
+                            {t.key === 'ataques' && attackTotal > 0 && (
+                                <Badge variant={attackAlta > 0 ? 'error' : 'secondary'} className="ml-1">
+                                    {attackTotal}
                                 </Badge>
                             )}
                         </button>
@@ -231,6 +244,28 @@ const AccessLogsPage = () => {
 
             {activeTab === 'acceso' && (
                 <>
+                    {/* Filtros arriba de las tarjetas: mandan sobre las tarjetas y la tabla. */}
+                    <BarraFiltros
+                        activos={filtrosAcceso}
+                        onLimpiar={limpiarAcceso}
+                        acciones={botonActualizar}
+                        nota={loading ? null : `${filtered.length} de ${logs.length} registros`}
+                    >
+                        <CampoBusqueda
+                            value={search}
+                            onChange={setSearch}
+                            placeholder="Nombre, cédula, código o IP..."
+                            label="Buscar en los accesos"
+                        />
+                        <FiltroSelect
+                            label="Evento"
+                            icon={Filter}
+                            value={filter === 'ALL' ? '' : filter}
+                            onChange={(v) => setFilter(v || 'ALL')}
+                            options={FILTERS.filter((f) => f.key !== 'ALL').map((f) => ({ value: f.key, label: f.label }))}
+                        />
+                    </BarraFiltros>
+
                     {/* KPIs */}
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4">
@@ -252,35 +287,6 @@ const AccessLogsPage = () => {
                         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4">
                             <p className="text-xs text-gray-500 uppercase font-bold">Conectados ahora</p>
                             <p className="text-2xl font-bold text-blue-600 mt-1">{kpis.conectados}</p>
-                        </div>
-                    </div>
-
-                    {/* Filtros */}
-                    <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex flex-wrap items-center gap-3">
-                        <div className="relative flex-1 min-w-[220px]">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                            <Input
-                                type="text"
-                                placeholder="Buscar por nombre, cédula, código o IP..."
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                className="pl-9"
-                            />
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            {FILTERS.map((f) => (
-                                <button
-                                    key={f.key}
-                                    onClick={() => setFilter(f.key)}
-                                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                                        filter === f.key
-                                            ? 'bg-brand-primary text-white border-brand-primary'
-                                            : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                                    }`}
-                                >
-                                    {f.label}
-                                </button>
-                            ))}
                         </div>
                     </div>
 
@@ -362,6 +368,27 @@ const AccessLogsPage = () => {
 
             {activeTab === 'ataques' && (
                 <>
+                    <BarraFiltros
+                        activos={filtrosAtaque}
+                        onLimpiar={limpiarAtaque}
+                        acciones={botonActualizar}
+                        nota={attackLoading ? null : `${attackFiltered.length} de ${attackLogs.length} eventos`}
+                    >
+                        <CampoBusqueda
+                            value={attackSearch}
+                            onChange={setAttackSearch}
+                            placeholder="Nombre, cédula, código o IP..."
+                            label="Buscar en los eventos de seguridad"
+                        />
+                        <FiltroSelect
+                            label="Evento"
+                            icon={Filter}
+                            value={attackFilter === 'ALL' ? '' : attackFilter}
+                            onChange={(v) => setAttackFilter(v || 'ALL')}
+                            options={ATTACK_FILTERS.filter((f) => f.key !== 'ALL').map((f) => ({ value: f.key, label: f.label }))}
+                        />
+                    </BarraFiltros>
+
                     <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-2 text-sm text-amber-800">
                         <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
                         <p>
@@ -387,35 +414,6 @@ const AccessLogsPage = () => {
                         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4">
                             <p className="text-xs text-gray-500 uppercase font-bold">IPs involucradas</p>
                             <p className="text-2xl font-bold text-blue-600 mt-1">{attackKpis.ipsUnicas}</p>
-                        </div>
-                    </div>
-
-                    {/* Filtros */}
-                    <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex flex-wrap items-center gap-3">
-                        <div className="relative flex-1 min-w-[220px]">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                            <Input
-                                type="text"
-                                placeholder="Buscar por nombre, cédula, código o IP..."
-                                value={attackSearch}
-                                onChange={(e) => setAttackSearch(e.target.value)}
-                                className="pl-9"
-                            />
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                            {ATTACK_FILTERS.map((f) => (
-                                <button
-                                    key={f.key}
-                                    onClick={() => setAttackFilter(f.key)}
-                                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                                        attackFilter === f.key
-                                            ? 'bg-brand-primary text-white border-brand-primary'
-                                            : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                                    }`}
-                                >
-                                    {f.label}
-                                </button>
-                            ))}
                         </div>
                     </div>
 

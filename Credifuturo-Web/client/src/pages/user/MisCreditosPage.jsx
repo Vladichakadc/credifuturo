@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import api from '../../config/api';
 import {
-    Search, RefreshCw, CreditCard, Inbox, Download, X, Hash, TrendingUp,
+    RefreshCw, CreditCard, Inbox, Download, X, Hash, TrendingUp,
     Calendar, Calculator, Wallet, Layers, ChevronLeft, ChevronRight, Activity
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -17,6 +17,7 @@ import AmortizacionCredito from '../../components/user/AmortizacionCredito';
 import EstadoPrestamosSection from '../../components/EstadoPrestamosSection';
 import { pesos } from '../../utils/pesos';
 import MultiSelect from '../../components/ui/MultiSelect';
+import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
 const fmtCOP = pesos;
@@ -221,7 +222,20 @@ const MisCreditosPage = () => {
         return result;
     }, [loans, searchTerm, filterEstado, filterAnio]);
 
+    const hasActiveFilters = contarFiltros(searchTerm, filterEstado, filterAnio) > 0;
+
+    // Las cuotas siguen a los préstamos filtrados: una cuota pasa si su préstamo (idVm) pasó los filtros.
+    // Así las tarjetas de cartera/recaudo/cuotas, la amortización y la pestaña «Estado de Cuotas»
+    // cuentan lo mismo que la tabla de préstamos.
+    const filteredPayments = useMemo(() => {
+        if (!hasActiveFilters) return payments;
+        const ids = new Set(filteredLoans.map(l => String(l.idVm ?? '').trim()).filter(Boolean));
+        return payments.filter(p => ids.has(String(p.idVm ?? '').trim()));
+    }, [payments, filteredLoans, hasActiveFilters]);
+
+    // Todas las cifras del módulo salen del conjunto filtrado (pedido del gerente, 12 dic 2026).
     const loanStats = useMemo(() => {
+        const loans = filteredLoans;
         const totalPrestado = loans.reduce((acc, l) => acc + parseFloat(l.valorPrestado || 0), 0);
         const cuotasTotal = loans.reduce((acc, l) => acc + (parseInt(l.cuotas) || 0), 0);
         const vigentes = loans.filter(l => (l.estado || '').toLowerCase().includes('vigente') || (l.estado || '').toLowerCase().includes('activ'));
@@ -252,10 +266,11 @@ const MisCreditosPage = () => {
             .map(l => ({ id: l.idVm, valor: parseFloat(l.valorPrestado || 0), estado: l.estado || '' }));
 
         return { totalPrestado, count: loans.length, barData, vigentesCount: vigentes.length, saldoPendienteAprox, ticketPromedio, plazoPromedio, tasaPromedio, teaAprox, costoFinancieroTotal, estadoDonut };
-    }, [loans]);
+    }, [filteredLoans]);
 
     // Resumen combinado para el hero — se ve sin importar la pestaña activa.
     const resumen = useMemo(() => {
+        const payments = filteredPayments;
         const carteraActiva = payments
             .filter(p => (p.estado || '').trim().toLowerCase() === 'pendiente')
             .reduce((s, p) => s + parseFloat(p.valorCuotaVariable || 0), 0);
@@ -264,10 +279,9 @@ const MisCreditosPage = () => {
             .reduce((s, p) => s + parseFloat(p.valorCuotaPago || 0), 0);
         const cuotasPagadas = payments.filter(p => (p.estado || '').trim().toLowerCase() === 'pago').length;
         return { carteraActiva, totalRecaudo, cuotasPagadas, cuotasTotal: payments.length };
-    }, [payments]);
+    }, [filteredPayments]);
 
-    const clearFilters = () => { setSearchTerm(''); setFilterEstado(''); setFilterAnio([]); };
-    const hasActiveFilters = searchTerm || filterEstado || filterAnio.length > 0;
+    const clearFilters = () => { setSearchTerm(''); setFilterEstado(''); setFilterAnio([]); setCurrentPage(1); };
 
     const handleExport = () => {
         if (activeTab === 'prestamos') {
@@ -283,8 +297,8 @@ const MisCreditosPage = () => {
             XLSX.utils.book_append_sheet(wb, ws, 'Mis Préstamos');
             XLSX.writeFile(wb, 'Mis_Prestamos.xlsx');
         } else {
-            if (payments.length === 0) { toast.error('No hay datos para exportar.'); return; }
-            const dataToExport = payments.map(p => ({
+            if (filteredPayments.length === 0) { toast.error('No hay datos para exportar.'); return; }
+            const dataToExport = filteredPayments.map(p => ({
                 'ID Pago': p.externalId, 'Préstamo': p.idVm, 'Cuota #': p.itemQuantity, 'Estado': p.estado,
                 'Fecha Máx': formatDate(p.fechaPagoMax), 'Valor Cuota': p.valorCuotaVariable,
                 'Valor Pagado': p.valorCuotaPago, 'Intereses': p.valorInteresesAmortizados, 'Saldo Final': p.saldoFinal,
@@ -310,6 +324,47 @@ const MisCreditosPage = () => {
                 en el resto del sistema — ver utils/paginasInfo.js. Aquí solo
                 quedan las cifras, y bajan al cuerpo: dentro de un encabezado de
                 presentación eran las únicas de todo el sistema. */}
+
+            {/* ── FILTROS ── arriba de todo: mandan sobre las tarjetas, las gráficas,
+                la tabla y también la pestaña «Estado de Cuotas» (sus cuotas son las de
+                los préstamos que pasan el filtro). Exportar y Actualizar van con ellos. */}
+            <BarraFiltros
+                activos={contarFiltros(searchTerm, filterEstado, filterAnio)}
+                onLimpiar={clearFilters}
+                nota={hasActiveFilters && !loading
+                    ? `${filteredLoans.length} de ${loans.length} préstamo${loans.length !== 1 ? 's' : ''} · ${filteredPayments.length} de ${payments.length} cuota${payments.length !== 1 ? 's' : ''}`
+                    : undefined}
+                acciones={<>
+                    <button
+                        type="button"
+                        onClick={handleExport}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-primary px-3 text-sm font-bold text-white transition-colors hover:bg-brand-dark"
+                    >
+                        <Download className="h-4 w-4" /> Exportar
+                    </button>
+                    <button
+                        type="button"
+                        onClick={fetchAll}
+                        aria-label="Actualizar"
+                        title="Actualizar"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-gray-100 text-gray-700 transition-colors hover:bg-gray-200"
+                    >
+                        <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+                    </button>
+                </>}
+            >
+                <CampoBusqueda
+                    value={searchTerm}
+                    onChange={setSearchTerm}
+                    placeholder="Buscar (Id VM, estado, banco)…"
+                    label="Buscar en mis préstamos"
+                />
+                <FiltroSelect label="Estado" value={filterEstado} onChange={setFilterEstado} options={estadoOptions} icon={Layers} />
+                {/* Selección múltiple: se pueden marcar varios años de desembolso; vacío = todos. */}
+                <MultiSelect label="Año desembolso" selected={filterAnio}
+                    onChange={(v) => setFilterAnio([...v].map(String))}
+                    options={anioOptions.map(y => ({ value: y, label: y }))} />
+            </BarraFiltros>
             {esVisible('misCreditos.kpis') && !loading && (loans.length > 0 || payments.length > 0) && (
                 <motion.div
                     initial="hidden"
@@ -339,11 +394,10 @@ const MisCreditosPage = () => {
                 </motion.div>
             )}
 
-            {/* ── BARRA DE ACCIONES ──
-                Pestañas y acciones salieron del hero. Las pestañas van pegadas al
-                contenido que conmutan, que es donde se las busca; "Exportar" actúa
-                sobre lo que esa pestaña está mostrando, así que vive con ellas y no
-                arriba junto al título. El hero queda solo informativo.
+            {/* ── PESTAÑAS ──
+                Van pegadas al contenido que conmutan, que es donde se las busca.
+                «Exportar» (que exporta lo que muestra la pestaña activa, ya filtrado)
+                y «Actualizar» viven en la barra de filtros de arriba.
                 En móvil las pestañas hacen scroll horizontal en vez de partirse. */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white rounded-2xl border border-gray-200 shadow-sm p-2 sm:p-2.5">
                 <div className="relative inline-flex bg-gray-100 rounded-xl p-1 overflow-x-auto no-scrollbar">
@@ -369,27 +423,6 @@ const MisCreditosPage = () => {
                         );
                     })}
                 </div>
-
-                <div className="flex items-center gap-2 flex-shrink-0">
-                    <motion.button
-                        whileHover={{ scale: 1.03 }}
-                        whileTap={{ scale: 0.96 }}
-                        onClick={handleExport}
-                        className="flex-1 sm:flex-none justify-center flex items-center gap-2 bg-brand-primary hover:bg-brand-dark text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-colors min-h-[44px]"
-                    >
-                        <Download className="h-4 w-4" /> Exportar
-                    </motion.button>
-                    <motion.button
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.92, rotate: 180 }}
-                        onClick={fetchAll}
-                        aria-label="Actualizar"
-                        title="Actualizar"
-                        className="p-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
-                    >
-                        <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                    </motion.button>
-                </div>
             </div>
 
             {/* ── CONTENIDO POR PESTAÑA ── */}
@@ -404,59 +437,17 @@ const MisCreditosPage = () => {
                 {loading ? (
                     <div className="p-12 text-center text-gray-400 animate-pulse">Cargando...</div>
                 ) : activeTab === 'cuotas' ? (
-                    payments.length === 0 ? (
+                    filteredPayments.length === 0 ? (
                         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center text-gray-500">
-                            No tienes pagos de préstamos registrados.
+                            {hasActiveFilters && payments.length > 0
+                                ? 'Ninguna cuota corresponde a los préstamos que pasan los filtros.'
+                                : 'No tienes pagos de préstamos registrados.'}
                         </div>
                     ) : (
-                        <EstadoPrestamosSection payments={payments} loans={loans} loading={loading} socioName={nombre} />
+                        <EstadoPrestamosSection payments={filteredPayments} loans={filteredLoans} loading={loading} socioName={nombre} />
                     )
                 ) : (
                     <div className="space-y-6">
-                        {/* Filtros */}
-                        <div className="bg-white rounded-xl border border-ui-border shadow-sm p-4">
-                            <div className="flex flex-wrap gap-3 items-end">
-                                <div className="min-w-[280px] flex-1">
-                                    <label className="block text-xs font-medium text-gray-500 mb-1">Buscar (Id VM, Banco)</label>
-                                    <div className="relative w-full">
-                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                                        <input
-                                            aria-label="Buscar en mis préstamos"
-                                            type="text"
-                                            placeholder="Buscar en mis préstamos..."
-                                            className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary outline-none"
-                                            value={searchTerm}
-                                            onChange={(e) => setSearchTerm(e.target.value)}
-                                        />
-                                    </div>
-                                </div>
-                                <div className="min-w-[170px]">
-                                    <label className="block text-xs font-medium text-gray-500 mb-1">Estado</label>
-                                    <select
-                                        aria-label="Filtrar por estado del préstamo"
-                                        value={filterEstado}
-                                        onChange={e => setFilterEstado(e.target.value)}
-                                        className="w-full py-2 px-3 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary outline-none"
-                                    >
-                                        <option value="">Todos</option>
-                                        {estadoOptions.map(o => <option key={o} value={o}>{o}</option>)}
-                                    </select>
-                                </div>
-                                <div className="min-w-[160px] self-end">
-                                    {/* Selección múltiple: se pueden marcar varios años de desembolso; vacío = todos. */}
-                                    <MultiSelect label="Año desembolso" width="sm:w-48" selected={filterAnio}
-                                        onChange={(v) => setFilterAnio([...v].map(String))}
-                                        options={anioOptions.map(y => ({ value: y, label: y }))} />
-                                </div>
-                                {hasActiveFilters && (
-                                    <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1.5 text-gray-500 hover:text-gray-700 self-end">
-                                        <X className="h-3.5 w-3.5" /> Limpiar
-                                    </Button>
-                                )}
-                            </div>
-                        </div>
-
-
                         {/* KPI Row */}
                         {loans.length > 0 && (
                             <motion.div initial="hidden" animate="visible" variants={kpiContainerVariants} className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -504,7 +495,7 @@ const MisCreditosPage = () => {
                                                 <TrendingUp className="h-4 w-4 text-amber-500" />
                                             </div>
                                             <p className="text-xl font-black text-amber-700 tabular-nums leading-tight">{(tasaAsignada != null ? tasaAsignada : loanStats.tasaPromedio).toFixed(2)}<span className="text-sm font-bold">% m</span></p>
-                                            <p className="text-[10px] text-gray-500 mt-1 leading-tight">{tasaAsignada != null ? 'Tasa mensual vigente definida por el comité' : 'Interés mensual promedio del portafolio (sin tasa vigente definida)'}</p>
+                                            <p className="text-[10px] text-gray-500 mt-1 leading-tight">{tasaAsignada != null ? `Tasa mensual vigente definida por el comité${hasActiveFilters ? ' · no cambia con los filtros' : ''}` : 'Interés mensual promedio del portafolio (sin tasa vigente definida)'}</p>
                                         </div>
                                     </Card>
                                 </motion.div>
@@ -605,7 +596,7 @@ const MisCreditosPage = () => {
                                             <div className="h-px bg-white/15 my-3" />
                                             <div className="flex items-center gap-1.5 text-sm" style={{ color: '#86efac' }}>
                                                 <Hash className="h-3.5 w-3.5" />
-                                                {loanStats.count} {loanStats.count === 1 ? 'préstamo' : 'préstamos'} en total
+                                                {loanStats.count} {loanStats.count === 1 ? 'préstamo' : 'préstamos'} {hasActiveFilters ? 'con los filtros' : 'en total'}
                                             </div>
                                         </div>
                                     </Card>
@@ -657,13 +648,18 @@ const MisCreditosPage = () => {
                             </div>
                         )}
 
-                        <AmortizacionCredito payments={payments} />
+                        <AmortizacionCredito payments={filteredPayments} />
 
                         {/* Tabla */}
                         {filteredLoans.length === 0 ? (
                             <Card><CardContent className="p-12 text-center">
                                 <Inbox className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                                <p className="text-gray-500">No tienes préstamos registrados.</p>
+                                <p className="text-gray-500">{hasActiveFilters && loans.length > 0 ? 'Ningún préstamo coincide con los filtros.' : 'No tienes préstamos registrados.'}</p>
+                                {hasActiveFilters && loans.length > 0 && (
+                                    <Button variant="ghost" size="sm" onClick={clearFilters} className="mt-3 gap-1.5 text-gray-500 hover:text-gray-700">
+                                        <X className="h-3.5 w-3.5" /> Limpiar filtros
+                                    </Button>
+                                )}
                             </CardContent></Card>
                         ) : (() => {
                             const enriched = filteredLoans.map(l => {

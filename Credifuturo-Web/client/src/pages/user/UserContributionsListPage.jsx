@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../../config/api';
-import { Search, RefreshCw, Wallet, Inbox, Download, TrendingUp, Hash, Calendar, Calculator, ArrowDownToLine, ArrowUpToLine, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
+import { RefreshCw, Wallet, Inbox, Download, TrendingUp, Hash, Calendar, Calculator, ArrowDownToLine, ArrowUpToLine, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
 import { useUi } from '../../context/UiContext';
@@ -9,6 +9,7 @@ import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, Cell } from 'recharts';
 import { pesos } from '../../utils/pesos';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 
 const fmtCOP = pesos;
 
@@ -123,7 +124,13 @@ const UserContributionsListPage = () => {
         );
     }, [data, searchTerm]);
 
+    const hayFiltros = contarFiltros(searchTerm) > 0;
+    const limpiar = () => { setSearchTerm(''); setCurrentPage(1); };
+
+    // Las tarjetas, el detalle por año y la gráfica salen de los mismos aportes que la tabla
+    // (pedido del gerente, 12 dic 2026): buscar un banco cambia también las cifras de arriba.
     const stats = useMemo(() => {
+        const data = filteredData;
         const totalAmount = data.reduce((acc, s) => acc + parseFloat(s.amount || 0), 0);
         const yearMap = {};
         data.forEach(s => {
@@ -151,7 +158,7 @@ const UserContributionsListPage = () => {
             yearRange: years.length > 0 ? `${years[0]} – ${years[years.length - 1]}` : '—',
             ticketPromedio, primerAporte, ultimoAporte, diasDesdeUltimo, aporteMaximo
         };
-    }, [data]);
+    }, [filteredData]);
 
     const fmtDate = (d) => d ? d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 
@@ -181,28 +188,26 @@ const UserContributionsListPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-                <div>
-                </div>
-                <div className="flex items-center gap-3 w-full lg:w-auto">
-                    <div className="relative flex-1 lg:w-64">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                        <input
-                            aria-label="Buscar en mis aportes"
-                            type="text"
-                            placeholder="Buscar..."
-                            className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-primary/40 focus:border-brand-primary"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
-                    </div>
-                    <Button variant="secondary" onClick={handleExport}><Download className="h-4 w-4 mr-2" /> Exportar</Button>
-                    <Button variant="ghost" onClick={fetchData}><RefreshCw className="h-4 w-4" /></Button>
-                </div>
-            </div>
+            {/* Filtros arriba, antes de las tarjetas: mandan sobre todo lo de abajo. */}
+            <BarraFiltros
+                activos={contarFiltros(searchTerm)}
+                onLimpiar={limpiar}
+                nota={hayFiltros ? `${filteredData.length} de ${data.length} aporte${data.length !== 1 ? 's' : ''}` : undefined}
+                acciones={<>
+                    <Button variant="secondary" size="sm" onClick={handleExport}><Download className="h-4 w-4 mr-2" /> Exportar</Button>
+                    <Button variant="ghost" size="sm" onClick={fetchData} aria-label="Actualizar" title="Actualizar"><RefreshCw className="h-4 w-4" /></Button>
+                </>}
+            >
+                <CampoBusqueda
+                    value={searchTerm}
+                    onChange={setSearchTerm}
+                    placeholder="Buscar (Id, banco)…"
+                    label="Buscar en mis aportes"
+                />
+            </BarraFiltros>
 
             {/* KPI row con métricas del comportamiento de aporte */}
-            {data.length > 0 && (
+            {filteredData.length > 0 && (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
                         <div className="p-4">
@@ -221,7 +226,7 @@ const UserContributionsListPage = () => {
                                 <TrendingUp className="h-4 w-4 text-emerald-500" />
                             </div>
                             <p className="text-xl font-black text-emerald-600 tabular-nums leading-tight">{fmtCOP(stats.aporteMaximo)}</p>
-                            <p className="text-[10px] text-gray-500 mt-1 leading-tight">Mayor contribución registrada en el histórico</p>
+                            <p className="text-[10px] text-gray-500 mt-1 leading-tight">{hayFiltros ? 'Mayor contribución entre los aportes filtrados' : 'Mayor contribución registrada en el histórico'}</p>
                         </div>
                     </Card>
                     <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
@@ -250,7 +255,7 @@ const UserContributionsListPage = () => {
             )}
 
             {/* Tarjeta inteligente + Gráfico por años */}
-            {data.length > 0 && (
+            {filteredData.length > 0 && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                     {/* Tarjeta resumen total */}
                     <div className="lg:col-span-1 flex flex-col gap-4">
@@ -342,7 +347,10 @@ const UserContributionsListPage = () => {
             {filteredData.length === 0 ? (
                 <Card><CardContent className="p-12 text-center">
                     <Inbox className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                    <p className="text-gray-500">No tienes aportes iniciales registrados.</p>
+                    <p className="text-gray-500">{hayFiltros && data.length > 0 ? 'Ningún aporte coincide con la búsqueda.' : 'No tienes aportes iniciales registrados.'}</p>
+                    {hayFiltros && data.length > 0 && (
+                        <Button variant="ghost" size="sm" onClick={limpiar} className="mt-3">Limpiar búsqueda</Button>
+                    )}
                 </CardContent></Card>
             ) : (() => {
                 const total = filteredData.reduce((s, r) => s + parseFloat(r.amount || 0), 0);
