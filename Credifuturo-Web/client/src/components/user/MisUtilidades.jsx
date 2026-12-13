@@ -1,12 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Info } from 'lucide-react';
-import api from '../../config/api';
 import { fmt, fmtCorto } from '../../utils/savingsSeries';
 import { COLOR_MARCA, TEMA_GRAFICO, ticksBonitos } from '../../utils/graficos';
 import { NOMBRE_MES } from '../../utils/reparto';
-import { computeFundProjection } from '../../utils/fundProjection';
-import { hoyISO } from '../../utils/fechas';
 import { EtiquetaBarraPesos, Medidor, PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TablaDeDatos, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
 
 // «Tu parte de las utilidades» — lo que le corresponde a ESTE socio del reparto y cómo se forma. Solo ve lo suyo: la ruta
@@ -26,30 +23,11 @@ const TooltipMes = ({ active, payload }) => {
         pie={{ etiqueta: 'Peso de ese dinero', valor: pct(d.peso, 0) }} />;
 };
 
-export default function MisUtilidades() {
-    const [d, setD] = useState(null);
-    const [estado, setEstado] = useState('cargando');
-
-    useEffect(() => {
-        let vivo = true;
-        (async () => {
-            try {
-                const anio = Number(hoyISO().slice(0, 4));
-                const [stats, exec] = await Promise.allSettled([api.get('/admin/dashboard-stats'), api.get('/admin/executive-stats')]);
-                let monto;
-                if (stats.status === 'fulfilled') {
-                    const s = stats.value.data;
-                    const proy = computeFundProjection({ exec: exec.status === 'fulfilled' ? exec.value.data : null, stats: s, anioActual: anio });
-                    monto = Math.round(proy?.gananciaRealYtd ?? ((s.totalInteresesPagados || 0) + (s.rentabilidadCajaNU || 0) + (s.totalPenaltyValue || 0)));
-                }
-                const r = await api.get('/admin/my/utilidades', { params: monto != null ? { monto } : {} });
-                if (!vivo) return;
-                if (r.data?.oculto || !r.data?.miParte) { setEstado('nada'); return; }
-                setD(r.data); setEstado('ok');
-            } catch { if (vivo) setEstado('error'); }
-        })();
-        return () => { vivo = false; };
-    }, []);
+// Los datos llegan de Mi Panel (utils/useMiParteUtilidades.js), que los pide una sola vez para esta tarjeta y para
+// la gráfica de ganancias año a año.
+export default function MisUtilidades({ datos }) {
+    const estado = datos?.estado || 'cargando';
+    const d = datos?.d || null;
 
     const meses = useMemo(() => (d?.miParte?.porMes || [])
         .filter((m) => m.ahorro !== 0 || m.fondo !== 0 || m.ponderado !== 0)
