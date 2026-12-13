@@ -159,17 +159,16 @@ function App() {
                 }>
                     {/* Inicio del socio: Mi Panel (información personal primero) */}
                     <Route index element={<MiPanelPage />} />
-                    {/* Panel del fondo completo (antes era el inicio) */}
-                    <Route path="fondo" element={<DashboardHome />} />
-                    {/* Panel Ejecutivo de los socios: unido a Inteligencia Financiera (pedido de Vladi,
-                        13 dic 2026). La ruta queda como redirección para no romper enlaces guardados;
-                        /admin/executive sigue siendo el panel del administrador. */}
-                    <Route path="panel-ejecutivo" element={<Navigate to="/dashboard/inteligencia-financiera" replace />} />
-                    {/* Inteligencia Financiera: el comparador interanual + diagnóstico que antes
-                        solo vivía dentro de "Nuestro Fondo", ahora también en su propio menú para
-                        no obligar al socio a cargar el resto del Panel Principal alrededor, y sin
-                        sumarlo al Panel Ejecutivo (que ya tiene su propio comparador). */}
-                    <Route path="inteligencia-financiera" element={<FinancialIntelligencePage />} />
+                    {/* «Nuestro Fondo» (pedido de Vladi, 13 dic 2026): la página unificada del fondo para los
+                        socios, que antes se llamaba Inteligencia Financiera y ya reunía el Panel Ejecutivo.
+                        Las rutas antiguas quedan como redirección para no romper enlaces guardados;
+                        /admin y /admin/executive siguen siendo las vistas del administrador. */}
+                    <Route path="fondo" element={<FinancialIntelligencePage />} />
+                    <Route path="inteligencia-financiera" element={<Navigate to="/dashboard/fondo" replace />} />
+                    <Route path="panel-ejecutivo" element={<Navigate to="/dashboard/fondo" replace />} />
+                    {/* El Panel Principal operativo (el mismo de /admin, en solo lectura para el socio) se
+                        movió de /dashboard/fondo a esta ruta; el comité decide en Cambios si sale en el menú. */}
+                    <Route path="panel-principal" element={<DashboardHome />} />
                     {/* UserDashboardHome queda accesible en /dashboard/mi-resumen */}
                     <Route path="mi-resumen" element={<UserDashboardHome />} />
                     <Route path="mis-creditos" element={<MisCreditosPage />} />

@@ -77,10 +77,10 @@ export const SECCIONES = [
     },
     {
         id: 'menu.nuestroFondo',
-        titulo: 'Menú "Nuestro Fondo" (Panel Principal)',
+        titulo: 'Menú "Panel Principal"',
         ubicacion: 'Menú lateral del socio',
         detalle: 'Enlace al Panel Principal completo. El admin siempre lo ve, independientemente de este control.',
-        motivo: 'Se ocultó porque el Panel Ejecutivo ya reemplaza su contenido para los socios.',
+        motivo: 'Se ocultó porque «Nuestro Fondo» (antes Panel Ejecutivo e Inteligencia Financiera) ya reemplaza su contenido para los socios.',
         visiblePorDefecto: false,
         // El admin siempre ve este enlace en su propio menú (bypass explícito en
         // UserDashboardLayout), así que no existe una página propia donde
@@ -93,7 +93,7 @@ export const SECCIONES = [
         titulo: 'Menú "Evolución" (Ahorros)',
         ubicacion: 'Menú lateral del socio · submenú Ahorros',
         detalle: 'Enlace a Evolución de Ahorros (stock, flujo y composición del patrimonio). El admin siempre lo ve, independientemente de este control.',
-        motivo: 'Se ocultó por decisión del comité; "Movimiento mensual" ya se puede ver desde Inteligencia Financiera.',
+        motivo: 'Se ocultó por decisión del comité; "Movimiento mensual" ya se puede ver desde Nuestro Fondo.',
         visiblePorDefecto: false,
         ruta: null,
     },
@@ -113,16 +113,16 @@ export const SECCIONES = [
     {
         id: 'inteligencia.indicadoresRiesgo',
         titulo: 'Indicadores de Riesgo y Rendimiento',
-        ubicacion: 'Inteligencia Financiera',
+        ubicacion: 'Nuestro Fondo',
         detalle: 'Socios en Mora · Índice de Mora · Cobertura de Mora, las tres tarjetas de escala del tema «Crédito y cartera».',
         // Primera entrada del catálogo que nace VISIBLE. Las demás documentan una
         // decisión ya tomada de ocultar; esta se registra por adelantado, porque
-        // "Inteligencia Financiera" está en el menú de todos los socios y estas
+        // "Nuestro Fondo" está en el menú de todos los socios y estas
         // tarjetas dicen a cuántos socios se les venció una cuota. Si algún día el
         // comité prefiere no publicarlo, que sea un clic y no un despliegue.
         motivo: 'Muestra a todos los socios cuántos están en mora. Al ocultarla, la página conserva la cartera vencida y el PAR en «El fondo hoy», que dan el tamaño de la mora sin señalar a cuántos socios corresponde.',
         visiblePorDefecto: true,
-        ruta: '/dashboard/inteligencia-financiera',
+        ruta: '/dashboard/fondo',
     },
     {
         id: 'landing.encabezados',
@@ -165,20 +165,20 @@ export const SECCIONES = [
     {
         id: 'inteligencia.movimientoMensual',
         titulo: 'Gráfico "Movimiento mensual"',
-        ubicacion: 'Inteligencia Financiera',
+        ubicacion: 'Nuestro Fondo',
         detalle: 'Barras de abonos y retiros del fondo mes a mes, al final de la página.',
         motivo: 'Sobra frente al resto del análisis de la página: el comparador interanual y los resultados del año ya cuentan la misma evolución con más contexto. Se conserva por si el comité lo quiere de vuelta.',
         visiblePorDefecto: false,
-        ruta: '/dashboard/inteligencia-financiera',
+        ruta: '/dashboard/fondo',
     },
     {
         id: 'fondo.analisisFinanciero',
-        titulo: 'Panel de análisis financiero en "Nuestro Fondo"',
-        ubicacion: 'Nuestro Fondo · Panel Principal',
+        titulo: 'Panel de análisis financiero en el Panel Principal',
+        ubicacion: 'Panel Principal del socio',
         detalle: 'Alerta operativa, banda de indicadores, comparador interanual, "Resultados del Año" y diagnóstico financiero — el bloque completo.',
-        motivo: 'Era exactamente el mismo bloque que pinta el menú "Inteligencia Financiera": las mismas cifras en dos pantallas, con el riesgo de que una quede desactualizada frente a la otra. Se ocultó aquí y no allá porque aquel menú existe solo para este análisis, mientras que esta página ya mezcla las tarjetas operativas por área con las acciones de administración. El contenido sigue completo a un clic, en Inteligencia Financiera.',
+        motivo: 'Era exactamente el mismo bloque que pinta el menú "Nuestro Fondo": las mismas cifras en dos pantallas, con el riesgo de que una quede desactualizada frente a la otra. Se ocultó aquí y no allá porque aquel menú existe solo para este análisis, mientras que esta página ya mezcla las tarjetas operativas por área con las acciones de administración. El contenido sigue completo a un clic, en Nuestro Fondo.',
         visiblePorDefecto: false,
-        ruta: '/dashboard/fondo',
+        ruta: '/dashboard/panel-principal',
     },
 ];
 

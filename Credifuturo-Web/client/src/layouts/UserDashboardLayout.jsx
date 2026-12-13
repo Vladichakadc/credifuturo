@@ -207,24 +207,23 @@ const UserDashboardLayout = ({ user, onLogout }) => {
             label: 'Mi Panel',
             path: '/dashboard'
         },
-        // "Nuestro Fondo" (Panel Principal): visible para el socio solo si el
-        // comité lo habilita desde admin → Cambios. El admin siempre lo ve, sin
-        // importar ese interruptor, porque es la única pantalla desde donde puede
-        // editar la meta anual y el valor de NU (el Panel Ejecutivo es de solo
-        // lectura para todos). La ruta /dashboard/fondo existe siempre; esto solo
-        // gobierna el enlace del menú.
-        ...(user?.role === 'admin' || esVisible('menu.nuestroFondo') ? [{
+        // «Nuestro Fondo»: la página del fondo de todos los socios (antes «Inteligencia
+        // Financiera», con el Panel Ejecutivo unido desde el 13 dic 2026).
+        {
             type: 'link',
             icon: Landmark,
             label: 'Nuestro Fondo',
             path: '/dashboard/fondo'
-        }] : []),
-        {
+        },
+        // "Panel Principal" (el panel operativo del admin en solo lectura): visible para
+        // el socio solo si el comité lo habilita desde admin → Cambios (menu.nuestroFondo,
+        // se conserva el id para no perder lo ya guardado). El admin siempre lo ve.
+        ...(user?.role === 'admin' || esVisible('menu.nuestroFondo') ? [{
             type: 'link',
             icon: BarChart3,
-            label: 'Inteligencia Financiera',
-            path: '/dashboard/inteligencia-financiera'
-        },
+            label: 'Panel Principal',
+            path: '/dashboard/panel-principal'
+        }] : []),
         {
             type: 'submenu',
             key: 'ahorros',
@@ -236,7 +235,7 @@ const UserDashboardLayout = ({ user, onLogout }) => {
                 // del socio y de nadie más: mes a mes, cuál pagó y cuál no.
                 { icon: Grid3x3, label: 'Mi Matriz de Ahorros', path: '/dashboard/mi-matriz-ahorros' },
                 // Visible para el socio solo si el comité lo habilita desde admin →
-                // Cambios, mismo patrón que "Nuestro Fondo": el admin siempre lo ve.
+                // Cambios, mismo patrón que "Panel Principal": el admin siempre lo ve.
                 ...(user?.role === 'admin' || esVisible('menu.evolucionAhorros') ? [
                     { icon: TrendingUp, label: 'Evolución', path: '/dashboard/savings-evolution' }
                 ] : []),

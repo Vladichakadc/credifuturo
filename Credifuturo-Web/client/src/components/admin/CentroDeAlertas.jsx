@@ -39,8 +39,16 @@ export function construirAlertas(exec) {
 
     const alertas = [];
 
-    if ((cartera.vencida || 0) > 0) {
-        alertas.push({ tone: 'risk', icon: AlertTriangle, texto: `Cartera vencida por ${fmt(cartera.vencida)} — revisar cuotas en mora EP y gestionar cobro.` });
+    // Cartera vencida graduada por su peso en la cartera (PAR, con los rangos del glosario): antes un solo peso
+    // vencido ya era «crítica», así que la alerta roja salía casi siempre y dejaba de distinguir lo grave.
+    const vencida = Number(cartera.vencida) || 0;
+    const parPct = cartera.parPct != null ? Number(cartera.parPct) : (cartera.total > 0 ? (vencida / cartera.total) * 100 : 0);
+    if (vencida > 0 && parPct > 5) {
+        alertas.push({ tone: 'risk', icon: AlertTriangle, texto: `Cartera vencida por ${fmt(vencida)} (${parPct.toFixed(1)}% de lo que se debe al fondo, por encima del 5%). Conviene priorizar el cobro.` });
+    } else if (vencida > 0 && parPct >= 3) {
+        alertas.push({ tone: 'warn', icon: Info, texto: `Cartera vencida por ${fmt(vencida)} (${parPct.toFixed(1)}% de lo que se debe al fondo, entre 3% y 5%). Vigilar y recordar las cuotas atrasadas.` });
+    } else if (vencida > 0) {
+        alertas.push({ tone: 'info', icon: Info, texto: `Hay ${fmt(vencida)} en cuotas vencidas (${parPct.toFixed(1)}% de lo que se debe al fondo). Nivel sano, por debajo del 3%.` });
     }
 
     if (top3Pct > 60) {
@@ -60,10 +68,18 @@ export function construirAlertas(exec) {
         alertas.push({ tone: 'info', icon: Info, texto: `Oportunidad: ${pen.activos - pen.conCredito} socios activos sin crédito vigente (penetración ${penPct.toFixed(0)}%). Los intereses son el motor de ingresos del fondo.` });
     }
 
-    // El "todo en orden" se antepone solo si no hay ningún riesgo: si lo hubiera,
-    // encabezar con un mensaje verde restaría gravedad a lo que viene debajo.
-    if (alertas.filter(a => a.tone === 'risk').length === 0) {
-        alertas.unshift({ tone: 'ok', icon: CheckCircle2, texto: 'Sin alertas críticas: cartera al día y recaudo dentro de los umbrales.' });
+    // El mensaje verde se antepone solo si no hay ningún riesgo, y dice la verdad: si hay puntos a vigilar no
+    // afirma que «todo está dentro de los umbrales» (antes lo decía aunque viniera una alerta amarilla debajo).
+    const riesgos = alertas.filter(a => a.tone === 'risk').length;
+    const vigilar = alertas.filter(a => a.tone === 'warn').length;
+    if (riesgos === 0) {
+        alertas.unshift({
+            tone: 'ok',
+            icon: CheckCircle2,
+            texto: vigilar === 0
+                ? 'Sin alertas críticas: cartera y recaudo dentro de los umbrales.'
+                : `Sin alertas críticas, pero hay ${vigilar} ${vigilar === 1 ? 'punto' : 'puntos'} a vigilar abajo.`,
+        });
     }
 
     return alertas;
@@ -77,6 +93,7 @@ const CentroDeAlertas = ({ exec, className = '' }) => {
     if (alertas.length === 0) return null;
 
     const criticas = alertas.filter(a => a.tone === 'risk').length;
+    const aVigilar = alertas.filter(a => a.tone === 'warn').length;
 
     return (
         <section className={`bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden ${className}`}>
@@ -87,10 +104,10 @@ const CentroDeAlertas = ({ exec, className = '' }) => {
                 </h2>
                 <span
                     className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full flex-shrink-0 ${
-                        criticas > 0 ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                        criticas > 0 ? 'bg-red-100 text-red-700' : aVigilar > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
                     }`}
                 >
-                    {criticas > 0 ? `${criticas} crítica${criticas > 1 ? 's' : ''}` : 'Todo en orden'}
+                    {criticas > 0 ? `${criticas} crítica${criticas > 1 ? 's' : ''}` : aVigilar > 0 ? `${aVigilar} a vigilar` : 'Todo en orden'}
                 </span>
             </header>
 

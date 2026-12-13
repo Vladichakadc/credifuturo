@@ -84,6 +84,19 @@ export const COLOR_MARCA = {
     dorado: '#fbbf24', oro: '#d97706',
 };
 
+/**
+ * Las tres fuentes de la ganancia del fondo con los colores corporativos (pedido de Vladi, 13 dic 2026: «mejora los
+ * gráficos de rentabilidad manteniendo los colores corporativos»). Validado con el validador de paleta de dataviz
+ * (modo claro, superficie blanca): pasa banda de luminosidad, croma, separación para daltonismo (peor par lima↔oro
+ * ΔE 9,5) y visión normal. La lima queda bajo 3:1 de contraste, así que cada tajada lleva etiqueta y cifra visibles
+ * y una tabla gemela: el color nunca es la única forma de leerla.
+ */
+export const COLOR_FUENTE_GANANCIA = {
+    intereses: COLOR_MARCA.primario,   // intereses de préstamos: el negocio principal, el verde de la marca
+    nu: COLOR_MARCA.lima,              // rendimiento de la cuenta NU
+    mora: COLOR_MARCA.oro,             // recargos por mora del ahorro
+};
+
 /** Tokens de superficie y tinta de los gráficos: una sola fuente para que ninguno se vea de otra familia. */
 export const TEMA_GRAFICO = {
     superficie: '#ffffff',

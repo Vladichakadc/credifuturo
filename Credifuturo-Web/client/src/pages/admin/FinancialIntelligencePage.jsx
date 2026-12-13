@@ -17,6 +17,7 @@ import CreditoFondo from '../../components/admin/CreditoFondo';
 import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
 import GlosarioFondo from '../../components/admin/GlosarioFondo';
+import { TarjetasAhorro, TarjetasRentabilidad } from '../../components/admin/TarjetasFondo';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
 import { JUNTA_CEDULAS_NO_ADMIN } from '../../utils/juntaAccess';
 import { useVisibilidad } from '../../context/VisibilidadContext';
@@ -32,17 +33,18 @@ import {
 } from '../../utils/inteligenciaFiltros';
 
 /**
- * «Inteligencia financiera»: la única página de análisis del fondo para los socios.
+ * «Nuestro Fondo» (antes «Inteligencia financiera»): la única página de análisis del fondo para los socios.
  *
  * Desde el 13 dic 2026 (pedido de Vladi) reúne lo que antes estaba repartido entre el Panel ejecutivo de los
  * socios y esta página, que mostraban varias cifras dos veces (veredicto, comparador interanual, resultados del
  * año, ganancia, mora). Ahora hay un solo veredicto, una sola barra de filtros y la página se ordena por temas:
  * Ahorro y movimiento · Crédito y cartera · Rentabilidad · Cómo va el año · Diagnóstico y alertas. El filtro
- * «Temas» deja ver uno o varios. /dashboard/panel-ejecutivo redirige aquí; /admin/executive sigue igual para el
+ * «Temas» deja ver uno o varios. Vive en /dashboard/fondo; /dashboard/inteligencia-financiera y
+ * /dashboard/panel-ejecutivo redirigen aquí; /admin/executive sigue igual para el
  * administrador.
  *
  * Reutiliza `FinancialChart` (el mismo del Panel Principal) en modo `unificado`, para que esta página nunca muestre
- * una cifra distinta de la que conoce un socio que entra por "Nuestro Fondo".
+ * una cifra distinta de la que ve el administrador en su Panel Principal.
  *
  * Dos lecturas de /admin/dashboard-stats: `stats` sigue el filtro de años (cartera, préstamos, recaudo) y
  * `statsFondo` es sin años, la misma del Panel ejecutivo, para el veredicto y «El fondo hoy», que son una foto
@@ -614,6 +616,8 @@ const FinancialIntelligencePage = () => {
             {/* ── Ahorro y movimiento ─────────────────────────────────────────── */}
             {verTema('ahorro') && (
                 <Tema id="ahorro" icono={PiggyBank} titulo="Ahorro y movimiento" nota="Sigue los años, los meses y el tipo de movimiento de la barra de filtros.">
+                    {/* Tarjetas inteligentes del Panel Principal (13 dic 2026): ahorro del fondo y disciplina del mes. */}
+                    <TarjetasAhorro stats={stats} loading={loading} />
                     {/* Resumen del período (13 dic 2026): tarjetas que siguen los años, los meses y el tipo de movimiento.
                         Salen de la misma cuenta que el gráfico «Movimiento mensual» (utils/inteligenciaFiltros.js). */}
                     {serieMovimiento && (
@@ -714,7 +718,7 @@ const FinancialIntelligencePage = () => {
             {verTema('credito') && (
                 <Tema id="credito" icono={HandCoins} titulo="Crédito y cartera" nota="Lo prestado y sus intereses siguen el filtro de años. Lo que es foto de hoy lo dice en su tarjeta.">
                     <section className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
-                        <CreditoFondo exec={execStats} selectedYears={selectedYears} />
+                        <CreditoFondo exec={execStats} stats={stats} selectedYears={selectedYears} loading={loading} />
                     </section>
                     {/* Sin onSociosMoraClick: el detalle nominal de los socios en mora es solo del admin. */}
                     {riesgoVisible && (
@@ -731,6 +735,9 @@ const FinancialIntelligencePage = () => {
                 editar la meta es una acción del admin en el Panel Principal; esta página es de solo lectura. */}
             {TEMAS_DEL_GRAFICO.filter((t) => verTema(t.id)).map((t) => (
                 <Tema key={t.id} id={t.id} icono={t.icono} titulo={t.titulo} nota={t.nota}>
+                    {t.id === 'rentabilidad' && (
+                        <TarjetasRentabilidad stats={stats} exec={execStats} selectedYears={selectedYears} loading={loading} />
+                    )}
                     <div className="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden">
                         <FinancialChart
                             stats={stats}
@@ -739,6 +746,7 @@ const FinancialIntelligencePage = () => {
                             yearCmpError={yearCmpError}
                             selectedYears={selectedYears}
                             secciones={SECCIONES_POR_TEMA[t.id]}
+                            ind={indFondo}
                             indicadores={indicadores}
                             unificado
                         />

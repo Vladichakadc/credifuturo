@@ -15,6 +15,7 @@ const ahorros = require('../services/ahorros');
 const { logSecurityEvent, getClientIp } = require('../services/securityLogger');
 const { getLastActivity } = require('../services/sessionActivity');
 const { verifyFileMagicBytes, sanitizeFilename } = require('../services/fileValidator');
+const { rehacerConcentracion, pesoMayores } = require('../services/concentracionCartera');
 
 // --- Funciones de Utilidad ---
 /**
@@ -95,12 +96,12 @@ async function validateAndFixLoanStatuses() {
 // A01 (Broken Access Control): deny-by-default.
 // /my/* lleva su propia auth por ruta. /dashboard-stats lo puede leer cualquier socio
 // autenticado (el panel de Inicio lo comparte). /executive-stats y /savings-evolution
-// se suman por la misma razón: el Panel Ejecutivo (client/.../ExecutivePanelPage.jsx)
-// ahora se monta también en /dashboard/panel-ejecutivo como vista de solo lectura para
-// socios — igual que /dashboard-stats con DashboardHome. El resto exige rol admin.
+// se suman por la misma razón: sus agregados alimentan Nuestro Fondo (/dashboard/fondo), la vista
+// de solo lectura para socios, y /dashboard-stats también el Panel Principal (/dashboard/panel-principal,
+// DashboardHome). El resto exige rol admin.
 // A07: ademas exigimos que el usuario no tenga mustChangePassword pendiente.
 // /year-comparison acompaña a /dashboard-stats: alimenta el mismo Panel de
-// Inteligencia Financiera, que se monta también en /dashboard/fondo para socios.
+// Nuestro Fondo (antes Inteligencia Financiera), que se monta en /dashboard/fondo para socios.
 // Son agregados por año/mes del fondo, sin nombres ni cédulas de nadie.
 // /anios-fondo es la lista de años que ofrece el filtro de años de esas mismas pantallas: solo años, sin datos de nadie.
 const READ_ONLY_FOR_ALL = new Set(['/dashboard-stats', '/executive-stats', '/savings-evolution', '/year-comparison', '/anios-fondo']);
@@ -7469,7 +7470,7 @@ router.get('/executive-stats', async (req, res) => {
             // alerta contara distinto que la regla que frena el dinero es
             // exactamente la clase de discrepancia que este panel existe para no
             // tener: una alarma que nadie puede cuadrar deja de mirarse.
-            q(`SELECT p.id, p.fecha_pago_max fechaPagoMax, p.mes_pago mesPago,
+            q(`SELECT p.id, p.clientId clientId, p.fecha_pago_max fechaPagoMax, p.mes_pago mesPago,
                       p.valor_cuota_variable valor, p.valor_cuota_pago pagado,
                       p.id_vm idVm, (SELECT COUNT(*) FROM DisbursedLoans d WHERE d.id_vm = p.id_vm) tienePrestamo
                FROM LoanPayments p WHERE p.estado='Pendiente'`),
@@ -7536,6 +7537,9 @@ router.get('/executive-stats', async (req, res) => {
         // Lo que se descarta y por qué: sin esto, la corrección sería otra cifra
         // sin explicación, que es el problema que se está arreglando.
         const descartes = { huerfanas: { n: 0, valor: 0 }, yaPagadas: { n: 0, valor: 0 }, fechaCorregida: { n: 0, valor: 0 } };
+        // Saldo de cada socio con los mismos descartes: la concentración se mide sobre esta base y no sobre
+        // la suma bruta de la consulta de deudores, que incluía huérfanas y cuotas ya pagadas.
+        const saldoPorSocio = new Map();
 
         for (const c of carteraRows) {
             const valor = Number(c.valor) || 0;
@@ -7549,6 +7553,8 @@ router.get('/executive-stats', async (req, res) => {
             }
             const destino = (buena && buena < hoyCartera) ? vencida : vigente;
             destino.cuotas++; destino.valor += valor;
+            const socio = String(c.clientId);
+            saldoPorSocio.set(socio, (saldoPorSocio.get(socio) || 0) + valor);
         }
         vigente.valor = Math.round(vigente.valor);
         vencida.valor = Math.round(vencida.valor);
@@ -7562,14 +7568,14 @@ router.get('/executive-stats', async (req, res) => {
 
         // A01 (Broken Access Control): esta ruta es de lectura para CUALQUIER socio
         // autenticado (READ_ONLY_FOR_ALL) porque el Panel Ejecutivo ahora se muestra
-        // también en /dashboard/panel-ejecutivo. El top3/top3Pct se calcula aquí para
+        // también en /dashboard/fondo (Nuestro Fondo). El top3/top3Pct se calcula aquí para
         // todos, pero el detalle "quién debe cuánto" (nombre + cédula + saldo de cada
         // deudor) SOLO se incluye si quien pide es admin — filtrar esto solo en el
         // frontend no basta, cualquier socio podría llamar este endpoint directo y leer
         // los datos de otros socios en la respuesta JSON aunque la UI no los muestre.
         const isAdminReq = req.user?.role === 'admin';
-        const top3 = topDeudores.slice(0, 3).reduce((s, d) => s + (Number(d.saldo) || 0), 0);
-        const top3Pct = carteraTotal > 0 ? +((top3 / carteraTotal) * 100).toFixed(1) : 0;
+        const deudores = rehacerConcentracion(topDeudores, saldoPorSocio);
+        const { suma: top3, pct: top3Pct } = pesoMayores(deudores, carteraTotal, 3);
 
         res.json({
             generadoEl: new Date().toISOString(),
@@ -7597,7 +7603,7 @@ router.get('/executive-stats', async (req, res) => {
             },
             top3,
             top3Pct,
-            concentracion: isAdminReq ? topDeudores : undefined,
+            concentracion: isAdminReq ? deudores : undefined,
             vencimientos,
             flujo30dias: flujo30Rows[0] || { cuotas: 0, valor: 0 },
             penetracion: penetracionRows[0] || { conCredito: 0, activos: 0 },
