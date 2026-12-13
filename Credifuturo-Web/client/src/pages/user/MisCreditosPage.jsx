@@ -148,6 +148,26 @@ const MisCreditosPage = () => {
 
     useEffect(() => { setCurrentPage(1); }, [searchTerm, filterEstado, filterAnio]);
 
+    // Descarga el soporte (comprobante) de una cuota propia. Pasa por la API con el token
+    // del socio; el servidor solo entrega soportes de cuotas suyas.
+    const descargarSoporte = useCallback(async (payment) => {
+        try {
+            const res = await api.get(`/admin/my/payments/${payment.id}/soporte`, { responseType: 'blob' });
+            const url = window.URL.createObjectURL(new Blob([res.data], { type: payment.soporte?.mimeType || undefined }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', payment.soporte?.name || 'soporte');
+            document.body.appendChild(link);
+            link.click();
+            link.parentNode.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            toast.error(err?.response?.status === 404
+                ? 'Este soporte ya no está disponible. Consulta con la administración.'
+                : 'No se pudo descargar el soporte. Intenta de nuevo.');
+        }
+    }, [toast]);
+
     const changeTab = (key) => {
         setActiveTab(key);
         setSearchParams(key === 'cuotas' ? { tab: 'cuotas' } : {}, { replace: true });
@@ -444,7 +464,7 @@ const MisCreditosPage = () => {
                                 : 'No tienes pagos de préstamos registrados.'}
                         </div>
                     ) : (
-                        <EstadoPrestamosSection payments={filteredPayments} loans={filteredLoans} loading={loading} socioName={nombre} />
+                        <EstadoPrestamosSection payments={filteredPayments} loans={filteredLoans} loading={loading} socioName={nombre} descargarSoporte={descargarSoporte} />
                     )
                 ) : (
                     <div className="space-y-6">

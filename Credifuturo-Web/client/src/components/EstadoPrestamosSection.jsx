@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
     Calendar, CheckCircle, Activity, Loader2, DollarSign,
     BarChart3, AlertTriangle, PieChart, Clock, ChevronDown, ChevronLeft, ChevronRight,
-    CalendarDays, FilterX
+    CalendarDays, FilterX, Download
 } from 'lucide-react';
 import { pesos } from '../utils/pesos';
 
@@ -14,7 +14,10 @@ const ITEMS_PER_PAGE = 25;
  * filtros, orden y tabla. La usa la Lista de Pagos del socio para que vea lo
  * mismo que ve el admin. (La Solicitud de Préstamos ya no la usa: su plan de
  * pagos simulado vive en components/user/PlanPagosTabla.jsx.)
- * Props: payments (cuotas del socio), loans (préstamos), loading, socioName.
+ * Props: payments (cuotas del socio), loans (préstamos), loading, socioName,
+ * descargarSoporte (opcional): si llega, la tabla suma la columna «Soporte» y la
+ * llama con la cuota para bajar su comprobante. «Mis Créditos» la pasa (ruta del
+ * socio, solo sus cuotas); la vista del admin no, y su tabla queda como estaba.
  */
 
 const Card = ({ children, className = '', style }) => (
@@ -84,8 +87,14 @@ const monthLabels = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Jul
 
 const EstadoPrestamosSection = ({
     payments = [], loans = [], loading = false, socioName = '',
-    title = 'Lista Estado Préstamos (Cuotas)', subtitle = null,
+    title = 'Lista Estado Préstamos (Cuotas)', subtitle = null, descargarSoporte = null,
 }) => {
+    const [descargandoId, setDescargandoId] = useState(null);
+    const bajarSoporte = async (payment) => {
+        if (!descargarSoporte || !payment.soporte || descargandoId) return;
+        setDescargandoId(payment.id);
+        try { await descargarSoporte(payment); } finally { setDescargandoId(null); }
+    };
     const [paymentYearFilter, setPaymentYearFilter] = useState('Todos');
     const [paymentMonthFilter, setPaymentMonthFilter] = useState('Todos');
     const [paymentStatusFilter, setPaymentStatusFilter] = useState('Todos');
@@ -335,6 +344,9 @@ const EstadoPrestamosSection = ({
                                         </span>
                                     </th>
                                 ))}
+                                {descargarSoporte && (
+                                    <th className="px-3 py-2.5 whitespace-nowrap text-center">Soporte</th>
+                                )}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
@@ -374,6 +386,25 @@ const EstadoPrestamosSection = ({
                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-gray-600 tabular-nums">
                                             {payment.saldoFinal !== null && payment.saldoFinal !== undefined ? `${pesos(Number(payment.saldoFinal))}` : '—'}
                                         </td>
+                                        {descargarSoporte && (
+                                            <td className="px-3 py-2.5 whitespace-nowrap text-center">
+                                                {payment.soporte ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => bajarSoporte(payment)}
+                                                        disabled={descargandoId === payment.id}
+                                                        title={`Descargar ${payment.soporte.name}`}
+                                                        aria-label={`Descargar soporte ${payment.soporte.name}`}
+                                                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 min-h-[32px] text-[11px] font-bold text-brand-primary hover:bg-brand-primary/10 transition-colors disabled:opacity-60"
+                                                    >
+                                                        {descargandoId === payment.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                                                        Descargar
+                                                    </button>
+                                                ) : (
+                                                    <span className="text-[11px] text-gray-300">Sin soporte</span>
+                                                )}
+                                            </td>
+                                        )}
                                     </tr>
                                 );
                             })}
