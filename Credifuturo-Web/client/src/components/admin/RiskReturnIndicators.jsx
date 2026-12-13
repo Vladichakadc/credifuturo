@@ -109,7 +109,11 @@ const Tarjeta = ({
     );
 };
 
-const RiskReturnIndicators = ({ stats, loading = false, onSociosMoraClick, className = 'mb-8' }) => {
+// `sinIndiceMora` y `sinEncabezado` los usa «Nuestro Fondo» (reordenación del 13 dic 2026): allí la cartera vencida
+// ya está en la banda de arriba con la fórmula oficial (cuotas vencidas ÷ cartera activa), y el tema «Calidad de la
+// cartera» pone su propio título. Mostrar aquí otro «Índice de Mora», con otro denominador, daría dos porcentajes
+// para la misma pregunta. «Inteligencia Financiera» los usa sin esos props, como siempre.
+const RiskReturnIndicators = ({ stats, loading = false, onSociosMoraClick, className = 'mb-8', sinIndiceMora = false, sinEncabezado = false }) => {
     const disponible = (stats?.saldoEnBanco || 0) + (stats?.rentabilidadCajaNU || 0);
     const carteraTotal = (stats?.carteraDia || 0) + (stats?.moraCarteraEP || 0);
     const mora = stats?.moraCarteraEP || 0;
@@ -130,15 +134,19 @@ const RiskReturnIndicators = ({ stats, loading = false, onSociosMoraClick, class
 
     return (
         <div className={className}>
-            <h2 className="text-lg font-bold text-brand-primary flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-rose-600" /> Indicadores de Riesgo y Rendimiento
-            </h2>
-            <p className="text-xs text-gray-500 font-semibold mt-1 mb-4">
-                Tres señales para saber si el dinero que el fondo prestó se está recuperando bien. En cada escala,
-                la marca negra indica dónde estamos hoy.
-            </p>
+            {!sinEncabezado && (
+                <>
+                    <h2 className="text-lg font-bold text-brand-primary flex items-center gap-2">
+                        <ShieldCheck className="w-5 h-5 text-rose-600" /> Indicadores de Riesgo y Rendimiento
+                    </h2>
+                    <p className="text-xs text-gray-500 font-semibold mt-1 mb-4">
+                        Tres señales para saber si el dinero que el fondo prestó se está recuperando bien. En cada escala,
+                        la marca negra indica dónde estamos hoy.
+                    </p>
+                </>
+            )}
 
-            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+            <div className={`grid gap-4 grid-cols-1 sm:grid-cols-2 ${sinIndiceMora ? '' : 'lg:grid-cols-3'}`}>
                 <Tarjeta
                     titulo="Socios en Mora"
                     pregunta="¿A cuántos socios se les venció una cuota sin pagar?"
@@ -163,7 +171,7 @@ const RiskReturnIndicators = ({ stats, loading = false, onSociosMoraClick, class
                     onClick={onSociosMoraClick && sociosMora > 0 ? onSociosMoraClick : undefined}
                 />
 
-                <Tarjeta
+                {!sinIndiceMora && <Tarjeta
                     titulo="Índice de Mora"
                     pregunta="¿Qué parte del dinero prestado está vencido sin cobrar?"
                     Icono={AlertTriangle}
@@ -181,7 +189,7 @@ const RiskReturnIndicators = ({ stats, loading = false, onSociosMoraClick, class
                     referencia="Alerta sobre 5%"
                     ariaEscala={`Índice de mora de ${indiceMora.toFixed(1)}% sobre la cartera`}
                     lectura={`${COP(mora)} vencidos de ${COP(carteraTotal)} prestados en total.`}
-                />
+                />}
 
                 <Tarjeta
                     titulo="Cobertura de Mora"
