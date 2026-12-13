@@ -104,3 +104,15 @@ test('TEMAS_FONDO: los cinco temas en el orden de un informe de fondo, con ancla
     assert.equal(new Set(TEMAS_FONDO.map((t) => t.id)).size, TEMAS_FONDO.length);
     for (const t of TEMAS_FONDO) assert.match(t.id, /^tema-/);
 });
+
+test('motivoEstado: una línea en amarillo y rojo, nada en verde, sin dato o con plazo abierto', async () => {
+    const { motivoEstado } = await cargar();
+    assert.equal(motivoEstado('rentabilidad', 'atencion'), 'Va por debajo del año pasado');
+    assert.match(motivoEstado('moraCartera', 'alerta'), /5 %/);
+    assert.match(motivoEstado('carteraDia', 'atencion'), /95 %/);
+    assert.equal(motivoEstado('ahorroMes', 'ok'), null);
+    assert.equal(motivoEstado('ahorroMes', 'plazo-abierto'), null);
+    assert.equal(motivoEstado('diasRetraso', 'alerta'), null);
+    assert.equal(motivoEstado('desconocida', 'atencion'), null);
+    assert.equal(motivoEstado('diferencial', undefined), null);
+});

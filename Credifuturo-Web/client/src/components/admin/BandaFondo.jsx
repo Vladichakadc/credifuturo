@@ -15,7 +15,7 @@ import { Medidor } from '../charts/ChartKit';
 // en una marca junto al texto, nunca en el texto: el estado va con ícono + palabra, no solo con color.
 const ESTADO_MORA = {
     ok: { texto: 'Normal', Icono: CheckCircle2, clase: 'text-emerald-700 bg-emerald-50' },
-    atencion: { texto: 'En observación', Icono: AlertTriangle, clase: 'text-amber-700 bg-amber-50' },
+    atencion: { texto: 'Por vigilar', Icono: AlertTriangle, clase: 'text-amber-700 bg-amber-50' },
     alerta: { texto: 'Alerta', Icono: AlertOctagon, clase: 'text-red-700 bg-red-50' },
     'sin-dato': { texto: 'Sin dato', Icono: AlertTriangle, clase: 'text-gray-600 bg-gray-100' },
 };

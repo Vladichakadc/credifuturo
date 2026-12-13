@@ -6,7 +6,7 @@ import { pesos } from '../../utils/pesos';
 import { COLOR_CONCEPTO } from '../../utils/graficos';
 import { hoyISO } from '../../utils/fechas';
 import { DIA_LIMITE_AHORRO } from '../../utils/miCuenta';
-import { estadoAhorroMes, indicadoresFondo, pct, textoPct } from '../../utils/nuestroFondo';
+import { estadoAhorroMes, indicadoresFondo, motivoEstado, pct, textoPct } from '../../utils/nuestroFondo';
 import { actividadCredito } from '../../utils/inteligenciaFiltros';
 import { TerminoAyuda } from './GlosarioFondo';
 
@@ -56,6 +56,7 @@ export const TarjetasAhorro = ({ stats, loading = false }) => {
                 icon={CheckCircle}
                 color={COLOR_CONCEPTO.ahorro.texto}
                 estado={estadoAhorro}
+                motivo={motivoEstado('ahorroMes', estadoAhorro)}
                 conPlazoAbierto
                 progreso={ind.sociosAlDia.pct == null ? null : ind.sociosAlDia.pct / 100}
             />
@@ -67,6 +68,7 @@ export const TarjetasAhorro = ({ stats, loading = false }) => {
                 color={COLOR_CONCEPTO.mora.texto}
                 textColor={diasRetraso > 0 ? COLOR_CONCEPTO.mora.texto : 'text-gray-900'}
                 estado={loading ? undefined : (diasRetraso > 0 ? 'atencion' : 'ok')}
+                motivo={motivoEstado('diasRetraso', diasRetraso > 0 ? 'atencion' : 'ok')}
             />
         </div>
     );
@@ -145,6 +147,7 @@ export const TarjetasRentabilidad = ({ stats, exec, ind = null, selectedYears = 
                     icon={Percent}
                     color={COLOR_CONCEPTO.ganancia.texto}
                     estado={estadoRent}
+                    motivo={motivoEstado('rentabilidad', estadoRent)}
                     ayuda={<TerminoAyuda termino="rentabilidadAportes" />}
                 />
                 <TarjetaInteligente
@@ -156,6 +159,7 @@ export const TarjetasRentabilidad = ({ stats, exec, ind = null, selectedYears = 
                     icon={Scale}
                     color="text-brand-primary"
                     estado={estadoDif}
+                    motivo={motivoEstado('diferencial', estadoDif)}
                     ayuda={<TerminoAyuda termino="diferencial" />}
                 />
             </div>
