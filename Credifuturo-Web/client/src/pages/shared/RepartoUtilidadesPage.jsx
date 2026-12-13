@@ -120,7 +120,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             // congelada en AppSettings queda desactualizada y reparte de menos.
             // Dos pantallas mostrando ganancias distintas del mismo fondo es el
             // problema que ese módulo existe para evitar.
-            let monto = 0, origen = '';
+            let monto = 0, origen = '', gananciaCompleta = false;
             if (stats.status === 'fulfilled') {
                 const s = stats.value.data;
                 const proy = computeFundProjection({
@@ -130,6 +130,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 });
                 if (proy?.gananciaRealYtd != null) {
                     monto = Math.round(proy.gananciaRealYtd);
+                    gananciaCompleta = exec.status === 'fulfilled';
                     origen = `Intereses cobrados + rendimiento de la cuenta NU + recargos por mora, tomados del Panel de Administración.`;
                 } else {
                     monto = Math.round((s.totalInteresesPagados || 0) + (s.rentabilidadCajaNU || 0) + (s.totalPenaltyValue || 0));
@@ -144,6 +145,22 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 origen = `⚠ Esta cifra es la ganancia del año en curso, no la de ${d.periodo.anio}. El Panel de Administración solo calcula la del año vigente; verifíquela antes de repartir un año cerrado.`;
             }
             setGanancia({ monto, origen });
+
+            // ── Registro de lo retenido al día, sin oprimir nada (pedido de Vladi, 13 dic 2026) ──
+            // Las tarjetas por destino (Nuestro Fondo, panel principal) y «Disponible total» leen lo
+            // retenido del registro (RetencionesReparto). Antes solo se ponía al día al oprimir
+            // «Guardar reparto»; si la ganancia cambiaba después (p. ej. al editar el rendimiento NU),
+            // se quedaban con la cifra vieja. Ahora, cada vez que el gerente abre o refresca esta
+            // pantalla en el año en curso, se registra con la ganancia de hoy.
+            // Solo toca el REGISTRO de lo retenido: el servidor calcula el monto con la regla ya
+            // guardada (lo que se esté editando sin guardar no cuenta) y no crea fila si nada cambió.
+            // Nunca abona a los ahorros: eso sigue siendo solo del botón «Repartir».
+            const esGerente = (JSON.parse(localStorage.getItem('user') || '{}')).role === 'admin';
+            if (esGerente && d.puedeVerTodo && d.periodo.esAnioActual && gananciaCompleta && monto > 0) {
+                api.post('/admin/reparto/retenciones', { anio: d.periodo.anio, monto })
+                    .then((r) => { if (r.data?.creada) setRetencionesVersion((v) => v + 1); })
+                    .catch(() => { /* Si falla, la tarjeta muestra igual las cifras de hoy y el registro anterior. */ });
+            }
             setFondo(stats.status === 'fulfilled' ? {
                 stats: stats.value.data,
                 exec: exec.status === 'fulfilled' ? exec.value.data : null,
@@ -440,6 +457,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                             reparto={reparto} />
                         <div className="mt-3">
                             <RetenidoCard anio={periodo.anio} refrescar={retencionesVersion} esAnioActual={periodo.esAnioActual !== false}
+                                gananciaEnVivo={reparto.ganancia}
                                 retenidoEnVivo={(reparto.retenido || 0) + (reparto.totalAporteGeneral || 0)} />
                         </div>
                     </div>
