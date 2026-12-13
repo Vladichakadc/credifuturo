@@ -5,7 +5,7 @@ import { useVisibilidad } from '../../context/VisibilidadContext';
 import api from '../../config/api';
 import {
     RefreshCw, CreditCard, Download, Hash, CalendarClock, CheckCircle2, AlertTriangle,
-    CircleDollarSign, TrendingUp, Percent, ChevronDown, ChevronUp, Landmark, ListChecks,
+    CircleDollarSign, TrendingUp, Percent, ChevronDown, ChevronUp, Landmark, ListChecks, X,
 } from 'lucide-react';
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
@@ -20,7 +20,7 @@ import { Medidor } from '../../components/charts/ChartKit';
 import MultiSelect from '../../components/ui/MultiSelect';
 import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
 import {
-    resumenCreditos, filtrarCreditos, estadoCuota, fechaCuota, ETIQUETA_ESTADO_CUOTA, tasaEfectivaAnual, idDe, esPrestamoVivo,
+    resumenCreditos, filtrarCreditos, estadoCuota, fechaCuota, ETIQUETA_ESTADO_CUOTA, tasaEfectivaAnual, idDe, esPrestamoVivo, cuotasDelElegido,
 } from '../../utils/misCreditos';
 
 // «Mis Créditos» — rediseño del 13 dic 2026.
@@ -33,7 +33,8 @@ import {
 //   1. Filtros arriba (todos de selección múltiple, Limpiar siempre presente).
 //   2. Cuatro tarjetas que contestan esas preguntas: Deuda vigente · Próxima cuota · Estado de pagos · Avance.
 //   3. Indicadores: total desembolsado, intereses pagados, intereses por pagar y tasa vigente.
-//   4. «Mis préstamos»: una tarjeta por crédito con su avance; «Ver cuotas» filtra la tabla de abajo.
+//   4. «Mis préstamos»: una tarjeta por crédito con su avance; «Ver cuotas» elige ese crédito SOLO para la tabla
+//      de cuotas: las tarjetas de préstamos, las cifras y las gráficas siguen iguales (pedido de Vladi, 13 dic 2026).
 //   5. Gráficas: cómo se paga cada crédito y cuánto toca pagar los próximos 12 meses.
 //   6. «Estado de cuotas»: la tabla de cuotas con su comprobante (columna Soporte, PR 152).
 // Las cifras salen de utils/misCreditos.js (probado en server/tests/misCreditos.test.js), con la misma deuda de
@@ -109,6 +110,8 @@ const MisCreditosPage = () => {
     const [fAnios, setFAnios] = useState([]);
     const [fEstadosCuota, setFEstadosCuota] = useState([]);
     const [fAniosCuota, setFAniosCuota] = useState([]);
+    // Préstamo elegido con «Ver cuotas»: solo cambia la tabla de cuotas, no las tarjetas ni las cifras.
+    const [cuotasDeId, setCuotasDeId] = useState('');
 
     const hoy = hoyISO();
 
@@ -186,7 +189,7 @@ const MisCreditosPage = () => {
 
     const activos = contarFiltros(fPrestamos, fEstados, fAnios, fEstadosCuota, fAniosCuota);
     const hayFiltrosCuota = contarFiltros(fEstadosCuota, fAniosCuota) > 0;
-    const limpiar = () => { setFPrestamos([]); setFEstados([]); setFAnios([]); setFEstadosCuota([]); setFAniosCuota([]); };
+    const limpiar = () => { setFPrestamos([]); setFEstados([]); setFAnios([]); setFEstadosCuota([]); setFAniosCuota([]); setCuotasDeId(''); };
 
     const filtrado = useMemo(() => filtrarCreditos(loans, paymentsConEstado, {
         prestamos: fPrestamos, estados: fEstados, anios: fAnios, estadosCuota: fEstadosCuota, aniosCuota: fAniosCuota,
@@ -197,8 +200,13 @@ const MisCreditosPage = () => {
     const filasCerradas = r.filas.filter((f) => !f.vivo);
     const mostrarCerradas = verCancelados || filasVivas.length === 0;
 
+    // Cuotas de la tabla: las de los filtros de arriba y, si se tocó «Ver cuotas», solo las de ese préstamo.
+    const vistaCuotas = useMemo(() => cuotasDelElegido(filtrado.cuotas, cuotasDeId, filtrado.loans), [filtrado, cuotasDeId]);
+
+    // «Ver cuotas» alterna: elige el préstamo para la tabla de cuotas (y baja a ella) o lo suelta.
     const verCuotasDe = (idVm) => {
-        setFPrestamos([idVm]);
+        if (vistaCuotas.elegido === idVm) { setCuotasDeId(''); return; }
+        setCuotasDeId(idVm);
         setTimeout(() => refCuotas.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     };
 
@@ -213,7 +221,7 @@ const MisCreditosPage = () => {
             'Banco': f.banco, 'Observaciones': f.observaciones,
         })));
         darFormatoPesos(hojaPrestamos, ['Valor prestado', 'Capital pagado', 'Capital pendiente', 'Intereses pagados', 'Intereses por pagar', 'Deuda (capital + intereses)']);
-        const hojaCuotas = XLSX.utils.json_to_sheet(filtrado.cuotas.map((p) => ({
+        const hojaCuotas = XLSX.utils.json_to_sheet(vistaCuotas.cuotas.map((p) => ({
             'ID Pago': p.externalId, 'Préstamo': p.idVm, 'Cuota #': p.itemQuantity,
             'Estado': ETIQUETA_ESTADO_CUOTA[estadoCuota(p, hoy)], 'Fecha máx. pago': formatDate(p.fechaPagoMax),
             'Valor cuota': p.valorCuotaVariable, 'Valor pagado': p.valorCuotaPago, 'Intereses': p.valorInteresesAmortizados, 'Saldo final': p.saldoFinal,
@@ -352,8 +360,11 @@ const MisCreditosPage = () => {
                             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center text-gray-500">Ningún préstamo pasa los filtros.</div>
                         ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                                {[...filasVivas, ...(mostrarCerradas ? filasCerradas : [])].map((f) => (
-                                    <article key={f.idVm || f.fechaPrestamo} className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex flex-col gap-3">
+                                {[...filasVivas, ...(mostrarCerradas ? filasCerradas : [])].map((f) => {
+                                    const elegido = Boolean(f.idVm) && f.idVm === vistaCuotas.elegido;
+                                    return (
+                                    <article key={f.idVm || f.fechaPrestamo}
+                                        className={`bg-white rounded-2xl border shadow-sm p-4 flex flex-col gap-3 ${elegido ? 'border-brand-primary ring-2 ring-brand-primary/30' : 'border-gray-200'}`}>
                                         <div className="flex items-start justify-between gap-2">
                                             <div>
                                                 <p className="text-sm font-black text-emerald-900">Préstamo {f.idVm || '—'}</p>
@@ -396,12 +407,15 @@ const MisCreditosPage = () => {
                                                 {[f.banco, f.observaciones].filter(Boolean).join(' · ')}
                                             </p>
                                         )}
-                                        <button type="button" onClick={() => verCuotasDe(f.idVm)} disabled={!f.idVm}
-                                            className="mt-auto inline-flex h-8 items-center justify-center gap-1.5 rounded-xl border border-brand-primary/30 text-xs font-semibold text-brand-primary hover:bg-brand-primary/10 disabled:opacity-50">
-                                            <ListChecks className="h-3.5 w-3.5" /> Ver cuotas
+                                        <button type="button" onClick={() => verCuotasDe(f.idVm)} disabled={!f.idVm} aria-pressed={elegido}
+                                            className={`mt-auto inline-flex h-8 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold disabled:opacity-50 ${elegido
+                                                ? 'border-brand-primary bg-brand-primary text-white hover:bg-brand-dark'
+                                                : 'border-brand-primary/30 text-brand-primary hover:bg-brand-primary/10'}`}>
+                                            {elegido ? <><CheckCircle2 className="h-3.5 w-3.5" /> Viendo sus cuotas</> : <><ListChecks className="h-3.5 w-3.5" /> Ver cuotas</>}
                                         </button>
                                     </article>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </section>
@@ -415,17 +429,27 @@ const MisCreditosPage = () => {
                     )}
 
                     {/* ── ESTADO DE CUOTAS ── la tabla de cuotas (antes era otra pestaña), con su comprobante. */}
-                    <div ref={refCuotas} id="cuotas" className="scroll-mt-4">
-                        {filtrado.cuotas.length === 0 ? (
+                    <div ref={refCuotas} id="cuotas" className="scroll-mt-4 space-y-2">
+                        {vistaCuotas.elegido && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-primary/30 bg-white px-3 py-2 text-sm">
+                                <span className="text-gray-700">Cuotas del préstamo <span className="font-bold text-emerald-900">{vistaCuotas.elegido}</span></span>
+                                <button type="button" onClick={() => setCuotasDeId('')}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:text-brand-dark">
+                                    <X className="h-3.5 w-3.5" /> Ver todas las cuotas
+                                </button>
+                            </div>
+                        )}
+                        {vistaCuotas.cuotas.length === 0 ? (
                             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center text-gray-500">
-                                {activos > 0 && payments.length > 0 ? 'Ninguna cuota pasa los filtros.' : 'No tienes cuotas registradas.'}
+                                {vistaCuotas.elegido ? 'Este préstamo no tiene cuotas con los filtros elegidos.'
+                                    : activos > 0 && payments.length > 0 ? 'Ninguna cuota pasa los filtros.' : 'No tienes cuotas registradas.'}
                             </div>
                         ) : (
                             <EstadoPrestamosSection
-                                payments={filtrado.cuotas} loans={filtrado.loans} loading={false} socioName={nombre}
+                                payments={vistaCuotas.cuotas} loans={filtrado.loans} loading={false} socioName={nombre}
                                 descargarSoporte={descargarSoporte} sinTarjetas sinFiltros
                                 title="Estado de cuotas"
-                                subtitle={`${filtrado.cuotas.length} cuota${filtrado.cuotas.length !== 1 ? 's' : ''}${activos > 0 ? ' con los filtros' : ''} · ordena con un clic en cada columna · «Soporte» descarga tu comprobante`} />
+                                subtitle={`${vistaCuotas.cuotas.length} cuota${vistaCuotas.cuotas.length !== 1 ? 's' : ''}${vistaCuotas.elegido ? ` del préstamo ${vistaCuotas.elegido}` : ''}${activos > 0 ? ' con los filtros' : ''} · ordena con un clic en cada columna · «Soporte» descarga tu comprobante`} />
                         )}
                     </div>
                 </>

@@ -189,3 +189,20 @@ test('tasa efectiva anual de una tasa mensual', async () => {
     assert.ok(Math.abs(tasaEfectivaAnual(0.015) - 0.1956) < 0.0001);
     assert.equal(tasaEfectivaAnual(0), 0);
 });
+
+test('«Ver cuotas» solo recorta las cuotas del préstamo elegido y deja los préstamos como están', async () => {
+    const { cuotasDelElegido } = await cargar();
+    const loans = [{ idVm: 'VM-1' }, { idVm: 'VM-2' }];
+    const cuotas = [cuota(1, '2026-10-05', 'Pago'), { ...cuota(1, '2026-11-05', 'Pendiente'), id: 201, idVm: 'VM-2' }];
+    const sinElegir = cuotasDelElegido(cuotas, '', loans);
+    assert.equal(sinElegir.elegido, '');
+    assert.equal(sinElegir.cuotas.length, 2);
+    const conElegido = cuotasDelElegido(cuotas, 'VM-2', loans);
+    assert.equal(conElegido.elegido, 'VM-2');
+    assert.deepEqual(conElegido.cuotas.map((c) => c.id), [201]);
+    assert.equal(loans.length, 2, 'la lista de préstamos no se toca');
+    // Si otro filtro sacó el préstamo elegido, la tabla vuelve a mostrar todas las cuotas.
+    const fuera = cuotasDelElegido(cuotas, 'VM-2', [{ idVm: 'VM-1' }]);
+    assert.equal(fuera.elegido, '');
+    assert.equal(fuera.cuotas.length, 2);
+});

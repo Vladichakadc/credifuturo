@@ -228,4 +228,16 @@ export function filtrarCreditos(loans = [], payments = [], filtros = {}, hoyISO 
 }
 
 /** Tasa efectiva anual equivalente a una tasa mensual (fracción: 0.014 → 0.1816). */
+/**
+ * Cuotas de UN préstamo elegido con «Ver cuotas». Solo recorta la tabla de cuotas: las tarjetas de préstamos,
+ * las cifras de arriba y las gráficas no cambian. Si el préstamo elegido ya no está entre `loansVisibles`
+ * (otro filtro lo sacó), no se recorta nada y se devuelve `elegido: ''`.
+ */
+export function cuotasDelElegido(cuotas = [], idVm = '', loansVisibles = []) {
+    const id = txt(idVm);
+    const visible = id && loansVisibles.some((l) => idDe(l) === id);
+    if (!visible) return { elegido: '', cuotas };
+    return { elegido: id, cuotas: cuotas.filter((c) => idDe(c) === id) };
+}
+
 export const tasaEfectivaAnual = (mensual) => (Number(mensual) > 0 ? Math.pow(1 + Number(mensual), 12) - 1 : 0);
