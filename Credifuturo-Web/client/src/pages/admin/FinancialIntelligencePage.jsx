@@ -18,6 +18,7 @@ import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
 import GlosarioFondo from '../../components/admin/GlosarioFondo';
 import { TarjetasAhorro, TarjetasRentabilidad } from '../../components/admin/TarjetasFondo';
+import { LeyendaSemaforo } from '../../components/admin/TarjetaInteligente';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
 import { JUNTA_CEDULAS_NO_ADMIN } from '../../utils/juntaAccess';
 import { useVisibilidad } from '../../context/VisibilidadContext';
@@ -610,6 +611,9 @@ const FinancialIntelligencePage = () => {
             {indFondo && <VeredictoFondo ind={indFondo} />}
 
             <FondoHoy stats={statsFondo || stats} exec={execStats} ind={indFondo} />
+
+            {/* Qué quiere decir cada color de las tarjetas (13 dic 2026: «En observación» no era claro para los socios). */}
+            <LeyendaSemaforo />
 
             <div className="print:hidden"><GlosarioFondo /></div>
 

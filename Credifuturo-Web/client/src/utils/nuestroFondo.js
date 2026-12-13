@@ -40,13 +40,46 @@ export const semaforoAlto = (valor, bien, regular) => {
 /**
  * Estado de «socios al día con el ahorro del mes». El ahorro se paga hasta el día 10 (DIA_LIMITE_AHORRO de
  * miCuenta.js): antes de esa fecha un porcentaje bajo es normal, así que no se pinta semáforo ('plazo-abierto').
- * Después: 90 % o más, sano; desde 75 %, en observación; menos, alerta.
+ * Después: 90 % o más, sano; desde 75 %, por vigilar; menos, alerta.
  */
 export const estadoAhorroMes = (pctAlDia, diaHoy, diaLimite = 10) => {
     if (pctAlDia == null || !Number.isFinite(pctAlDia)) return 'sin-dato';
     if (Number(diaHoy) <= diaLimite) return 'plazo-abierto';
     return semaforoAlto(pctAlDia, 90, 75);
 };
+
+/**
+ * Por qué una tarjeta quedó en «Por vigilar» (amarillo) o en «Alerta» (rojo), en una línea que el socio entiende sin
+ * conocer los umbrales (pedido de Vladi, 13 dic 2026: «En observación» no era claro). Cada texto repite el límite que
+ * usa el semáforo de esa tarjeta; si cambia un umbral, cambia también aquí. En verde, sin dato o con el plazo abierto
+ * devuelve null: no hay nada que explicar.
+ */
+const MOTIVOS = {
+    ahorroMes: {
+        atencion: 'Menos del 90 % de los socios pagó el ahorro del mes',
+        alerta: 'Menos del 75 % de los socios pagó el ahorro del mes',
+    },
+    diasRetraso: {
+        atencion: 'Hubo pagos de ahorro tardíos este año',
+    },
+    carteraDia: {
+        atencion: 'Menos del 95 % de la cartera está al día',
+        alerta: 'Menos del 90 % de la cartera está al día',
+    },
+    moraCartera: {
+        atencion: 'Las cuotas vencidas pasan del 3 % de la cartera',
+        alerta: 'Las cuotas vencidas pasan del 5 % de la cartera',
+    },
+    rentabilidad: {
+        atencion: 'Va por debajo del año pasado',
+    },
+    diferencial: {
+        atencion: 'Prestar rinde menos de 10 puntos más que la caja',
+        alerta: 'Prestar no rinde más que tener la plata en la caja',
+    },
+};
+
+export const motivoEstado = (tarjeta, estado) => MOTIVOS[tarjeta]?.[estado] ?? null;
 
 /**
  * Indicadores de «Nuestro Fondo» que no estaban en la pantalla. Todo con las cifras de dashboard-stats; la
