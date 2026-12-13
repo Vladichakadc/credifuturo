@@ -1811,9 +1811,12 @@ async function cargarSociosParaReparto({ anio, anioActual, hoy, userId, puedeVer
     const movimientos = await Saving.findAll({
         where: { clientId: { [Op.in]: ids } },
         attributes: ['id', 'clientId', 'date', 'mesAbonado', 'anioAbonado', 'amount',
-            'valorAhorrado', 'status', 'type'],
+            'valorAhorrado', 'status', 'type', 'origen', 'numeroTransaccion'],
         order: [['date', 'ASC'], ['id', 'ASC']],
     });
+    // La línea que dejó el botón Repartir para ESTE año es el resultado de este reparto, no su base: si entrara al
+    // capital, cada clic movería el reparto que la produjo. Desde el año siguiente sí cuenta (services/repartir.js).
+    const { esLineaDeRepartir } = require('../services/repartir');
 
     // valorAhorrado es el neto acreditado y amount el bruto recibido; se
     // prefiere el neto y se cae al bruto cuando no está, que es el mismo
@@ -1823,6 +1826,7 @@ async function cargarSociosParaReparto({ anio, anioActual, hoy, userId, puedeVer
     for (const m of movimientos) {
         const lista = porSocio.get(m.clientId);
         if (!lista) continue;
+        if (esLineaDeRepartir(m, anio)) continue;
         const neto = parseFloat(m.valorAhorrado > 0 ? m.valorAhorrado : m.amount) || 0;
         const esAporteInicial = String(m.type || '') === 'Aporte Inicial';
         if (esAporteInicial) diagnostico.aportesIniciales += 1;
@@ -2333,6 +2337,179 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
     } catch (err) {
         console.error('Error en POST /reparto/retenciones:', err);
         res.status(500).json({ ok: false, error: 'No se pudo registrar lo retenido.' });
+    }
+});
+
+// ─── POST /reparto/repartir — el botón «Repartir» (pedido de Vladi, 13 dic 2026) ──────────────────────────────────
+// Pasa a los ahorros de cada socio lo que le toca del reparto del año en curso, después de lo retenido. Una línea por
+// socio y año: oprimir otra vez la actualiza, hasta que termina el 31 de diciembre; desde ahí el año queda cerrado y
+// lo siguiente es del año nuevo, en una línea nueva. Las reglas viven en services/repartir.js.
+//
+// Solo el gerente (cae en el gate por defecto, que es admin). La Junta simula y ve el reparto, pero mover dinero a
+// los ahorros de los socios es una escritura y se queda con quien ya guarda los parámetros.
+//
+// Todo se recalcula aquí con lo GUARDADO (factor, retención, descuentos). La pantalla manda la ganancia, como al
+// registrar lo retenido, y lo que espera repartir: si no coincide con lo que sale aquí, es que en pantalla hay
+// cambios sin guardar, y se rechaza en vez de repartir algo distinto de lo que el gerente vio.
+let repartiendo = false;
+router.post('/reparto/repartir', retencionesLimiter, async (req, res) => {
+    if (repartiendo) return res.status(409).json({ ok: false, error: 'Ya se está repartiendo. Espera un momento.' });
+    repartiendo = true;
+    try {
+        const reparto = require('../services/reparto');
+        const repartir = require('../services/repartir');
+        const AppSetting = require('../models/AppSetting');
+        const sequelize = require('../config/database');
+        const { Op } = require('sequelize');
+
+        const hoy = hoyISOFondo();
+        const anioActual = Number(hoy.slice(0, 4));
+        const anio = parseInt(req.body?.anio, 10);
+        if (anio !== anioActual) {
+            return res.status(400).json({ ok: false, error: `Solo se reparte el año en curso (${anioActual}).` });
+        }
+        if (!repartir.anioAbierto(anio, hoy)) {
+            return res.status(400).json({ ok: false, error: `El reparto de ${anio} ya se cerró al terminar el 31 de diciembre. Lo que se reparta ahora entra como una línea nueva del año siguiente.` });
+        }
+        const crudo = req.body?.monto;
+        const montoPedido = (crudo === null || crudo === undefined || crudo === '') ? NaN : Number(crudo);
+        if (!Number.isFinite(montoPedido) || montoPedido <= 0 || montoPedido > 1e13) {
+            return res.status(400).json({ ok: false, error: 'La ganancia a repartir no es válida.' });
+        }
+        const monto = Math.round(montoPedido);
+
+        const leerJson = async (clave, porDefecto) => {
+            try {
+                const fila = await AppSetting.findOne({ where: { key: clave } });
+                return fila?.value ? JSON.parse(fila.value) : porDefecto;
+            } catch { return porDefecto; }
+        };
+        const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+        const descuentos = await leerJson('reparto.descuentos', {});
+        const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
+        const factorLeido = Number(filaFactor?.value);
+        const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
+
+        const { socios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId: req.user.id, puedeVerTodo: false });
+        const resultado = reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos });
+        if (!(resultado.totalRepartido > 0)) {
+            return res.status(400).json({ ok: false, error: 'Con lo guardado ningún socio recibiría nada. Revisa el reparto antes de repartir.' });
+        }
+        const esperado = Number(req.body?.totalEsperado);
+        if (Number.isFinite(esperado) && Math.abs(esperado - resultado.totalRepartido) > Math.max(1, socios.length)) {
+            return res.status(409).json({
+                ok: false,
+                error: 'Lo que ves en pantalla tiene cambios sin guardar. Guarda el reparto y vuelve a oprimir Repartir.',
+                totalGuardado: resultado.totalRepartido,
+            });
+        }
+
+        const marca = repartir.marcaDelAnio(anio);
+        const resumen = await sequelize.transaction(async (transaction) => {
+            const existentes = await Saving.findAll({
+                where: { origen: repartir.ORIGEN_REPARTIR, numeroTransaccion: marca },
+                attributes: ['id', 'clientId', 'amount', 'date'],
+                raw: true,
+                transaction,
+            });
+            const plan = repartir.planDeRepartir({ anio, hoy, filas: resultado.filas, existentes });
+
+            // Los Id_VM nuevos siguen la serie de las distribuciones (DI…); se leen una vez y se van apartando.
+            const filasId = await Saving.findAll({ attributes: ['id', 'externalId', 'status'], raw: true, transaction });
+            let idFalso = Number.MAX_SAFE_INTEGER;
+            const creadas = [];
+            for (const c of plan.crear) {
+                const { externalId } = ahorros.siguienteIdVm(filasId, repartir.ESTADO_REPARTO);
+                filasId.push({ id: idFalso--, externalId, status: repartir.ESTADO_REPARTO });
+                const fila = await Saving.create(repartir.datosDeLinea({ ...c, anio, hoy, externalId }), { transaction });
+                creadas.push({ id: fila.id, clientId: c.clientId, monto: c.monto, externalId });
+            }
+            for (const a of plan.actualizar) {
+                // Solo valor y fecha: el Id_VM y las marcas de la línea no cambian.
+                const d = repartir.datosDeLinea({ clientId: a.clientId, monto: a.monto, anio, hoy });
+                await Saving.update(
+                    { amount: d.amount, valorAhorrado: d.valorAhorrado, date: d.date, year: d.year, month: d.month,
+                        monthInt: d.monthInt, mesAbonado: d.mesAbonado, observaciones: d.observaciones },
+                    { where: { id: a.id, origen: repartir.ORIGEN_REPARTIR, numeroTransaccion: marca }, transaction },
+                );
+            }
+            return { plan, creadas };
+        });
+
+        // Un aviso a cada socio cuya línea se creó o cambió de valor. Fuera de la transacción: si un aviso falla, lo
+        // repartido ya quedó en los ahorros y no se debe decir lo contrario.
+        try {
+            const { createNotification } = require('../services/NotificationService');
+            const pesosAviso = (n) => `$${Math.round(Number(n) || 0).toLocaleString('es-CO')}`;
+            for (const c of resumen.creadas) {
+                await createNotification({
+                    clientId: c.clientId, type: 'saving_registered',
+                    title: `Tu parte de las utilidades de ${anio}`,
+                    message: `Se abonaron ${pesosAviso(c.monto)} a tu ahorro por el reparto de utilidades de ${anio}. Puede cambiar hasta el 31 de diciembre.`,
+                    link: '/dashboard/cuenta',
+                });
+            }
+            for (const a of resumen.plan.actualizar.filter((x) => x.antes !== x.monto)) {
+                await createNotification({
+                    clientId: a.clientId, type: 'saving_registered',
+                    title: `Se actualizó tu parte de las utilidades de ${anio}`,
+                    message: `Tu abono por el reparto de utilidades de ${anio} pasó de ${pesosAviso(a.antes)} a ${pesosAviso(a.monto)}.`,
+                    link: '/dashboard/cuenta',
+                });
+            }
+        } catch (err) {
+            console.error('Repartir: no se pudieron enviar los avisos:', err);
+        }
+
+        console.log(`💸 Repartir ${anio}: ${resumen.creadas.length} creadas, ${resumen.plan.actualizar.length} actualizadas, ${resumen.plan.sinCambio.length} sin cambio, por ${req.user?.cedula || 'admin'}`);
+        res.json({
+            ok: true,
+            anio,
+            cierre: repartir.fechaDeCierre(anio),
+            total: resumen.plan.total,
+            creadas: resumen.creadas.length,
+            actualizadas: resumen.plan.actualizar.length,
+            sinCambio: resumen.plan.sinCambio.length,
+            sinTocar: resumen.plan.sinTocar.length,
+        });
+    } catch (err) {
+        console.error('Error en POST /reparto/repartir:', err);
+        if (err.name === 'SequelizeUniqueConstraintError') {
+            return res.status(409).json({ ok: false, error: 'Se cruzó con otro registro de ahorros. Intenta de nuevo.' });
+        }
+        res.status(500).json({ ok: false, error: 'No se pudo repartir.' });
+    } finally {
+        repartiendo = false;
+    }
+});
+
+// GET /reparto/repartir?anio= — cómo está la línea del año: cuántos socios ya la tienen, cuánto suma y si el año
+// sigue abierto. La pantalla lo usa para decir «Actualizar reparto» en vez de «Repartir» y cuándo se cierra.
+router.get('/reparto/repartir', retencionesLimiter, async (req, res) => {
+    try {
+        const repartir = require('../services/repartir');
+        const hoy = hoyISOFondo();
+        const anioActual = Number(hoy.slice(0, 4));
+        const anioPedido = parseInt(req.query.anio, 10);
+        const anio = (anioPedido >= 2000 && anioPedido <= 2100) ? anioPedido : anioActual;
+        const lineas = await Saving.findAll({
+            where: { origen: repartir.ORIGEN_REPARTIR, numeroTransaccion: repartir.marcaDelAnio(anio) },
+            attributes: ['amount', 'date'],
+            raw: true,
+        });
+        const ultima = lineas.reduce((u, l) => (String(l.date) > u ? String(l.date) : u), '');
+        res.json({
+            ok: true,
+            anio,
+            abierto: anio === anioActual && repartir.anioAbierto(anio, hoy),
+            cierre: repartir.fechaDeCierre(anio),
+            socios: lineas.length,
+            total: Math.round(lineas.reduce((t, l) => t + (Number(l.amount) || 0), 0)),
+            ultimaFecha: ultima || null,
+        });
+    } catch (err) {
+        console.error('Error en GET /reparto/repartir:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo leer el estado del reparto.' });
     }
 });
 
@@ -6325,12 +6502,15 @@ router.get('/dashboard-stats', async (req, res) => {
             const idsActivos = activos.map(c => c.id);
             const movsPonderar = await Saving.findAll({
                 where: { clientId: { [Op.in]: idsActivos } },
-                attributes: ['clientId', 'date', 'mesAbonado', 'anioAbonado', 'amount', 'valorAhorrado', 'status'],
+                attributes: ['clientId', 'date', 'mesAbonado', 'anioAbonado', 'amount', 'valorAhorrado', 'status', 'origen', 'numeroTransaccion'],
             });
+            const { esLineaDeRepartir } = require('../services/repartir');
             const porCliente = new Map(idsActivos.map(id => [id, []]));
             for (const m of movsPonderar) {
                 const lista = porCliente.get(m.clientId);
                 if (!lista) continue;
+                // Igual que en el reparto: la línea del botón Repartir de este año no es capital de este año.
+                if (esLineaDeRepartir(m, periodoActual.anio)) continue;
                 lista.push({
                     valor: parseFloat(m.valorAhorrado > 0 ? m.valorAhorrado : m.amount) || 0,
                     date: m.date, mesAbonado: m.mesAbonado, anioAbonado: m.anioAbonado,
