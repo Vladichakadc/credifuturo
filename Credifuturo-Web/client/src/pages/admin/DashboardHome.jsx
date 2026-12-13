@@ -24,6 +24,7 @@ import CascadaGanancia from '../../components/admin/CascadaGanancia';
 import { COLOR_CONCEPTO } from '../../utils/graficos';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
 import TarjetaInteligente from '../../components/admin/TarjetaInteligente';
+import TarjetasRetenido from '../../components/admin/TarjetasRetenido';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { notifyUpdate } from '../../utils/sync';
 import { pesos, miles } from '../../utils/pesos';
@@ -1430,6 +1431,8 @@ const DashboardHome = () => {
                         color={COLOR_CONCEPTO.ganancia.texto}
                     />
                 </div>
+                {/* Lo retenido del reparto, una tarjeta por destino (13 dic 2026): igual para el admin y el socio. */}
+                <TarjetasRetenido />
                 <CascadaGanancia stats={stats} execStats={execStats} />
             </Tema>
 

@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const reparto = require('../services/reparto');
-const { fotoDeRetencion, esLaMisma, totalizar } = require('../services/retenciones');
+const { fotoDeRetencion, esLaMisma, totalizar, porDestino } = require('../services/retenciones');
 
 const socios = [
     { id: 1, capitalPonderado: 1_000_000, aperturaPermanente: 0 },
@@ -94,4 +94,28 @@ test('totalizar suma solo las filas vigentes', () => {
     assert.deepEqual(t.porAnio.map((f) => f.anio), [2026, 2025]);
     assert.equal(t.porAnio[0].destino, 'Navidad');
     assert.deepEqual(totalizar([]), { totalRetenido: 0, totalGanancia: 0, porAnio: [] });
+});
+
+test('porDestino: una tarjeta por destino, con su total y sus años', () => {
+    const { porAnio } = totalizar([
+        { anio: 2025, montoRetenido: 300_000, destino: 'Fondo de reserva', vigente: true },
+        { anio: 2026, montoRetenido: 500_000, destino: 'fondo de  reserva ', vigente: true },
+        { anio: 2024, montoRetenido: 200_000, destino: 'Gastos de asamblea', vigente: true },
+        { anio: 2023, montoRetenido: 0, destino: 'Nada', vigente: true },
+        { anio: 2022, montoRetenido: 50_000, destino: '', vigente: true },
+        { anio: 2026, montoRetenido: 999_999, destino: 'Fondo de reserva', vigente: false },
+    ]);
+    const r = porDestino(porAnio);
+    assert.equal(r.totalRetenido, 1_050_000);
+    assert.deepEqual(r.destinos.map((d) => d.destino), ['fondo de reserva', 'Gastos de asamblea', '']);
+    const reserva = r.destinos[0];
+    assert.equal(reserva.total, 800_000);
+    assert.equal(reserva.ultimoAnio, 2026);
+    assert.deepEqual(reserva.porAnio, [{ anio: 2026, montoRetenido: 500_000 }, { anio: 2025, montoRetenido: 300_000 }]);
+    // Solo cifras del fondo: nada de quién lo registró.
+    assert.ok(!('registradoPor' in reserva));
+});
+
+test('porDestino: sin retenciones no hay tarjetas', () => {
+    assert.deepEqual(porDestino([]), { totalRetenido: 0, destinos: [] });
 });

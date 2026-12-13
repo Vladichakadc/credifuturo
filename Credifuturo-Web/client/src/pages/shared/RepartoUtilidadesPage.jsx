@@ -1,15 +1,14 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-    Loader2, RefreshCw, Coins, Users, TrendingUp, Award,
+    Loader2, RefreshCw, Coins, Users, TrendingUp,
     Info, AlertTriangle, ArrowRight, CalendarDays,
 } from 'lucide-react';
 import api from '../../config/api';
 import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 import { computeFundProjection } from '../../utils/fundProjection';
-import { construirReparto, NOMBRE_MES } from '../../utils/reparto';
+import { construirReparto } from '../../utils/reparto';
 import PesoPorMes from '../../components/reparto/PesoPorMes';
 import GraficoReparto from '../../components/reparto/GraficoReparto';
-import SimuladorAbono from '../../components/reparto/SimuladorAbono';
 import PanelJunta from '../../components/reparto/PanelJunta';
 import Retencion from '../../components/reparto/Retencion';
 import RetenidoCard from '../../components/reparto/RetenidoCard';
@@ -19,6 +18,10 @@ import { indicadoresCabecera, pctCo } from '../../utils/repartoIndicadores';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
 import { tarjetasDelFondo } from '../../utils/repartoFondo';
 import TarjetasFondo from '../../components/reparto/TarjetasFondo';
+import TablaPesos, { PesoEfectivo } from '../../components/reparto/TablaPesos';
+import ComoSeCalcula from '../../components/reparto/ComoSeCalcula';
+import MiReparto from '../../components/reparto/MiReparto';
+import { useMiReparto } from '../../utils/useMiReparto';
 
 const MESES_LARGO = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const enLetras = (iso) => {
@@ -29,14 +32,6 @@ const enLetras = (iso) => {
 
 const Tarjeta = ({ children, className = '' }) =>
     <div className={`bg-white rounded-2xl border border-gray-200 shadow-sm ${className}`}>{children}</div>;
-
-const Dato = ({ etiqueta, valor, pie, acento = 'text-gray-900' }) => (
-    <div>
-        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{etiqueta}</p>
-        <p className={`text-lg font-black tabular-nums leading-tight ${acento}`}>{valor}</p>
-        {pie && <p className="text-[10px] text-gray-400 leading-tight mt-0.5">{pie}</p>}
-    </div>
-);
 
 /**
  * Reparto de Utilidades — lo que antes era el "Ranking de Ahorro".
@@ -91,6 +86,8 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     // y year-comparison), guardado para las tarjetas «Cómo va el año del fondo»
     // de la vista de administración. Solo esa vista pide year-comparison.
     const [fondo, setFondo] = useState(null);
+    // Lo del propio socio (vista de socio de la Junta). Sigue el filtro Año de esta pantalla.
+    const mio = useMiReparto({ anio, activo: !esVistaAdmin && anio != null });
 
     const cargar = useCallback(async (anioPedido, manual = false) => {
         manual ? setRefrescando(true) : setCargando(true);
@@ -171,7 +168,6 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
         });
     }, [datos, guardado, ganancia.monto, retencion, descuentos]);
 
-    const yo = useMemo(() => reparto?.filas.find(f => f.id === datos?.yoId) || null, [reparto, datos]);
 
     // Las tres cifras de la cabecera (utils/repartoIndicadores.js). La
     // rentabilidad es lo que rindió el capital que de verdad trabajó: la cifra
@@ -188,9 +184,6 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
         const ind = computeFondoIndicadores({ stats: fondo.stats, execStats: fondo.exec, yearCmp: fondo.yearCmp });
         return tarjetasDelFondo({ ind, stats: fondo.stats });
     }, [esVistaAdmin, fondo, reparto]);
-    // La del socio se mide sobre lo que AHORRÓ, no sobre lo ponderado: por eso
-    // varía según cuándo entró su dinero, que es lo que él puede cambiar.
-    const rentabilidadPropia = yo && yo.capitalBase > 0 ? yo.utilidad / yo.capitalBase : 0;
 
     // Ya vienen de mayor a menor desde construirReparto; la búsqueda no altera el orden.
     const listado = useMemo(() => {
@@ -399,61 +392,11 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 </Tarjeta>
             )}
 
-            {/* ── Lo tuyo — solo en la vista de socio ──────────────────────── */}
-            {!esVistaAdmin && yo && (
-                <Tarjeta className="overflow-hidden">
-                    <div className="px-5 py-3 bg-gray-50 border-b border-gray-100 flex items-center gap-2">
-                        <Award className="h-4 w-4 text-brand-gold" />
-                        <h2 className="font-bold text-sm text-gray-800">Tu parte</h2>
-                    </div>
-                    <div className="p-5 space-y-5">
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                            <Dato etiqueta="Te correspondería" valor={fmt(yo.utilidad)} acento="text-brand-primary"
-                                pie={`${(yo.participacion * 100).toFixed(2)}% del reparto`} />
-                            {/* La rentabilidad propia, no el capital ponderado: el socio
-                                puede comparar un porcentaje con lo que le paga su banco;
-                                una cifra ponderada no la puede comparar con nada. */}
-                            <Dato etiqueta="Te rindió" valor={`${(rentabilidadPropia * 100).toFixed(2).replace('.', ',')}%`} acento="text-brand-gold"
-                                pie={`por cada $100 ahorrados, $${(rentabilidadPropia * 100).toFixed(2).replace('.', ',')}`} />
-                            <Dato etiqueta="Traías del año anterior" valor={fmt(yo.capitalApertura)}
-                                pie={yo.aperturaPermanente > 0
-                                    ? `${fmt(yo.aperturaPermanente)} sigue en el fondo`
-                                    : 'retirado durante el año'} />
-                            <Dato etiqueta="Ahorraste este año" valor={fmt(yo.ahorroPeriodo)}
-                                pie={yo.fondoPeriodo !== 0
-                                    ? `${yo.fondoPeriodo < 0 ? 'menos' : 'más'} ${fmt(Math.abs(yo.fondoPeriodo))} movidos por el fondo`
-                                    : 'sin movimientos del fondo'} />
-                        </div>
-
-                        {yo.distribucionNoContada > 0 && (
-                            <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900 leading-snug">
-                                Las utilidades que el fondo te abonó —<strong>{fmt(yo.distribucionNoContada)}</strong>— <strong>no cuentan</strong> como
-                                capital tuyo en este reparto, porque durante el año retiraste ahorros. La Junta decidió que
-                                lo repartido el año pasado sigue trabajando a favor de quien lo deja en el fondo.
-                                El abono está registrado y sigue siendo tuyo; solo no pesa aquí.
-                            </div>
-                        )}
-
-                        {yo.premioPermanencia > 0 && (
-                            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs text-emerald-900 leading-snug">
-                                Por <strong>no haber retirado</strong> los {fmt(yo.aperturaPermanente)} que traías del año anterior,
-                                la Junta te reconoce <strong>{fmt(yo.premioPermanencia)}</strong> adicionales de peso en el reparto.
-                            </div>
-                        )}
-
-                        <div>
-                            <div className="flex items-baseline justify-between gap-2 mb-1">
-                                <h3 className="text-xs font-bold text-gray-700">El peso de cada mes de tu ahorro</h3>
-                                <p className="text-[10px] text-gray-400">un peso de enero rinde todo el año; uno de diciembre, unos días</p>
-                            </div>
-                            <PesoPorMes porMes={yo.porMes} periodo={periodo} />
-                            <TablaPesos porMes={yo.porMes} total={yo.capitalPonderado} movimientos={yo.movimientos} />
-                        </div>
-                    </div>
-                </Tarjeta>
-            )}
-
-            {!esVistaAdmin && yo && <SimuladorAbono yo={yo} filas={reparto.filas} periodo={periodo} monto={ganancia.monto} />}
+            {/* ── Lo tuyo — solo en la vista de socio ──────────────────────
+                La misma tarjeta que ve cada socio en su pantalla (components/reparto/MiReparto.jsx), con sus
+                datos de GET /admin/my/reparto: la Junta ve lo suyo igual que cualquier socio, y debajo el
+                reparto de todos, que es lo que solo ella ve. */}
+            {!esVistaAdmin && <MiReparto m={mio} anio={periodo.anio} />}
 
             {/* ── El reparto completo ──────────────────────────────────────── */}
             <Tarjeta className="overflow-hidden">
@@ -647,148 +590,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 />
             )}
 
-            {/* ── Cómo se calcula ──────────────────────────────────────────── */}
-            <Tarjeta className="p-5">
-                <h2 className="font-bold text-sm text-gray-800 mb-2">Cómo se calcula</h2>
-                <p className="text-xs text-gray-600 leading-relaxed">
-                    Cada ahorro se multiplica por los <strong>días que ese dinero alcanza a trabajar</strong> en el año,
-                    dividido entre los {periodo.dias} días del año. Es el método con el que los bancos y las entidades de
-                    ahorro reparten rendimientos. La suma de todo eso es tu <strong>capital ponderado</strong>; tu
-                    participación es tu capital ponderado dividido por el de todos, y tu parte es esa participación
-                    aplicada a la ganancia del fondo.
-                </p>
-                <ul className="mt-3 space-y-1.5 text-[11px] text-gray-500 leading-snug">
-                    <li>· El peso baja <strong>día a día</strong>, no mes a mes: el 1 de enero pesa 100%, el 1 de abril 75%, el <strong>1 de julio 50%</strong>, el 1 de octubre 25% y el 31 de diciembre 0%. Abonar el 1 de un mes rinde más que abonarlo el 30, porque el fondo tiene ese dinero rindiendo desde el día que entra.</li>
-                    <li>· Se usa la <strong>fecha de pago</strong> de cada abono, no el mes que acredita. Quien paga en enero las cuotas de todo el año tiene ese dinero trabajando desde enero, y así se cuenta.</li>
-                    <li>· El <strong>aporte inicial cuenta como capital</strong>: ese dinero también está en el fondo prestándose.</li>
-                    <li>· Lo que traías de años anteriores y <strong>no retiraste</strong> pesa el año completo, porque estuvo desde el primer día.</li>
-                    <li>· Un retiro —total o parcial— <strong>descuenta con el peso de su propio mes</strong>: hasta ese mes ese dinero sí estuvo trabajando.</li>
-                    <li>· Las <strong>utilidades que el fondo te abonó</strong> cuentan como capital tuyo <strong>siempre y cuando no retires</strong> tus ahorros durante el año. Si retiras —total o parcialmente— dejan de contar en este reparto.</li>
-                    <li>· Los pesos que sobran del redondeo se reparten uno a uno, así que la suma de todas las partes da exactamente lo que se reparte, sin sobrar ni faltar un peso.</li>
-                    {reparto.totalRetenido > 0 && (
-                        <li>· De la ganancia se apartan <strong>{fmt(reparto.totalRetenido)}</strong> que no se reparten y se quedan en el fondo. Se reparte el resto.</li>
-                    )}
-                </ul>
-            </Tarjeta>
+            <ComoSeCalcula dias={periodo.dias} totalRetenido={reparto.totalRetenido} />
         </div>
-    );
-}
-
-/**
- * El desglose escrito: mes, lo que ahorró el socio, lo que movió el fondo, el
- * peso y lo que cuenta.
- *
- * El gráfico muestra la forma; esta tabla da las cifras exactas. Hacen falta las
- * dos: la forma se entiende de un vistazo, pero para rehacer el propio número
- * con una calculadora —que es lo que un socio hace cuando desconfía— se necesita
- * la columna del peso al lado del importe.
- *
- * AHORRO y MOVIMIENTOS DEL FONDO no se suman en una sola cifra. Antes sí, bajo
- * el rótulo "movido", y produjo justo lo que tenía que producir: un socio que
- * consignó $500.000 en julio veía $1.000.000 porque ese mes también hubo un
- * movimiento del fondo, y la cifra no cuadraba ni con la Matriz de Ahorros ni
- * con lo que él recordaba. La columna del fondo solo aparece cuando hay algo que
- * mostrar, para no cargar la tabla del socio que nunca ha tenido uno.
- *
- * Cada mes se puede abrir y ver los movimientos que lo componen, con su fecha y
- * su concepto. Es lo que cierra de raíz este tipo de duda: en vez de discutir si
- * una cifra está bien, se mira de qué está hecha.
- */
-function TablaPesos({ porMes = [], total = 0, movimientos = null }) {
-    const [abierto, setAbierto] = useState(null);
-    const filas = porMes.filter(f => f.n > 0);
-    if (!filas.length) return null;
-
-    const hayFondo = filas.some(f => (f.fondo || 0) !== 0);
-    const cols = hayFondo ? 'grid-cols-5' : 'grid-cols-4';
-    // El detalle solo llega de quien puede verlo; sin él, los meses no se abren.
-    const detalleDe = (mes) => (movimientos || []).filter(m => m.mes === mes);
-
-    return (
-        <div className="mt-3 rounded-xl border border-gray-200 overflow-hidden bg-white">
-            <div className={`grid ${cols} bg-gray-50 px-3 py-1.5 text-[9px] font-black uppercase tracking-wider text-gray-400 border-b border-gray-100`}>
-                <div>Mes</div>
-                <div className="text-right">Ahorro</div>
-                {hayFondo && <div className="text-right" title="Devoluciones, descuentos y distribuciones: los mueve el fondo, no el socio">Mov. del fondo</div>}
-                <div className="text-right">Peso</div>
-                <div className="text-right">Cuenta</div>
-            </div>
-            <div className="divide-y divide-gray-50 max-h-80 overflow-y-auto">
-                {filas.map(f => {
-                    const detalle = detalleDe(f.mes);
-                    const sePuedeAbrir = detalle.length > 0;
-                    const estaAbierto = abierto === f.mes;
-                    return (
-                        <div key={f.mes}>
-                            <div
-                                onClick={() => sePuedeAbrir && setAbierto(estaAbierto ? null : f.mes)}
-                                className={`grid ${cols} px-3 py-1.5 text-[10px] ${f.mes === 0 ? 'bg-amber-50/50' : ''} ${sePuedeAbrir ? 'cursor-pointer hover:bg-gray-50' : ''} ${estaAbierto ? 'bg-gray-50' : ''}`}>
-                                <div className="font-bold text-gray-600 flex items-center gap-1">
-                                    {f.mes === 0 ? 'De años anteriores' : NOMBRE_MES[f.mes]}
-                                    {sePuedeAbrir && f.n > 1 && <span className="text-[9px] font-normal text-gray-400">({f.n} mov.)</span>}
-                                </div>
-                                <div className="text-right tabular-nums text-gray-700">{f.ahorro ? fmt(f.ahorro) : '—'}</div>
-                                {hayFondo && (
-                                    <div className={`text-right tabular-nums ${(f.fondo || 0) < 0 ? 'text-red-600' : (f.fondo ? 'text-amber-700' : 'text-gray-300')}`}>
-                                        {f.fondo ? fmt(f.fondo) : '—'}
-                                    </div>
-                                )}
-                                <div className="text-right text-gray-500 tabular-nums">{Math.round(f.peso * 100)}%</div>
-                                <div className={`text-right font-black tabular-nums ${f.ponderado < 0 ? 'text-red-600' : 'text-brand-primary'}`}>{fmt(f.ponderado)}</div>
-                            </div>
-
-                            {estaAbierto && (
-                                <div className="bg-gray-50/70 px-3 pb-2 border-t border-gray-100">
-                                    {detalle.map((m, i) => (
-                                        <div key={m.id ?? i} className="flex items-baseline justify-between gap-3 py-1 text-[10px] border-b border-gray-100 last:border-b-0">
-                                            <span className="text-gray-500">
-                                                {m.fecha}
-                                                <span className={`ml-2 ${m.esConcepto ? 'text-amber-700' : 'text-gray-400'}`}>
-                                                    {m.esConcepto ? (m.status || 'movimiento del fondo') : (m.esAporteInicial ? 'aporte inicial' : 'ahorro del socio')}
-                                                </span>
-                                                {m.noCuenta && (
-                                                    <span className="ml-2 text-[9px] font-bold text-amber-700 bg-amber-100 rounded px-1 py-0.5"
-                                                        title="El socio retiró ahorros durante el año, así que esta distribución no cuenta como capital suyo">
-                                                        no cuenta
-                                                    </span>
-                                                )}
-                                            </span>
-                                            <span className={`font-bold tabular-nums ${m.valor < 0 ? 'text-red-600' : 'text-gray-700'}`}>{fmt(m.valor)}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-            <div className={`grid ${cols} px-3 py-2 bg-brand-primary/5 border-t border-gray-100 text-[10px]`}>
-                <div className={`font-black text-gray-600 ${hayFondo ? 'col-span-4' : 'col-span-3'}`}>Capital ponderado</div>
-                <div className="text-right font-black text-brand-primary tabular-nums">{fmt(total)}</div>
-            </div>
-        </div>
-    );
-}
-
-/**
- * El peso efectivo: qué fracción del ahorro de un socio acabó contando.
- *
- * Es la columna que hace legible el reparto. Dos socios con el mismo ahorro y
- * participaciones muy distintas parecen un error hasta que se ve que uno pesa
- * 100% y el otro 20%; entonces deja de ser un error y pasa a ser la explicación.
- *
- * El color va de verde a rojo, pero el número siempre está: quien no distinga
- * los colores tiene que poder leerlo igual.
- */
-function PesoEfectivo({ valor = 0 }) {
-    const pct = Math.round((Number(valor) || 0) * 100);
-    const tono = pct >= 80 ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-        : pct >= 50 ? 'text-brand-primary bg-brand-primary/5 border-brand-primary/20'
-            : pct >= 25 ? 'text-amber-700 bg-amber-50 border-amber-200'
-                : 'text-red-700 bg-red-50 border-red-200';
-    return (
-        <span className={`inline-block min-w-[2.75rem] rounded-full border px-1.5 py-0.5 text-[10px] font-black ${tono}`}>
-            {pct}%
-        </span>
     );
 }

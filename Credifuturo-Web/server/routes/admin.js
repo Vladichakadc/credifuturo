@@ -108,37 +108,13 @@ async function validateAndFixLoanStatuses() {
 const READ_ONLY_FOR_ALL = new Set(['/dashboard-stats', '/executive-stats', '/savings-evolution', '/year-comparison', '/anios-fondo']);
 const READ_ONLY_PREFIXES = ['/settings/'];
 
-// Funciones "(BETA)" (Ranking de Ahorro, Buzón de Propuestas): el menú del socio ya
-// las oculta a todos menos a este grupo, pero la API debe exigir lo mismo — si no,
-// cualquier socio autenticado podría pedir el endpoint directo y ver los datos reales
-// de todos los demás socios. La cédula sí viene en el JWT (surname1 no), así que el
-// grupo beta se identifica por cédula, no por nombre.
+// Cédulas del antiguo grupo beta (Lady Torres, Xiomara Rojas, Leonardo Rojas). El Reparto de Utilidades salió de beta el
+// 13 dic 2026 y ya no depende de esta lista; la siguen usando otras consultas más abajo.
 const BETA_CEDULAS = new Set(['36304875', '52496873', '79863805']); // Lady Torres, Xiomara Rojas, Leonardo Rojas
-async function requireAdminOrBetaTester(req, res, next) {
-    if (req.user?.role === 'admin') return next();
-    if (!BETA_CEDULAS.has(req.user?.cedula)) {
-        return res.status(403).json({ error: 'Esta función todavía no está disponible para tu cuenta.' });
-    }
-    try {
-        const AppSetting = require('../models/AppSetting');
-        const setting = await AppSetting.findOne({ where: { key: 'propuestas_enabled' } });
-        if (setting?.value === 'true') return next();
-        return res.status(403).json({ error: 'Esta función todavía no está disponible para tu cuenta.' });
-    } catch (err) {
-        return res.status(500).json({ error: err.message });
-    }
-}
-// { método, ruta o test(path) } -> abierta a admin + grupo beta (no a cualquier autenticado)
-const BETA_ROUTES = [
-    { method: 'GET', path: '/savings/ranking' },
-];
 
-// El Buzón de Propuestas es de TODOS los socios, y por eso salió de BETA_ROUTES.
-// Un buzón que solo pueden usar tres personas no es un buzón: la razón de que
-// exista es que cualquiera pueda proponer y que la propuesta se vea, porque lo
-// que se decide en asamblea afecta a todos por igual. Lo que sigue siendo beta
-// —y por eso se queda arriba— es el Reparto de Utilidades, que muestra las
-// cifras personales de cada socio y no es lo mismo que una idea escrita.
+// El Buzón de Propuestas es de TODOS los socios: la razón de que exista es que
+// cualquiera pueda proponer y que la propuesta se vea, porque lo que se decide en
+// asamblea afecta a todos por igual.
 //
 // Escribir un estado o borrar una propuesta NO está aquí: caen al gate por
 // defecto (solo admin). El socio propone y vota; el comité resuelve.
@@ -174,6 +150,10 @@ async function getJuntaClientIds() {
     return [...new Set([...admins.map(a => a.id), ...otros.map(o => o.id)])];
 }
 const JUNTA_ROUTES = [
+    // El reparto de TODOS los socios (nombres, cédulas y capital de cada uno). Pedido de Vladi (13 dic 2026): el
+    // Reparto de Utilidades sale de beta para todos, pero «solo se mostrará los datos de rentabilidad del socio, no de
+    // todos; esto es solo para la junta». El socio corriente lee lo suyo en GET /my/reparto.
+    { method: 'GET', path: '/savings/ranking' },
     { method: 'GET', path: '/loan-requests' },
     { method: 'GET', test: p => /^\/loan-requests\/\d+$/.test(p) },
     { method: 'PUT', test: p => /^\/loan-requests\/\d+\/vote$/.test(p) },
@@ -215,10 +195,6 @@ router.use((req, res, next) => {
     const socioRoute = SOCIO_ROUTES.some(r => r.method === req.method && (r.path === req.path || (r.test && r.test(req.path))));
     if (socioRoute) {
         return verifyToken(req, res, () => requireFreshPassword(req, res, next));
-    }
-    const betaRoute = BETA_ROUTES.some(r => r.method === req.method && (r.path === req.path || (r.test && r.test(req.path))));
-    if (betaRoute) {
-        return verifyToken(req, res, () => requireFreshPassword(req, res, () => requireAdminOrBetaTester(req, res, next)));
     }
     const juntaRoute = JUNTA_ROUTES.some(r => r.method === req.method && (r.path === req.path || (r.test && r.test(req.path))));
     if (juntaRoute) {
@@ -2118,6 +2094,118 @@ router.get('/my/utilidades', utilidadesLimiter, verifyToken, requireFreshPasswor
     }
 });
 
+// ── GET /my/reparto — «Tu reparto» en Reparto de Utilidades ───────────────────
+//
+// La pantalla del Reparto de Utilidades para el socio que NO es de la Junta (pedido de Vladi, 13 dic 2026: sale de beta
+// para todos, cada uno con lo suyo; el reparto de todos es solo para la Junta). Igual que /my/utilidades, el reparto se
+// calcula completo aquí y sale SOLO la fila del que pregunta y cifras agregadas (services/miReparto.js).
+//
+// A diferencia de /my/utilidades, no la apaga el interruptor del comité «miPanel.tuParteUtilidades»: ese interruptor es
+// de la tarjeta de Mi Panel, y esta pantalla es el reparto mismo, que el gerente decidió abrir a todos los socios.
+//
+// `historial` trae, para los últimos años con movimientos, lo que el socio ahorró y lo que ahorraron todos: con eso la
+// pantalla compara su rendimiento con el del fondo año a año. Son cifras de capital, no de reparto, y no dependen del
+// monto. Como recorre varios años, la ruta lleva su propio límite de frecuencia (CodeQL: js/missing-rate-limiting).
+const miRepartoLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos.' },
+});
+const ANIOS_HISTORIAL = 5;
+
+router.get('/my/reparto', miRepartoLimiter, verifyToken, requireFreshPassword, requireRole('user', 'admin'), async (req, res) => {
+    try {
+        const reparto = require('../services/reparto');
+        const { resumenMiReparto, capitalDelAnio } = require('../services/miReparto');
+        const AppSetting = require('../models/AppSetting');
+        const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+        const anioActual = Number(hoy.slice(0, 4));
+        const anioPedido = parseInt(req.query.anio, 10);
+        const anio = (anioPedido >= 2000 && anioPedido <= 2100) ? anioPedido : anioActual;
+        const montoPedido = req.query.monto === undefined ? NaN : Number(req.query.monto);
+        const monto = Number.isFinite(montoPedido) && montoPedido >= 0 ? Math.round(montoPedido) : null;
+
+        const leerJson = async (clave, porDefecto) => {
+            try {
+                const fila = await AppSetting.findOne({ where: { key: clave } });
+                return fila?.value ? JSON.parse(fila.value) : porDefecto;
+            } catch { return porDefecto; }
+        };
+
+        const userId = req.user.id;
+        const { periodo, socios, anios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId, puedeVerTodo: false });
+        const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
+        const factorLeido = Number(filaFactor?.value);
+        const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
+        const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+        const descuentos = await leerJson('reparto.descuentos', {});
+
+        const r = reparto.construirReparto(socios, { factorPermanencia, monto: monto ?? 0, retencion, descuentos });
+        const mio = resumenMiReparto(r, userId);
+
+        // El capital de los años anteriores, uno por uno. El del año pedido ya está cargado.
+        const historial = [capitalDelAnio(socios, userId, anio)];
+        for (const a of anios.filter((x) => x !== anio).slice(0, ANIOS_HISTORIAL - 1)) {
+            const otro = await cargarSociosParaReparto({ anio: a, anioActual, hoy, userId, puedeVerTodo: false });
+            historial.push(capitalDelAnio(otro.socios, userId, a));
+        }
+        historial.sort((x, y) => x.anio - y.anio);
+
+        // Lo que el fondo distribuyó a los socios activos cada año, en total: la vara del comparativo para los años
+        // cerrados («el promedio del fondo» = lo distribuido sobre lo que ahorraron todos). Es una sola cifra por año,
+        // la suma de todos: no deja ver la de nadie. El año de cada distribución es el de su fecha, como en Mi cuenta.
+        const distribuidoPorAnio = {};
+        try {
+            const { Op } = require('sequelize');
+            const activos = await Client.findAll({ where: { estatus: 'Activo' }, attributes: ['id'] });
+            const dist = await Saving.findAll({
+                where: { clientId: { [Op.in]: activos.map((c) => c.id) }, status: { [Op.like]: '%istribuc%' } },
+                attributes: ['date', 'amount', 'valorAhorrado'],
+            });
+            const aniosHistorial = new Set(historial.map((h) => h.anio));
+            for (const m of dist) {
+                const neto = parseFloat(m.valorAhorrado > 0 ? m.valorAhorrado : m.amount) || 0;
+                const anioMov = Number(String(m.date || '').slice(0, 4));
+                if (!(neto > 0) || !aniosHistorial.has(anioMov)) continue;
+                distribuidoPorAnio[anioMov] = Math.round((distribuidoPorAnio[anioMov] || 0) + neto);
+            }
+        } catch (e) {
+            console.warn('No se pudo sumar lo distribuido por año en /my/reparto:', e.message);
+        }
+
+        res.json({
+            ok: true,
+            periodo: {
+                anio,
+                inicio: periodo.inicio.toISOString().slice(0, 10),
+                fin: periodo.fin.toISOString().slice(0, 10),
+                corte: periodo.corte,
+                dias: periodo.dias,
+                meses: periodo.meses,
+                mesActual: periodo.mesActual,
+                cerrado: periodo.cerrado,
+                esAnioActual: anio === anioActual,
+            },
+            anios,
+            monto,
+            // De los parámetros, lo general: el factor de permanencia y la retención que aplica a todos. Los descuentos
+            // son por socio, y el del propio socio ya viene en su fila.
+            parametros: { factorPermanencia, retencion: { tipo: retencion?.tipo, valor: retencion?.valor, alcance: retencion?.alcance, destino: retencion?.destino || '' } },
+            yoId: userId,
+            yo: mio?.yo || null,
+            fondo: mio?.fondo || null,
+            historial,
+            distribuidoPorAnio,
+            calculatedAt: new Date().toISOString(),
+        });
+    } catch (err) {
+        console.error('Error en /my/reparto:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo calcular tu reparto de utilidades.' });
+    }
+});
+
 // ─── Lo retenido del reparto de utilidades (tabla RetencionesReparto) ──────────
 // `reparto.retencion` en AppSettings es la regla de HOY y se sobrescribe; esta
 // tabla guarda una foto por año de lo que de verdad se retuvo y para qué destino.
@@ -2160,6 +2248,22 @@ router.get('/reparto/retenciones', retencionesLimiter, async (req, res) => {
     } catch (err) {
         console.error('Error en GET /reparto/retenciones:', err);
         res.status(500).json({ ok: false, error: 'No se pudo leer lo retenido del reparto.' });
+    }
+});
+
+// Lo retenido por destino, para todos los socios (Nuestro Fondo y Panel Principal, 13 dic 2026). Va bajo /my/ para
+// que cualquier socio lo lea, y devuelve solo cifras del fondo agrupadas por destino: sin quién lo registró, sin
+// cédulas, sin la regla por socio. El detalle completo (GET /reparto/retenciones) sigue siendo de la Junta.
+router.get('/my/retenciones-destino', retencionesLimiter, verifyToken, requireFreshPassword, requireRole('user', 'admin'), async (req, res) => {
+    try {
+        const RetencionReparto = require('../models/RetencionReparto');
+        const { totalizar, porDestino } = require('../services/retenciones');
+        const filas = await RetencionReparto.findAll({ where: { vigente: true }, order: [['anio', 'DESC'], ['id', 'DESC']] });
+        const { porAnio } = totalizar(filas.map(filaRetencionJson));
+        res.json({ ok: true, ...porDestino(porAnio) });
+    } catch (err) {
+        console.error('Error en GET /my/retenciones-destino:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo leer lo retenido por destino.' });
     }
 });
 

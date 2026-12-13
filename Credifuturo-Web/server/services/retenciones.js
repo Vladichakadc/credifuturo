@@ -83,4 +83,36 @@ function totalizar(filas = []) {
     };
 }
 
-module.exports = { fotoDeRetencion, esLaMisma, totalizar };
+/**
+ * Lo retenido agrupado por destino, para las tarjetas «una por destino» de Nuestro Fondo y del Panel Principal
+ * (pedido de Vladi, 13 dic 2026: «una tarjeta llamada como el nombre de destino y valor retenido»).
+ *
+ * Recibe `porAnio` de `totalizar` (solo filas vigentes, una por año). Los destinos se comparan sin mayúsculas ni
+ * espacios de más, y conservan el nombre tal como se escribió la última vez. Un año sin destino escrito queda bajo
+ * destino '' para que la pantalla lo llame «Sin destino». Los años con cero retenido no cuentan. Solo cifras del
+ * fondo: ningún nombre de socio ni quién lo registró.
+ */
+function porDestino(porAnio = []) {
+    const grupos = new Map();
+    for (const f of porAnio) {
+        const monto = entero(f.montoRetenido);
+        if (monto <= 0) continue;
+        const nombre = String(f.destino || '').trim().replace(/\s+/g, ' ');
+        const clave = nombre.toLocaleLowerCase('es');
+        const anio = Number(f.anio);
+        let g = grupos.get(clave);
+        if (!g) { g = { destino: nombre, total: 0, porAnio: [], ultimoAnio: anio }; grupos.set(clave, g); }
+        g.total += monto;
+        g.porAnio.push({ anio, montoRetenido: monto });
+        if (anio >= g.ultimoAnio) { g.ultimoAnio = anio; g.destino = nombre; }
+    }
+    const destinos = [...grupos.values()].map((g) => ({
+        ...g,
+        porAnio: g.porAnio.sort((a, b) => b.anio - a.anio),
+    }));
+    // Primero el destino con más plata; a igual monto, el más reciente.
+    destinos.sort((a, b) => b.total - a.total || b.ultimoAnio - a.ultimoAnio || a.destino.localeCompare(b.destino, 'es'));
+    return { totalRetenido: destinos.reduce((s, g) => s + g.total, 0), destinos };
+}
+
+module.exports = { fotoDeRetencion, esLaMisma, totalizar, porDestino };
