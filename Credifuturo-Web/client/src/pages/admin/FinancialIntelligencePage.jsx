@@ -736,7 +736,7 @@ const FinancialIntelligencePage = () => {
             {TEMAS_DEL_GRAFICO.filter((t) => verTema(t.id)).map((t) => (
                 <Tema key={t.id} id={t.id} icono={t.icono} titulo={t.titulo} nota={t.nota}>
                     {t.id === 'rentabilidad' && (
-                        <TarjetasRentabilidad stats={stats} exec={execStats} selectedYears={selectedYears} loading={loading} />
+                        <TarjetasRentabilidad stats={stats} exec={execStats} ind={indFondo} selectedYears={selectedYears} loading={loading} />
                     )}
                     <div className="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden">
                         <FinancialChart

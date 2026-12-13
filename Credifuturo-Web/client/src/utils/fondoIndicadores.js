@@ -50,6 +50,17 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
     const total = disponible + prestadoVigente;
     const riskIndex = total > 0 ? (mora / total) * 100 : 0;
     const liquidity = total > 0 ? (disponible / total) * 100 : 0;
+    // Cartera en riesgo (PAR): cuotas vencidas sobre TODO lo que se le debe al fondo (al día + vencido). Es como
+    // se mide la mora en el sector: sobre la cartera y no sobre el capital, que incluye la caja y hacía ver la mora
+    // más baja cuanto más dinero quieto había. `riskIndex` se conserva porque el reparto lo cita «sobre el capital».
+    const carteraTotal = prestadoVigente + mora;
+    const parPct = carteraTotal > 0 ? (mora / carteraTotal) * 100 : 0;
+    // Banda de liquidez sana: con menos del 20% no alcanza para prestar y atender retiros; con más del 40%, la plata
+    // quieta rinde menos que prestada.
+    const LIQUIDEZ_MIN = 20;
+    const LIQUIDEZ_MAX = 40;
+    const liquidezEnBanda = liquidity >= LIQUIDEZ_MIN && liquidity <= LIQUIDEZ_MAX;
+    const liquidezNivel = liquidity < LIQUIDEZ_MIN ? 'baja' : liquidity > LIQUIDEZ_MAX ? 'alta' : 'sana';
 
     // ── Baselines del año anterior (calculados por el backend desde la BD) ────
     const baselineAnio = stats?.baselines?.anio || new Date().getFullYear() - 1;
@@ -144,6 +155,32 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
     const proyeccionMora = proyeccion?.penalidad?.conservador ?? 0;
     const proyeccionTotal = proyeccion?.total?.conservador ?? 0;
 
+    // ── Rentabilidad sobre lo aportado por los socios ─────────────────────────
+    // Ganancia del año ÷ lo que los socios han puesto (ahorros + aportes iniciales). Se da también anualizada,
+    // para leerla igual en marzo que en diciembre, y el mismo cociente del año anterior como referencia.
+    const aportado = Number(stats.totalAhorradoGeneral) || total;
+    const rentabilidadAportes = aportado > 0 ? (gananciaYtd / aportado) * 100 : null;
+    const rentabilidadAportesAnual = (rentabilidadAportes !== null && fraccionAnio > 0 && !comparacionPrematura)
+        ? rentabilidadAportes / fraccionAnio
+        : null;
+    const rentabilidadAportesPrev = baselinePatrimonio > 0 && gananciaAnioPrev > 0
+        ? (gananciaAnioPrev / baselinePatrimonio) * 100
+        : null;
+
+    // ── Diferencial: lo que rinde un peso prestado frente a uno en la caja NU ──
+    // La tasa de los préstamos la manda el servidor (promedio de las tasas mensuales ponderado por lo que se debe
+    // de cada préstamo, pasado a efectiva anual). El rendimiento de la caja es una ESTIMACIÓN: lo que NU ha pagado
+    // en el año sobre el dinero disponible hoy, anualizado.
+    const tasaPrestamoEA = Number(execStats?.tasaPrestamo?.efectivaAnualPct);
+    const tasaPrestamoAnual = Number.isFinite(tasaPrestamoEA) && tasaPrestamoEA > 0 ? tasaPrestamoEA : null;
+    const nuYtd = Number(stats.rentabilidadCajaNU) || 0;
+    const rendimientoCajaAnual = (disponible > 0 && nuYtd > 0 && fraccionAnio > 0 && !comparacionPrematura)
+        ? ((nuYtd / disponible) * 100) / fraccionAnio
+        : null;
+    const diferencialPuntos = tasaPrestamoAnual !== null && rendimientoCajaAnual !== null
+        ? tasaPrestamoAnual - rendimientoCajaAnual
+        : null;
+
     // ── Veredicto global del fondo ────────────────────────────────────────────
     // Cinco señales independientes; el semáforo es el conteo de las que están en
     // verde. Responde en una frase la pregunta que trae el socio: "¿está bien mi
@@ -151,8 +188,8 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
     const ahorroSano = ahorroPrevTotal > 0 ? (ahorroActualTotal / ahorroPrevTotal) >= 0.85 : true;
     const senales = [
         ahorroSano,
-        riskIndex <= 5,
-        liquidity >= 30,
+        parPct <= 5,
+        liquidezEnBanda,
         baselinePatrimonio > 0 ? total >= baselinePatrimonio * 0.85 : true,
         cumplimientoMeta === null || cumplimientoMeta >= 80,
     ];
@@ -178,19 +215,22 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
             clave: 'mora',
             titulo: 'Cartera en mora',
             ok: senales[1],
-            actual: riskIndex,
+            actual: parPct,
             referencia: 5,
             tipo: 'pct',
-            regla: 'Está en verde si la cartera en mora es 5% o menos del capital del fondo.',
+            regla: 'Está en verde si las cuotas vencidas son 5% o menos de todo lo que se le debe al fondo (cartera en riesgo).',
         },
         {
             clave: 'liquidez',
             titulo: 'Liquidez',
             ok: senales[2],
             actual: liquidity,
-            referencia: 30,
+            referencia: LIQUIDEZ_MIN,
+            referenciaMax: LIQUIDEZ_MAX,
             tipo: 'pct',
-            regla: 'Está en verde si el dinero disponible es al menos el 30% del capital del fondo.',
+            regla: liquidezNivel === 'alta'
+                ? `Está en verde si el dinero disponible está entre el ${LIQUIDEZ_MIN}% y el ${LIQUIDEZ_MAX}% del capital. Hoy está por encima: esa plata rinde menos en caja que prestada.`
+                : `Está en verde si el dinero disponible está entre el ${LIQUIDEZ_MIN}% y el ${LIQUIDEZ_MAX}% del capital: con menos no alcanza para prestar y atender retiros, con más rinde menos que prestada.`,
         },
         {
             clave: 'patrimonio',
@@ -224,6 +264,10 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
     return {
         // capital y riesgo
         disponible, mora, prestadoVigente, total, riskIndex, liquidity,
+        carteraTotal, parPct, liquidezNivel, liquidezEnBanda, LIQUIDEZ_MIN, LIQUIDEZ_MAX,
+        // rentabilidad sobre aportes y diferencial
+        aportado, rentabilidadAportes, rentabilidadAportesAnual, rentabilidadAportesPrev,
+        tasaPrestamoAnual, rendimientoCajaAnual, diferencialPuntos,
         // baselines
         baselineAnio, baselinePrestamos, baselinePatrimonio, baselineIntereses,
         baselineNU, baselineMora, gananciaAnioPrev,

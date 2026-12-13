@@ -30,7 +30,7 @@ const formatear = (valor, tipo) => {
 const TEXTO_REFERENCIA = {
     ahorro: 'Ahorro del año anterior',
     mora: 'Límite sano',
-    liquidez: 'Mínimo sano',
+    liquidez: 'Banda sana',
     patrimonio: 'Cierre del año anterior',
     meta: 'Mínimo sano',
 };
@@ -109,7 +109,11 @@ const VeredictoFondo = ({ ind, incrustado = false, className = '' }) => {
                             </div>
                             <div className="rounded-xl border border-gray-100 p-3">
                                 <p className="text-[10px] font-black uppercase tracking-wide text-gray-500">{TEXTO_REFERENCIA[senal.clave] || 'Referencia'}</p>
-                                <p className="text-lg font-black text-gray-900 font-mono">{formatear(senal.referencia, senal.tipo)}</p>
+                                <p className="text-lg font-black text-gray-900 font-mono">
+                                    {senal.referenciaMax != null
+                                        ? `${formatear(senal.referencia, senal.tipo)} a ${formatear(senal.referenciaMax, senal.tipo)}`
+                                        : formatear(senal.referencia, senal.tipo)}
+                                </p>
                             </div>
                         </div>
                         <p className="text-sm text-gray-700">{senal.regla}</p>

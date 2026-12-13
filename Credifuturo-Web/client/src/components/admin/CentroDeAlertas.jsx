@@ -51,6 +51,13 @@ export function construirAlertas(exec) {
         alertas.push({ tone: 'info', icon: Info, texto: `Hay ${fmt(vencida)} en cuotas vencidas (${parPct.toFixed(1)}% de lo que se debe al fondo). Nivel sano, por debajo del 3%.` });
     }
 
+    // Cuotas con más de 90 días vencidas: lo que un fondo da por difícil de recuperar y para lo que reserva.
+    const mas90 = Number(cartera.antiguedad?.mas90?.valor) || 0;
+    if (mas90 > 0) {
+        const provision = Number(cartera.provisionSugerida) || 0;
+        alertas.push({ tone: 'warn', icon: Info, texto: `Hay ${fmt(mas90)} en cuotas con más de 90 días vencidas. Se sugiere reservar ${fmt(provision)} de la ganancia por si no se recuperan.` });
+    }
+
     if (top3Pct > 60) {
         alertas.push({ tone: 'risk', icon: AlertTriangle, texto: `Concentración crítica: el top 3 de deudores acumula el ${top3Pct.toFixed(0)}% de la cartera.` });
     } else if (top3Pct > 40) {
