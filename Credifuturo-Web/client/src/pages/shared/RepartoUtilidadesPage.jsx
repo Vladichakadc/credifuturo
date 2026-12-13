@@ -20,6 +20,7 @@ import { tarjetasDelFondo } from '../../utils/repartoFondo';
 import TarjetasFondo from '../../components/reparto/TarjetasFondo';
 import TablaPesos, { PesoEfectivo } from '../../components/reparto/TablaPesos';
 import ComoSeCalcula from '../../components/reparto/ComoSeCalcula';
+import LecturaReparto from '../../components/reparto/LecturaReparto';
 import MiReparto from '../../components/reparto/MiReparto';
 import { useMiReparto } from '../../utils/useMiReparto';
 
@@ -566,6 +567,27 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                     </div>
                 </div>
             </Tarjeta>
+
+            {/* ── Lectura del reparto — solo en la vista de administración ──
+                Pedido de Vladi (13 dic 2026): más tarjetas y gráficas informativas, como las que mira el comité de un
+                fondo antes de aprobar una distribución (components/reparto/LecturaReparto.jsx). Va después de la tabla
+                y antes de los parámetros: primero se lee el reparto, luego se decide sobre él. Sigue el año, la
+                búsqueda y la retención o descuentos que se estén simulando. */}
+            {esVistaAdmin && (
+                <Tarjeta className="overflow-hidden">
+                    <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
+                        <h2 className="font-bold text-sm text-gray-800">Lectura del reparto</h2>
+                        <p className="text-[11px] text-gray-500">
+                            Lo que revisa el comité de un fondo antes de aprobar una distribución. Siguen el año, la búsqueda
+                            y la retención o los descuentos que estés simulando.
+                        </p>
+                    </div>
+                    <div className="p-5">
+                        <LecturaReparto filas={listado} reparto={reparto} periodo={periodo}
+                            destino={retencion?.destino || ''} hayBusqueda={hayBusqueda} />
+                    </div>
+                </Tarjeta>
+            )}
 
             {/* ── Panel de la Junta ────────────────────────────────────────── */}
             {mostrarPanelJunta && (
