@@ -3,7 +3,7 @@ import {
     ResponsiveContainer, LineChart, Line, BarChart, Bar,
     XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine, LabelList
 } from 'recharts';
-import { TrendingUp, Calendar, Info } from 'lucide-react';
+import { TrendingUp, Calendar, Info, X, MousePointerClick } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
 import { EtiquetaBarraPesos } from '../charts/ChartKit';
 
@@ -158,6 +158,16 @@ const YearComparisonChart = ({ data, error = false }) => {
     const [aniosActivos, setAniosActivos] = useState(null);
 
     const activos = aniosActivos ?? aniosDisponibles.slice(0, 2);
+    // Interacción (pedido de Vladi, 13 dic 2026): al pasar por un año (chip o leyenda) su serie se resalta y las
+    // demás se atenúan; al tocar un mes del gráfico queda fijado y debajo se lee el valor de cada año en ese mes.
+    const [anioResaltado, setAnioResaltado] = useState(null);
+    const [mesFijado, setMesFijado] = useState(null);
+    const opacidadDe = (anio) => (anioResaltado === null || !activos.includes(anioResaltado) || anioResaltado === anio ? 1 : 0.2);
+    const fijarMes = (e) => {
+        const etiqueta = e?.activeLabel;
+        if (!etiqueta) return;
+        setMesFijado((m) => (m === etiqueta ? null : etiqueta));
+    };
 
     const toggleAnio = (anio) => {
         const yaEsta = activos.includes(anio);
@@ -323,7 +333,13 @@ const YearComparisonChart = ({ data, error = false }) => {
                         return (
                             <button
                                 key={anio}
+                                type="button"
+                                aria-pressed={on}
                                 onClick={() => toggleAnio(anio)}
+                                onMouseEnter={() => on && setAnioResaltado(anio)}
+                                onMouseLeave={() => setAnioResaltado(null)}
+                                onFocus={() => on && setAnioResaltado(anio)}
+                                onBlur={() => setAnioResaltado(null)}
                                 className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
                                     on ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'
                                 }`}
@@ -383,14 +399,21 @@ const YearComparisonChart = ({ data, error = false }) => {
                     {acumulado ? (
                         /* `right: 62` reserva el ancho de la etiqueta de valor que
                            cuelga del final de la línea del año en curso. */
-                        <LineChart data={chartData} margin={{ top: 20, right: 62, left: 4, bottom: 4 }}>
+                        <LineChart data={chartData} margin={{ top: 20, right: 62, left: 4, bottom: 4 }}
+                            onClick={fijarMes} style={{ cursor: 'pointer' }}>
                             <CartesianGrid stroke="#f1f5f9" vertical={false} />
                             <XAxis dataKey="mes" tick={{ fontSize: 11, fontWeight: 700, fill: '#6b7280' }}
                                 axisLine={{ stroke: '#e5e7eb' }} tickLine={false} />
                             <YAxis tickFormatter={fmtEje} tick={{ fontSize: 11, fontWeight: 700, fill: '#9ca3af' }}
                                 axisLine={false} tickLine={false} width={88} domain={[0, 'auto']} />
                             <Tooltip content={<TooltipComparador acumulado={acumulado} metrica={metrica} />} />
-                            <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700, paddingTop: 8 }} iconType="plainline" />
+                            <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700, paddingTop: 8, cursor: 'pointer' }} iconType="plainline"
+                                onClick={(e) => toggleAnio(Number(e?.dataKey))}
+                                onMouseEnter={(e) => setAnioResaltado(Number(e?.dataKey))}
+                                onMouseLeave={() => setAnioResaltado(null)} />
+                            {mesFijado && (
+                                <ReferenceLine x={mesFijado} stroke="#166534" strokeWidth={2} strokeOpacity={0.35} />
+                            )}
                             {mesCorte !== null && (
                                 <ReferenceLine x={MESES[mesCorte - 1]} stroke="#9ca3af" strokeDasharray="4 4"
                                     label={{ value: 'hoy', position: 'top', fontSize: 10, fontWeight: 800, fill: '#6b7280' }} />
@@ -399,7 +422,8 @@ const YearComparisonChart = ({ data, error = false }) => {
                                 const esActual = anio === anioEnCurso;
                                 return (
                                     <Line key={anio} type="monotone" dataKey={String(anio)} name={String(anio)}
-                                        stroke={colorDe(anio)} strokeWidth={esActual ? 3 : 2}
+                                        stroke={colorDe(anio)} strokeWidth={(esActual ? 3 : 2) + (anioResaltado === anio ? 1 : 0)}
+                                        strokeOpacity={opacidadDe(anio)}
                                         dot={false} activeDot={{ r: 5, strokeWidth: 2, stroke: '#fff' }}
                                         connectNulls={false}>
                                         {/* Etiqueta solo en el extremo de cada línea: un
@@ -413,7 +437,8 @@ const YearComparisonChart = ({ data, error = false }) => {
                             })}
                         </LineChart>
                     ) : (
-                        <BarChart data={chartData} margin={{ top: 34, right: 16, left: 4, bottom: 4 }}>
+                        <BarChart data={chartData} margin={{ top: 34, right: 16, left: 4, bottom: 4 }}
+                            onClick={fijarMes} style={{ cursor: 'pointer' }}>
                             <CartesianGrid stroke="#f1f5f9" vertical={false} />
                             <XAxis dataKey="mes" tick={{ fontSize: 11, fontWeight: 700, fill: '#6b7280' }}
                                 axisLine={{ stroke: '#e5e7eb' }} tickLine={false} />
@@ -421,10 +446,13 @@ const YearComparisonChart = ({ data, error = false }) => {
                                 axisLine={false} tickLine={false} width={88} domain={[0, 'auto']} />
                             <Tooltip content={<TooltipComparador acumulado={acumulado} metrica={metrica} />}
                                 cursor={{ fill: '#f3f4f6' }} />
-                            <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700, paddingTop: 8 }} />
+                            <Legend wrapperStyle={{ fontSize: 12, fontWeight: 700, paddingTop: 8, cursor: 'pointer' }}
+                                onClick={(e) => toggleAnio(Number(e?.dataKey))}
+                                onMouseEnter={(e) => setAnioResaltado(Number(e?.dataKey))}
+                                onMouseLeave={() => setAnioResaltado(null)} />
                             {activos.map((anio) => (
                                 <Bar key={anio} dataKey={String(anio)} name={String(anio)}
-                                    fill={colorDe(anio)} radius={[4, 4, 0, 0]} maxBarSize={26}>
+                                    fill={colorDe(anio)} fillOpacity={opacidadDe(anio)} radius={[4, 4, 0, 0]} maxBarSize={26}>
                                     {anio === anioProtagonista && (
                                         <LabelList dataKey={String(anio)} content={<EtiquetaBarraPesos tamano={10} peso={800} color="#374151" separacion={8} cuantos={chartData.length} />} />
                                     )}
@@ -434,6 +462,59 @@ const YearComparisonChart = ({ data, error = false }) => {
                     )}
                 </ResponsiveContainer>
             </div>
+
+            {/* ── Detalle del mes tocado ────────────────────────────────────── */}
+            {(() => {
+                const fila = mesFijado ? chartData.find((f) => f.mes === mesFijado) : null;
+                if (!fila) {
+                    return (
+                        <p className="text-[11px] text-gray-500 font-semibold flex items-center gap-1.5">
+                            <MousePointerClick className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
+                            Toca un mes del gráfico para fijarlo y ver cada año lado a lado. Pasa por un año para resaltarlo.
+                        </p>
+                    );
+                }
+                const ref = activos.includes(anioEnCurso - 1) ? fila[String(anioEnCurso - 1)] : null;
+                return (
+                    <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3" aria-live="polite">
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-black text-gray-800">
+                                {mesFijado} · {acumulado ? 'acumulado del año' : 'del mes'} · {metaMetrica.corto}
+                            </p>
+                            <button type="button" onClick={() => setMesFijado(null)} aria-label="Quitar el mes fijado"
+                                className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100">
+                                <X className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                        <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {activos.map((anio) => {
+                                const v = fila[String(anio)];
+                                const pendiente = v === null || v === undefined;
+                                const dif = !pendiente && ref > 0 && anio !== anioEnCurso - 1 ? (v / ref - 1) * 100 : null;
+                                return (
+                                    <button key={anio} type="button"
+                                        onMouseEnter={() => setAnioResaltado(anio)} onMouseLeave={() => setAnioResaltado(null)}
+                                        onFocus={() => setAnioResaltado(anio)} onBlur={() => setAnioResaltado(null)}
+                                        className="text-left rounded-lg bg-white border border-gray-200 px-2.5 py-2 hover:border-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40">
+                                        <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600">
+                                            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: colorDe(anio) }} aria-hidden="true" />
+                                            {anio}
+                                        </span>
+                                        <span className="block text-sm font-black font-mono text-gray-900 mt-0.5">
+                                            {pendiente ? 'Aún no llega' : fmtCOP(v)}
+                                        </span>
+                                        {dif !== null && Number.isFinite(dif) && (
+                                            <span className={`block text-[10px] font-bold ${(metrica === 'mora' ? dif <= 0 : dif >= 0) ? 'text-emerald-700' : 'text-red-600'}`}>
+                                                {fmtVariacion(dif)} vs {anioEnCurso - 1}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                );
+            })()}
 
             <p className="text-[11px] text-gray-500 font-semibold flex items-start gap-1.5 leading-snug">
                 <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-gray-400" />
