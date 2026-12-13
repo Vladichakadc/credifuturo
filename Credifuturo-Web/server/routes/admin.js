@@ -7239,17 +7239,18 @@ const soporteSocioLimiter = rateLimit({
     message: { ok: false, error: 'Demasiadas descargas seguidas. Espera unos minutos.' },
 });
 
-// GET /my/savings/:id/soporte — el socio descarga el soporte de UNO de sus movimientos
-// (ahorro o aporte inicial; los dos viven en Savings). Si el movimiento es de otro
-// socio la respuesta es la misma que si no existiera (404): no se confirma que exista.
+// Entrega el soporte de un movimiento PROPIO del socio. `Modelo` es Saving (ahorros y
+// aportes iniciales, columna savingId) o LoanPayment (cuotas de préstamo, columna
+// paymentId). El movimiento se busca por id Y por el socio del token: si es de otro
+// socio la respuesta es la misma que si no existiera (404), así no se confirma que exista.
 // Vale también para el admin, pero solo con SUS movimientos: es su propia cuenta de socio.
-router.get('/my/savings/:id/soporte', soporteSocioLimiter, verifyToken, requireFreshPassword, requireRole('user', 'admin'), async (req, res) => {
+const enviarSoporteDelSocio = (Modelo, columna) => async (req, res) => {
     try {
         const id = Number(req.params.id);
         if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ ok: false, error: 'Soporte no encontrado' });
-        const saving = await Saving.findOne({ where: { id, clientId: req.user.id }, attributes: ['id'] });
-        if (!saving) return res.status(404).json({ ok: false, error: 'Soporte no encontrado' });
-        const soporte = await Soporte.findOne({ where: { savingId: saving.id } });
+        const mov = await Modelo.findOne({ where: { id, clientId: req.user.id }, attributes: ['id'] });
+        if (!mov) return res.status(404).json({ ok: false, error: 'Soporte no encontrado' });
+        const soporte = await Soporte.findOne({ where: { [columna]: mov.id } });
         if (!soporte) return res.status(404).json({ ok: false, error: 'Este movimiento no tiene soporte' });
         res.setHeader('Content-Type', soporte.mimeType || 'application/octet-stream');
         res.setHeader('Content-Disposition', `attachment; filename="${sanitizeFilename(soporte.originalName)}"`);
@@ -7260,7 +7261,15 @@ router.get('/my/savings/:id/soporte', soporteSocioLimiter, verifyToken, requireF
         console.error('Error al descargar soporte del socio:', err);
         res.status(500).json({ ok: false, error: 'No se pudo descargar el soporte' });
     }
-});
+};
+
+// GET /my/savings/:id/soporte — soporte de un ahorro o aporte inicial propio (extracto de «Mi cuenta»).
+router.get('/my/savings/:id/soporte', soporteSocioLimiter, verifyToken, requireFreshPassword, requireRole('user', 'admin'),
+    enviarSoporteDelSocio(Saving, 'savingId'));
+
+// GET /my/payments/:id/soporte — soporte de una cuota de préstamo propia («Mis Créditos»).
+router.get('/my/payments/:id/soporte', soporteSocioLimiter, verifyToken, requireFreshPassword, requireRole('user', 'admin'),
+    enviarSoporteDelSocio(LoanPayment, 'paymentId'));
 
 router.get('/my/savings', verifyToken, requireFreshPassword, requireRole('user', 'admin'), async (req, res) => {
     try {
@@ -7329,7 +7338,11 @@ router.get('/my/payments', verifyToken, requireFreshPassword, requireRole('user'
     try {
         const payments = await LoanPayment.findAll({
             where: { clientId: req.user.id },
-            include: [{ model: Client, attributes: ['customerId', 'name', 'surname1', 'surname2', 'cedula'] }],
+            include: [
+                { model: Client, attributes: ['customerId', 'name', 'surname1', 'surname2', 'cedula'] },
+                // Solo los datos del soporte (sin el binario); «Mis Créditos» lo baja con GET /my/payments/:id/soporte.
+                { model: Soporte, attributes: SOPORTE_SIN_ARCHIVO, required: false },
+            ],
             limit: 1000 // tope defensivo: acota el costo de la consulta ante un dato anómalo, sin afectar el uso real
         });
 
@@ -7379,6 +7392,8 @@ router.get('/my/payments', verifyToken, requireFreshPassword, requireRole('user'
                 normalized.fechaPagoMax = toISODate(fechaCorregida);
             }
             normalized.fechaPago = normalized.fechaPagoMax; // Ensure frontend gets fechaPago
+            normalized.soporte = soporteResumen(raw.Soporte || raw.soporte);
+            delete normalized.Soporte;
 
             return normalized;
         });
