@@ -16,13 +16,19 @@ import logo from '../../assets/logo.jpg';
 import YearComparisonChart from './YearComparisonChart';
 import YearProgressCard from './YearProgressCard';
 import { pesos } from '../../utils/pesos';
+import { seVe } from '../../utils/inteligenciaFiltros';
 
 // `slotRiesgo` se pinta justo bajo el veredicto ejecutivo: es el detalle que
 // explica esa franja de color ("Alerta Operativa" / "Fondo Saludable") antes
 // de que el lector baje a las cifras. Es un slot y no un import fijo porque el
 // Panel Principal ya trae esas tarjetas en su propia sección de indicadores
 // por área, y no debe mostrarlas dos veces.
-const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selectedYears = [], onEditMeta, slotRiesgo = null }) => {
+// `secciones` e `indicadores` (13 dic 2026): los filtros de selección múltiple de la página de Inteligencia
+// Financiera. Vacíos = se ve todo, que es lo que sigue recibiendo el Panel Principal (no los pasa). Solo
+// muestran u ocultan bloques: ninguna cifra cambia por ellos.
+const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selectedYears = [], onEditMeta, slotRiesgo = null, secciones = [], indicadores = [] }) => {
+    const ver = (clave) => seVe(secciones, clave);
+    const verInd = (clave) => seVe(indicadores, clave);
     // Etiqueta del período que cubren las cifras (regla de gobernanza: declarar el período)
     const periodoLabel = selectedYears.length > 0 ? selectedYears.join(' – ') : 'todos los años';
     const [expandDonut, setExpandDonut] = useState(false);
@@ -374,7 +380,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 aquí —no en el Panel Principal, donde esas tarjetas quedan mucho más
                 abajo y el KPI sí adelanta información— y la fila pasa a cinco
                 columnas para no dejar un hueco. */}
-            <div className={`grid grid-cols-2 md:grid-cols-3 border-b border-gray-100 ${slotRiesgo ? 'xl:grid-cols-5' : 'xl:grid-cols-6'}`}>
+            {ver('kpis') && (
+            <div id="fi-kpis" className={`scroll-mt-24 grid grid-cols-2 md:grid-cols-3 border-b border-gray-100 ${slotRiesgo ? 'xl:grid-cols-5' : 'xl:grid-cols-6'}`}>
                 {/* KPI 1: Capital Total */}
                 <div className="bg-gradient-to-br from-emerald-50 to-white p-5 flex flex-col gap-3 border-b md:border-b-0 border-r border-gray-100">
                     <div className="flex items-center justify-between">
@@ -571,9 +578,11 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     </div>
                 </div>
             </div>
+            )}
 
             {/* Gráficos — 3 columnas */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-gray-100 border-b border-gray-100">
+            {ver('composicion') && (
+            <div id="fi-composicion" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-gray-100 border-b border-gray-100">
 
                 {/* Chart 2: Capital del Fondo — composición patrimonial */}
                 {(() => {
@@ -828,9 +837,11 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     })()}
                 </div>
             </div>
+            )}
 
             {/* Fila Inferior: ¿Cuánto está ganando el fondo? */}
-            <div className="p-4 bg-gray-50/50 border-t border-gray-100">
+            {ver('ganancia') && (
+            <div id="fi-ganancia" className="scroll-mt-24 p-4 bg-gray-50/50 border-t border-gray-100">
                 {(() => {
                     // El indicador principal compara contra el RITMO del año anterior
                     // (su resultado completo prorrateado al tiempo transcurrido). Si no
@@ -1037,9 +1048,11 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     );
                 })()}
             </div>
+            )}
 
             {/* ── Comparador interanual ─────────────────────────────────────── */}
-            <div className="p-6 bg-white border-t border-gray-200" data-pdf-section="true">
+            {ver('comparador') && (
+            <div id="fi-comparador" className="scroll-mt-24 p-6 bg-white border-t border-gray-200" data-pdf-section="true">
                 <div className="flex items-start gap-3 mb-5">
                     <div className="p-2 bg-brand-primary rounded-lg shadow-lg shadow-brand-primary/20 shrink-0">
                         <LineChartIcon className="h-5 w-5 text-white" />
@@ -1054,10 +1067,13 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 </div>
                 <YearComparisonChart data={yearCmp} error={yearCmpError} />
             </div>
+            )}
 
             {/* Resultados del Año */}
+            {(ver('resultados') || ver('diagnostico')) && (
             <div className="p-6 bg-slate-50/80 border-t border-gray-200" data-pdf-section="true">
-                <div className="flex items-center gap-3 mb-6">
+                {ver('resultados') && (<>
+                <div id="fi-resultados" className="scroll-mt-24 flex items-center gap-3 mb-6">
                     <div className="p-2 bg-brand-primary rounded-lg shadow-lg shadow-brand-primary/20">
                         <BarChart3 className="h-5 w-5 text-white" />
                     </div>
@@ -1073,7 +1089,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                    <YearProgressCard
+                    {verInd('ahorro') && <YearProgressCard
                         title="Ahorro de los Socios"
                         subtitle="Ahorro mensual + aportes iniciales, por año"
                         anioPrev={baselineAnio}
@@ -1084,8 +1100,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         nota={ahorroComposicionNota}
                         siguiente={siguienteAhorro}
                         onExpand={() => setExpandComp('ahorro')}
-                    />
-                    <YearProgressCard
+                    />}
+                    {verInd('prestamos') && <YearProgressCard
                         title="Préstamos Entregados"
                         subtitle="Dinero colocado en créditos a los socios"
                         anioPrev={baselineAnio}
@@ -1095,11 +1111,11 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         fraccionAnio={fraccionAnio}
                         siguiente={siguientePrestamos}
                         onExpand={() => setExpandComp('prestamos')}
-                    />
+                    />}
                     {/* El patrimonio es un SALDO a una fecha, no un acumulado del
                         período: comparar la foto de hoy con la del cierre anterior sí
                         es válido, y la noción de "ritmo" no aplica. */}
-                    <YearProgressCard
+                    {verInd('patrimonio') && <YearProgressCard
                         title="Patrimonio del Fondo"
                         subtitle="Cuánto vale el fondo hoy"
                         tipo="saldo"
@@ -1109,8 +1125,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         actual={total}
                         fraccionAnio={fraccionAnio}
                         onExpand={() => setExpandComp('patrimonio')}
-                    />
-                    <YearProgressCard
+                    />}
+                    {verInd('intereses') && <YearProgressCard
                         title="Ganancias por Intereses"
                         subtitle="Lo que pagan los socios por sus préstamos"
                         anioPrev={baselineAnio}
@@ -1121,10 +1137,10 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         siguiente={siguienteIntereses}
                         nota={`Además hay ${pesos(Math.max(0, (stats.totalIntereses || 0) - (stats.totalInteresesPagados || 0)))} en intereses por cobrar: cuotas que los socios aún no han pagado. Cuando se paguen, se sumarán a esta cifra.`}
                         onExpand={() => setExpandComp('intereses')}
-                    />
+                    />}
                     {/* NU no tiene serie mensual (el admin edita un único saldo), pero
                         sí un cierre anual guardado — se compara igual que Intereses. */}
-                    <YearProgressCard
+                    {verInd('nu') && <YearProgressCard
                         title="Rendimiento Cuenta NU"
                         subtitle="Interés que genera el dinero guardado en NU"
                         anioPrev={baselineAnio}
@@ -1135,9 +1151,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         siguiente={siguienteNU}
                         nota="Saldo actualizado a mano por el administrador según el extracto más reciente — no tiene registro mensual, por eso el estimado de cierre es una extrapolación simple."
                         onExpand={() => setExpandComp('nu')}
-                    />
+                    />}
                     {/* Mora: tono rojo y masEsMejor=false — aquí crecer es una mala señal. */}
-                    <YearProgressCard
+                    {verInd('mora') && <YearProgressCard
                         title="Cobros por Pagos Tardíos"
                         subtitle="Recargo aplicado a socios con cuotas vencidas"
                         tono="rojo"
@@ -1148,7 +1164,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         actual={moraActualYtd}
                         fraccionAnio={fraccionAnio}
                         onExpand={() => setExpandComp('mora')}
-                    />
+                    />}
                 </div>
 
                 {/* ── Modales de expansión de gráficas comparativas ── */}
@@ -1182,9 +1198,10 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     analysisResult={analyzeComparativeChart({ title: 'Cobros por Pagos Tardíos', historic: ritmoPrev(baselineMora), current: moraActualYtd, projectedYearEnd: proyeccionPenalidad, progressPct: Math.min((moraActualYtd / (ritmoPrev(baselineMora) || 1)) * 100, 150), masEsMejor: false })}>
                     <YearProgressCard compact title="Cobros por Pagos Tardíos" subtitle="Recargo aplicado a socios con cuotas vencidas" tono="rojo" masEsMejor={false} anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineMora} actual={moraActualYtd} fraccionAnio={fraccionAnio} />
                 </ChartExpandModal>
+                </>)}
 
                 {/* ── Diagnóstico Financiero — 3 Insight Cards ─────────────────── */}
-                {(() => {
+                {ver('diagnostico') && (() => {
                     const ahorroArr = stats.ahorroPorAnio || [];
                     const ahorroLast = ahorroArr[ahorroArr.length - 1];
                     const ahorroPrev = ahorroArr[ahorroArr.length - 2];
@@ -1212,7 +1229,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     const interesesPacePct = interesesPaceTarget > 0 ? ((interesesActual / interesesPaceTarget) * 100).toFixed(1) : '0.0';
 
                     return (
-                        <div className="mt-6 bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden" data-pdf-section="true">
+                        <div id="fi-diagnostico" className="scroll-mt-24 mt-6 bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden" data-pdf-section="true">
                             {/* Header */}
                             <div className="px-6 py-4 bg-gradient-to-r from-brand-primary to-emerald-800 flex items-center gap-3">
                                 <div className="bg-white/20 p-2 rounded-full backdrop-blur-sm flex-shrink-0">
@@ -1398,7 +1415,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         <p className="text-[10px] font-bold text-brand-primary">Panel de Gestión Credifuturo v2.0</p>
                     </div>
                 </div>
-            </div>
+            </div>)}
         </div>
     );
 };

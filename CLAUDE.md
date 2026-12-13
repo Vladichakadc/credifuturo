@@ -659,6 +659,16 @@ Every list, matrix and panel page puts its filters at the top in one `BarraFiltr
 - **Limpiar** empties every filter and drops the URL params that seeded them (`?status=`, `?search=`, `?estado=`…). Toggles that define the page's default view ("Solo socios activos", "Solo vigentes") and year selectors go back to their default, not to empty, because `YearMultiSelect` must keep one year. Display choices (Cifra, Orden de columnas) live in `acciones` and are not filters.
 - `GET /dashboard-stats` returns `moraCarteraEP` (whole fund, read by the executive panel, the fund band and the reparto) **and** `moraCarteraEPFiltro` / `moraCarteraEPOtrosAnios`, which follow `status` and `years` by each quota's due date. The admin dashboard card reads the filtered one; don't repoint the others.
 
+### Inteligencia Financiera filters (`FinancialIntelligencePage` + `utils/inteligenciaFiltros.js`)
+
+Manager's request (13 Dec 2026): a more interactive panel with multi-select filters. The bar holds five filters, all multi-select, empty = no filter:
+- **Años** (`YearMultiSelect`, server side via `years=`): moves the cartera/recaudo cards and, since this change, the **Resumen del período** and **Movimiento mensual** too (the monthly chart used to show the whole series).
+- **Secciones**: shows or hides whole blocks (Resumen del período, Indicadores de riesgo, KPIs, Composición, Ganancia, Comparador, Resultados del año, Diagnóstico, Movimiento mensual). Options that «Cambios» (`esVisible`) already hid are not offered. `FinancialChart` takes optional `secciones` / `indicadores` props; empty = show all, so `DashboardHome` is unaffected. Each block has an `id="fi-<clave>"` (`scroll-mt-24`) for the «Ir a» shortcuts.
+- **Indicadores**: which «Resultados del año» cards show (ahorro, préstamos, patrimonio, intereses, NU, mora).
+- **Meses** and **Movimiento** (Abonos / Retiros y devoluciones): feed `filtrarMovimiento` → one row set for both the chart and the Resumen cards, so the highlighted bars always add up to the cards. In the chart, months outside the filter are dimmed (not cut), and the excluded tipo is zeroed. Clicking a bar toggles its month; clicking a legend pill toggles its tipo; the Resumen cards toggle «solo abonos», «solo retiros» or «solo ese mes».
+- Under the bar, active filters show as removable chips. `contarFiltrosPanel` counts them (years count only when not the default). **Limpiar** resets the year to its default and empties the other four.
+- The bar's `nota` (`NOTA_FILTROS`) lists what each filter moves and what never moves (Ganancia del año, patrimonio, mora vencida, socios en mora, Resultados del año). Keep it true when you add a card.
+
 ## Documentation
 - `Credifuturo-Web/README.md` — installation and startup guide (Spanish)
 - `Informes/` — 50+ markdown files documenting architecture, past bug fixes, data migrations, and planning decisions; consult these before making structural changes
