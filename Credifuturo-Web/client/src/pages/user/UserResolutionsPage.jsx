@@ -114,8 +114,50 @@ const resolutions = [
             { label: '$1.500', votos: 10 },
             { label: '$2.000', votos: 6 }
         ]
+    },
+    {
+        id: 16,
+        title: 'Reserva para Gastos Tributarios',
+        description: 'Se aprueba constituir una reserva para cubrir los gastos tributarios del fondo.',
+        approved: true,
+        votes: { si: 15, no: 0 }
+    },
+    {
+        // Encuesta con dos valores, como la de la mora: la opción más votada va primero.
+        id: 17,
+        title: 'Valor Anual de la Reserva para Gastos Tributarios',
+        description: 'Se aprueba que la reserva anual para gastos tributarios sea de $20.000 por socio. La votación se realizó entre dos valores y la opción más votada fue $20.000 (14 votos), frente a $10.000 (2 votos).',
+        approved: true,
+        opciones: [
+            { label: '$20.000', votos: 14 },
+            { label: '$10.000', votos: 2 }
+        ]
+    },
+    {
+        id: 18,
+        title: 'Devolución de la Reserva Tributaria al Socio que se Retira',
+        description: 'Propuesta: devolver la reserva para gastos tributarios al socio que decida retirarse del fondo. No se aprueba, por lo que la reserva no se devuelve al retirarse.',
+        approved: false,
+        votes: { si: 0, no: 15 }
+    },
+    {
+        id: 19,
+        title: 'Constitución de un CDT a 6 Meses',
+        description: 'Se aprueba constituir un CDT por 6 meses.',
+        approved: true,
+        votes: { si: 16, no: 0 }
+    },
+    {
+        id: 20,
+        title: 'Penalización de la Mora en las Cuotas de Préstamos',
+        description: 'Se aprueba penalizar la mora en el pago de las cuotas de los préstamos.',
+        approved: true,
+        votes: { si: 15, no: 0 }
     }
 ];
+
+// Resoluciones que forman el Tercer informe 2026.
+const TERCER_INFORME_2026 = [15, 16, 17, 18, 19, 20];
 
 const UserResolutionsPage = () => {
     const user = (() => {
@@ -145,9 +187,9 @@ const UserResolutionsPage = () => {
 
             {/* Segments of resolutions */}
             {[
-                { title: 'Aprobaciones 2025', data: resolutions.filter(r => r.id !== 12 && r.id !== 15) },
+                { title: 'Aprobaciones 2025', data: resolutions.filter(r => r.id !== 12 && !TERCER_INFORME_2026.includes(r.id)) },
                 { title: 'Primer informe 2026', data: resolutions.filter(r => r.id === 12) },
-                { title: 'Tercer informe 2026', data: resolutions.filter(r => r.id === 15) }
+                { title: 'Tercer informe 2026', data: resolutions.filter(r => TERCER_INFORME_2026.includes(r.id)) }
             ].map((section, idx) => (
                 <div key={idx} className={`space-y-4 ${idx > 0 ? 'pt-6' : ''}`}>
                     <h2 className="text-lg font-bold text-brand-primary border-b-2 border-gray-100 pb-2">
