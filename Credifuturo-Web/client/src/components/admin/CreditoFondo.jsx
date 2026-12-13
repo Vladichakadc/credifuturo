@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import { HandCoins, CalendarClock, ShieldCheck, Users, AlertTriangle, CheckCircle2, DollarSign, TrendingUp, CheckCircle } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
-import { indicadoresFondo, motivoEstado, semaforoAlto, textoPct } from '../../utils/nuestroFondo';
+import { indicadoresFondo, semaforoAlto, textoPct } from '../../utils/nuestroFondo';
 import { actividadCredito } from '../../utils/inteligenciaFiltros';
 import { COLOR_CONCEPTO, COLOR_MARCA } from '../../utils/graficos';
 import {
@@ -108,7 +108,6 @@ const CreditoFondo = ({ exec, stats = null, selectedYears = [], loading = false 
                         color="text-brand-primary"
                         progreso={ind.carteraDiaPct == null ? null : ind.carteraDiaPct / 100}
                         estado={ind.carteraDiaPct == null ? undefined : semaforoAlto(ind.carteraDiaPct, 95, 90)}
-                        motivo={ind.carteraDiaPct == null ? null : motivoEstado('carteraDia', semaforoAlto(ind.carteraDiaPct, 95, 90))}
                     />
                     <TarjetaInteligente
                         title="Cuotas recaudadas"
@@ -127,7 +126,6 @@ const CreditoFondo = ({ exec, stats = null, selectedYears = [], loading = false 
                         color={COLOR_CONCEPTO.mora.texto}
                         textColor={mora > 0 ? COLOR_CONCEPTO.mora.texto : 'text-gray-900'}
                         estado={estadoPar}
-                        motivo={motivoEstado('moraCartera', estadoPar)}
                         ayuda={<TerminoAyuda termino="par" />}
                     />
                 </div>

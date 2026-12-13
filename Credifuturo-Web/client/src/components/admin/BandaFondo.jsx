@@ -15,7 +15,6 @@ import { Medidor } from '../charts/ChartKit';
 // en una marca junto al texto, nunca en el texto: el estado va con ícono + palabra, no solo con color.
 const ESTADO_MORA = {
     ok: { texto: 'Normal', Icono: CheckCircle2, clase: 'text-emerald-700 bg-emerald-50' },
-    atencion: { texto: 'Por vigilar', Icono: AlertTriangle, clase: 'text-amber-700 bg-amber-50' },
     alerta: { texto: 'Alerta', Icono: AlertOctagon, clase: 'text-red-700 bg-red-50' },
     'sin-dato': { texto: 'Sin dato', Icono: AlertTriangle, clase: 'text-gray-600 bg-gray-100' },
 };
@@ -57,7 +56,8 @@ export default function BandaFondo({ stats, execStats }) {
     // NO es `carteraMora`: esa es la penalización acumulada por ahorros no pagados, otro concepto con nombre parecido.
     const mora = Number(stats?.moraCarteraEP) || 0;
     const moraPct = cartera > 0 ? (mora / cartera) * 100 : (mora > 0 ? 100 : 0);
-    const estado = ESTADO_MORA[semaforoMora(moraPct)];
+    // El amarillo ('atencion') no lleva insignia: «Por vigilar» se ocultó el 13 dic 2026 porque no se entendía.
+    const estado = ESTADO_MORA[semaforoMora(moraPct)] || null;
     // Sin executive-stats la proyección es null: la ganancia real no se puede declarar todavía (se muestra «—», no 0).
     const proy = computeFundProjection({ exec: execStats, stats, anioActual: anio });
     const ganancia = proy ? proy.gananciaRealYtd : null;
@@ -93,7 +93,7 @@ export default function BandaFondo({ stats, execStats }) {
                 pie={patrimonio > 0 ? `${((caja / patrimonio) * 100).toFixed(0)} % del patrimonio está líquido · ${fmt(caja)}` : fmt(caja)} />
 
             <Ficha etiqueta="Cartera vencida" marca={COLOR_CONCEPTO.mora.hex} valor={fmtCorto(mora)}
-                insignia={<span className={`inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5 ${estado.clase}`}><estado.Icono className="h-3 w-3" aria-hidden="true" />{estado.texto}</span>}
+                insignia={estado && <span className={`inline-flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5 ${estado.clase}`}><estado.Icono className="h-3 w-3" aria-hidden="true" />{estado.texto}</span>}
                 pie={`${moraPct.toFixed(1).replace('.', ',')} % de la cartera activa (${fmt(cartera)})`} />
 
             <Ficha etiqueta={`Ganancia ${anio}`} marca={COLOR_CONCEPTO.ganancia.hex} valor={ganancia == null ? '—' : fmtCorto(ganancia)}

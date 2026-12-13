@@ -18,7 +18,7 @@ import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
 import GlosarioFondo from '../../components/admin/GlosarioFondo';
 import { TarjetasAhorro, TarjetasRentabilidad } from '../../components/admin/TarjetasFondo';
-import { LeyendaSemaforo } from '../../components/admin/TarjetaInteligente';
+import GananciasPorAnio from '../../components/admin/GananciasPorAnio';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
 import { JUNTA_CEDULAS_NO_ADMIN } from '../../utils/juntaAccess';
 import { useVisibilidad } from '../../context/VisibilidadContext';
@@ -294,7 +294,7 @@ const TEMAS_DEL_GRAFICO = [
         id: 'rentabilidad',
         icono: Percent,
         titulo: 'Rentabilidad',
-        nota: 'Capital Total sigue el filtro de años. La ganancia del año, su composición y el retorno son del año en curso y no cambian con los filtros.',
+        nota: 'Capital Total y la gráfica de ganancias año a año siguen el filtro de años. La ganancia del año, su composición y el retorno son del año en curso y no cambian con los filtros.',
     },
     {
         id: 'anio',
@@ -612,9 +612,6 @@ const FinancialIntelligencePage = () => {
 
             <FondoHoy stats={statsFondo || stats} exec={execStats} ind={indFondo} />
 
-            {/* Qué quiere decir cada color de las tarjetas (13 dic 2026: «En observación» no era claro para los socios). */}
-            <LeyendaSemaforo />
-
             <div className="print:hidden"><GlosarioFondo /></div>
 
             {/* ── Ahorro y movimiento ─────────────────────────────────────────── */}
@@ -740,7 +737,11 @@ const FinancialIntelligencePage = () => {
             {TEMAS_DEL_GRAFICO.filter((t) => verTema(t.id)).map((t) => (
                 <Tema key={t.id} id={t.id} icono={t.icono} titulo={t.titulo} nota={t.nota}>
                     {t.id === 'rentabilidad' && (
-                        <TarjetasRentabilidad stats={stats} exec={execStats} ind={indFondo} selectedYears={selectedYears} loading={loading} />
+                        <>
+                            <TarjetasRentabilidad stats={stats} exec={execStats} ind={indFondo} selectedYears={selectedYears} loading={loading} />
+                            {/* Ganancias año a año (13 dic 2026): mismas cifras que «Ganancia del año», siguen el filtro de años. */}
+                            <GananciasPorAnio stats={stats} execStats={execStats} yearCmp={yearCmp} selectedYears={selectedYears} />
+                        </>
                     )}
                     <div className="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden">
                         <FinancialChart
