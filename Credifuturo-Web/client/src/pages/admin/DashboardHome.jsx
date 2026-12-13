@@ -477,6 +477,7 @@ const DashboardHome = () => {
         totalPenaltyValue: 0,
         rentabilidadCajaNU: 0,
         saldoEnBanco: 0,
+        retenidoReparto: 0,
         carteraMora: 0,
         moraCarteraEP: 0,
         moraCarteraEPFiltro: 0,
@@ -558,6 +559,9 @@ const DashboardHome = () => {
                     descuentoAnualVigente: res.data.descuentoAnualVigente || 0,
                     rentabilidadCajaNU: res.data.rentabilidadCajaNU || 0,
                     saldoEnBanco: res.data.saldoEnBanco || 0,
+                    // Lo retenido del reparto (suma de las tarjetas por destino): «Disponible total» lo resta.
+                    // Faltaba en esta lista, así que en esta pantalla la resta daba siempre cero.
+                    retenidoReparto: res.data.retenidoReparto || 0,
                     carteraMora: res.data.carteraMora || 0,
                     moraCarteraEP: res.data.moraCarteraEP || 0,
                     // La tarjeta lee la mora de los años y el estatus marcados; si el servidor aún no la manda
