@@ -6,7 +6,6 @@ import { calcVerdict } from '../../utils/loanCapacity';
 import { useUi } from '../../context/UiContext';
 import MiIdentidad from '../../components/user/MiIdentidad';
 import MisUtilidades from '../../components/user/MisUtilidades';
-import MisGananciasPorAnio from '../../components/user/MisGananciasPorAnio';
 import { useMiParteUtilidades } from '../../utils/useMiParteUtilidades';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import CupoCredito from '../../components/user/CupoCredito';
@@ -26,7 +25,9 @@ import {
     CreditCard,
     Sparkles,
     Users,
-    ShieldCheck
+    ShieldCheck,
+    Coins,
+    ArrowRight
 } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
 
@@ -634,8 +635,19 @@ const MiPanelPage = () => {
                 mientras esté oculta, el servidor tampoco entrega los datos. */}
             {verParte && <MisUtilidades datos={parte} />}
 
-            {/* Tus ganancias del fondo año a año: lo que le corresponde a cada socio (se movió aquí desde Nuestro Fondo) */}
-            <MisGananciasPorAnio savings={savings} aportes={aportes} fondo={fondo} parte={verParte ? parte : null} />
+            {/* Tus ganancias del fondo año a año: desde el 13 dic 2026 viven en Reparto de Utilidades, junto a tu rendimiento y al
+                comparativo con el fondo (pedido de Vladi). Aquí queda el acceso, para quien la buscaba en Mi Panel. */}
+            <Link to="/dashboard/ranking-ahorro"
+                className="group flex items-center justify-between gap-3 bg-white rounded-2xl border border-gray-200 shadow-card px-4 py-3 lg:px-5 hover:border-brand-primary/40 transition-colors">
+                <span className="flex items-center gap-2.5 min-w-0">
+                    <span className="bg-brand-primary/10 rounded-lg p-2 flex-shrink-0"><Coins className="h-4 w-4 text-brand-primary" aria-hidden="true" /></span>
+                    <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-gray-900">Tus ganancias del fondo año a año</span>
+                        <span className="block text-[11px] text-gray-500">Ahora están en Reparto de Utilidades, con tu rendimiento y el comparativo con el fondo.</span>
+                    </span>
+                </span>
+                <ArrowRight className="h-4 w-4 text-gray-400 group-hover:text-brand-primary flex-shrink-0" aria-hidden="true" />
+            </Link>
 
             {/* 7 · Acceso al panel del fondo con mini-indicadores */}
             <div className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">

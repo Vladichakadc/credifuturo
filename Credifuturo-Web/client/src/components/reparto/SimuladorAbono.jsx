@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Calculator, ArrowRight, Info } from 'lucide-react';
-import { pesoDeFecha, repartir } from '../../utils/reparto';
+import { pesoDeFecha } from '../../utils/reparto';
+import { simularAbonoSocio } from '../../utils/miReparto';
 import { pesos } from '../../utils/pesos';
 
 const fmt = pesos;
@@ -21,8 +22,12 @@ const fmt = pesos;
  *    utilidades que el reparto real nunca daría.
  *  · La ganancia del fondo se deja fija. Es la que el fondo ya generó; hacerla
  *    crecer con el abono simulado sería inventar un rendimiento.
+ *
+ * Desde el 13 dic 2026 la pantalla del socio ya no recibe la fila de los demás,
+ * así que el simulador trabaja con la base de reparto total del fondo (un
+ * agregado) en vez de recalcular fila por fila: utils/miReparto.simularAbonoSocio.
  */
-export default function SimuladorAbono({ yo, filas, periodo, monto }) {
+export default function SimuladorAbono({ yo, fondo, periodo, monto }) {
     const [importe, setImporte] = useState('200000');
     // Por defecto, hoy: la pregunta natural es "si abono ahora, cuánto cambia".
     const [fecha, setFecha] = useState(periodo?.corte || periodo?.inicio || '');
@@ -34,26 +39,23 @@ export default function SimuladorAbono({ yo, filas, periodo, monto }) {
 
         const peso = pesoDeFecha(fecha, periodo);
         const extra = valor * peso;
-
-        const bases = filas.map(f => f.base + (f.id === yo.id ? extra : 0));
-        const nuevo = repartir(bases, monto);
-        const i = filas.findIndex(f => f.id === yo.id);
-        if (i < 0) return null;
+        const comun = { yo, totalBase: fondo?.totalBase, monto, aRepartir: fondo?.aRepartir };
+        const despues = simularAbonoSocio({ ...comun, extra });
+        if (!despues) return null;
 
         // La comparación que enseña la regla: el mismo abono el 1 de enero.
-        const enEnero = repartir(
-            filas.map(f => f.base + (f.id === yo.id ? valor * pesoDeFecha(periodo.inicio, periodo) : 0)), monto)[i];
+        const enEnero = simularAbonoSocio({ ...comun, extra: valor * pesoDeFecha(periodo.inicio, periodo) });
 
         return {
             valor, fecha, peso,
             dias: Math.round(peso * (periodo.dias || 365)),
             extra,
             antes: { participacion: yo.participacion, utilidad: yo.utilidad },
-            despues: nuevo[i],
-            delta: nuevo[i].utilidad - yo.utilidad,
+            despues,
+            delta: despues.utilidad - yo.utilidad,
             siEnEnero: enEnero.utilidad - yo.utilidad,
         };
-    }, [yo, filas, periodo, monto, importe, fecha]);
+    }, [yo, fondo, periodo, monto, importe, fecha]);
 
     if (!yo || !periodo) return null;
 

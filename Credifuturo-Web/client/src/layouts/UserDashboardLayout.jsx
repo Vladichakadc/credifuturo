@@ -143,7 +143,6 @@ const UserDashboardLayout = ({ user, onLogout }) => {
     // cerrar — ver utils/useDrawerMovil.js.
     const { cerrar: cerrarDrawer, propsArrastre } = useDrawerMovil(sidebarOpen, setSidebarOpen);
     const [openSubmenus, setOpenSubmenus] = useState({ ahorros: true, estatutos: true, prestamos: true, propuestas: true });
-    const [propuestasEnabled, setPropuestasEnabled] = useState(false);
     const [informesList, setInformesList] = useState([]);
     // Los que llevan SU nombre. El filtro por cédula no sobra: a un miembro de la
     // Junta el servidor le manda los informes personales de todos —los necesita
@@ -157,17 +156,6 @@ const UserDashboardLayout = ({ user, onLogout }) => {
     );
     const location = useLocation();
     const { esVisible } = useVisibilidad();
-
-    useEffect(() => {
-        // Fetch config
-        api.get('/admin/settings/propuestas_enabled')
-           .then(res => setPropuestasEnabled(res.data.value === 'true'))
-           .catch(err => console.error(err));
-    }, []);
-
-    const betaUsers = ["LADY TORRES", "XIOMARA ROJAS", "LEONARDO ROJAS"];
-    const userFullName = `${user?.name || ''} ${user?.surname1 || ''}`.trim().toUpperCase();
-    const isBetaTester = betaUsers.includes(userFullName) || user?.role === 'admin';
 
     // Junta Administrativa: gerente (admin) + subgerente + tesorera. Mismo criterio
     // que JUNTA_CEDULAS en server/routes/admin.js.
@@ -224,6 +212,14 @@ const UserDashboardLayout = ({ user, onLogout }) => {
             label: 'Panel Principal',
             path: '/dashboard/panel-principal'
         }] : []),
+        // Reparto de Utilidades: dejó de ser beta el 13 dic 2026 y está para todos los socios. Cada socio ve solo
+        // su parte; la Junta ve el reparto de todos (pages/user/RankingAhorroPage.jsx decide cuál).
+        {
+            type: 'link',
+            icon: Coins,
+            label: 'Reparto de Utilidades',
+            path: '/dashboard/ranking-ahorro'
+        },
         {
             type: 'submenu',
             key: 'ahorros',
@@ -264,10 +260,8 @@ const UserDashboardLayout = ({ user, onLogout }) => {
             label: 'COMUNIDAD'
         },
         // El Buzón es de todos los socios: un buzón que solo pueden abrir tres
-        // personas no es un buzón. Lo que sigue en beta es el Reparto de
-        // Utilidades, que muestra cifras personales y no es lo mismo que una
-        // idea escrita — por eso el submenú solo aparece cuando hay algo beta
-        // que mostrar, y el Buzón cuelga siempre.
+        // personas no es un buzón. (El Reparto de Utilidades colgaba aquí como
+        // beta; desde el 13 dic 2026 está en FINANZAS para todos.)
         {
             type: 'submenu',
             key: 'propuestas',
@@ -275,9 +269,6 @@ const UserDashboardLayout = ({ user, onLogout }) => {
             label: 'Propuestas',
             children: [
                 { icon: MessageSquareMore, label: 'Buzón de Propuestas', path: '/dashboard/propuestas' },
-                ...((propuestasEnabled && isBetaTester) || user?.role === 'admin' ? [
-                    { icon: Coins, label: 'Reparto de Utilidades (BETA)', path: '/dashboard/ranking-ahorro' }
-                ] : []),
             ]
         },
         // Informes: los documentos que el fondo prepara A NOMBRE del socio —hoy,

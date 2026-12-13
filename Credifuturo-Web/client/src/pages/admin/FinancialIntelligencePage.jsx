@@ -18,6 +18,7 @@ import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
 import GlosarioFondo from '../../components/admin/GlosarioFondo';
 import { TarjetasAhorro, TarjetasRentabilidad } from '../../components/admin/TarjetasFondo';
+import TarjetasRetenido from '../../components/admin/TarjetasRetenido';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
 import { JUNTA_CEDULAS_NO_ADMIN } from '../../utils/juntaAccess';
 import { useVisibilidad } from '../../context/VisibilidadContext';
@@ -737,7 +738,11 @@ const FinancialIntelligencePage = () => {
                 <Tema key={t.id} id={t.id} icono={t.icono} titulo={t.titulo} nota={t.nota}>
                     {t.id === 'rentabilidad' && (
                         // La gráfica de ganancias año a año se movió a Mi Panel (13 dic 2026): muestra solo lo de cada socio.
-                        <TarjetasRentabilidad stats={stats} exec={execStats} ind={indFondo} selectedYears={selectedYears} loading={loading} />
+                        <>
+                            <TarjetasRentabilidad stats={stats} exec={execStats} ind={indFondo} selectedYears={selectedYears} loading={loading} />
+                            {/* Lo retenido del reparto, una tarjeta por destino (13 dic 2026). */}
+                            <TarjetasRetenido />
+                        </>
                     )}
                     <div className="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden">
                         <FinancialChart

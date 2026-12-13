@@ -189,9 +189,10 @@ export const PAGINAS_INFO = {
         titulo: 'Reparto de Utilidades',
         descripcion: 'Cómo se divide la ganancia del fondo: en proporción al capital que cada socio puso a trabajar y a los meses que estuvo.',
         encontraras: [
-            'Cuánto te correspondería y por qué',
-            'El peso de cada mes de tu ahorro',
-            'Un simulador para ver el efecto de abonar antes',
+            'Cuánto te correspondería y cuánto te rindió lo que ahorraste',
+            'Tus ganancias del fondo año a año, con el total de todos los años',
+            'Tu rendimiento frente al promedio del fondo, año por año',
+            'El peso de cada mes de tu ahorro y un simulador para abonar antes',
         ],
     },
     '/dashboard/junta-prestamos': {
