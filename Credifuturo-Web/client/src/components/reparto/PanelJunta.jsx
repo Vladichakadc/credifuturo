@@ -90,7 +90,7 @@ export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGu
     };
 
     // ── Repartir: pasar a los ahorros lo que le toca a cada socio ──
-    // Una línea por socio y año, que se actualiza con cada clic hasta el 31 de diciembre a las 00:00 (ver
+    // Una línea por socio y año, que se actualiza con cada clic hasta que termina el 31 de diciembre (ver
     // server/services/repartir.js). Solo el gerente; la pantalla pide confirmar con la cifra y el número de socios.
     const esAnioActual = !!periodo?.esAnioActual;
     const [estadoReparto, setEstadoReparto] = useState(null);
@@ -282,7 +282,7 @@ export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGu
                                 <p className="text-[10px] font-black uppercase tracking-wider text-emerald-800">Repartir en los ahorros · {periodo.anio}</p>
                                 <p className="text-[11px] text-gray-600 leading-snug mt-0.5">
                                     Abona a cada socio, como un ahorro, lo que le toca después de lo retenido. Cada vez que repartas
-                                    se actualiza esa misma línea, hasta el <strong>31 de diciembre a las 00:00</strong>. Después, el año
+                                    se actualiza esa misma línea, hasta que <strong>termina el 31 de diciembre</strong>. Después, el año
                                     queda cerrado y lo siguiente entra como una línea nueva.
                                 </p>
                                 {yaRepartido && (

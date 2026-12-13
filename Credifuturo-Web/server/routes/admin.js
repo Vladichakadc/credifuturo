@@ -2342,7 +2342,7 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
 
 // ─── POST /reparto/repartir — el botón «Repartir» (pedido de Vladi, 13 dic 2026) ──────────────────────────────────
 // Pasa a los ahorros de cada socio lo que le toca del reparto del año en curso, después de lo retenido. Una línea por
-// socio y año: oprimir otra vez la actualiza, hasta el 31 de diciembre a las 00:00; desde ahí el año queda cerrado y
+// socio y año: oprimir otra vez la actualiza, hasta que termina el 31 de diciembre; desde ahí el año queda cerrado y
 // lo siguiente es del año nuevo, en una línea nueva. Las reglas viven en services/repartir.js.
 //
 // Solo el gerente (cae en el gate por defecto, que es admin). La Junta simula y ve el reparto, pero mover dinero a
@@ -2369,7 +2369,7 @@ router.post('/reparto/repartir', retencionesLimiter, async (req, res) => {
             return res.status(400).json({ ok: false, error: `Solo se reparte el año en curso (${anioActual}).` });
         }
         if (!repartir.anioAbierto(anio, hoy)) {
-            return res.status(400).json({ ok: false, error: `El reparto de ${anio} ya se cerró el 31 de diciembre a las 00:00. Lo que se reparta ahora entra como una línea nueva del año siguiente.` });
+            return res.status(400).json({ ok: false, error: `El reparto de ${anio} ya se cerró al terminar el 31 de diciembre. Lo que se reparta ahora entra como una línea nueva del año siguiente.` });
         }
         const crudo = req.body?.monto;
         const montoPedido = (crudo === null || crudo === undefined || crudo === '') ? NaN : Number(crudo);

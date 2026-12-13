@@ -2,10 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert');
 const r = require('../services/repartir');
 
-test('el año se puede actualizar hasta el 31 de diciembre a las 00:00', () => {
+test('el año se puede actualizar hasta que termina el 31 de diciembre', () => {
     assert.strictEqual(r.anioAbierto(2026, '2026-12-13'), true);
     assert.strictEqual(r.anioAbierto(2026, '2026-12-30'), true);
-    assert.strictEqual(r.anioAbierto(2026, '2026-12-31'), false);
+    assert.strictEqual(r.anioAbierto(2026, '2026-12-31'), true);
+    assert.strictEqual(r.anioAbierto(2026, '2027-01-01'), false);
     assert.strictEqual(r.anioAbierto(2026, '2027-01-02'), false);
     assert.strictEqual(r.anioAbierto(2027, '2027-01-02'), true);
 });
@@ -55,7 +56,7 @@ test('no toca la línea de un socio que ya no está en el reparto', () => {
 });
 
 test('con el año cerrado no hace nada', () => {
-    const plan = r.planDeRepartir({ anio: 2026, hoy: '2026-12-31', filas: [{ id: 1, utilidad: 100 }], existentes: [] });
+    const plan = r.planDeRepartir({ anio: 2026, hoy: '2027-01-01', filas: [{ id: 1, utilidad: 100 }], existentes: [] });
     assert.strictEqual(plan.abierto, false);
     assert.strictEqual(plan.crear.length + plan.actualizar.length, 0);
 });

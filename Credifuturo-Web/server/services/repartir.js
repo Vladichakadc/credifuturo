@@ -12,7 +12,8 @@
  *     retención, el aporte de todos y su descuento.
  *   · La línea se reconoce por dos marcas propias: `origen = 'Repartir'` y `numeroTransaccion = 'REPARTO-<año>'`.
  *     Mientras el año siga abierto, oprimir otra vez ACTUALIZA esa línea (valor y fecha), no crea otra.
- *   · El 31 de diciembre a las 00:00 (hora del fondo) el año se cierra: la línea queda como está y el botón ya no la
+ *   · El año se cierra al TERMINAR el 31 de diciembre (el 1 de enero a las 00:00, hora del fondo). Vladi lo eligió así
+ *     el 13 dic 2026: el 31 todavía se puede repartir. Desde ahí la línea queda como está y el botón ya no la
  *     toca. Lo siguiente que se reparta es del año nuevo y entra como una línea nueva.
  *   · La línea de un año NO cuenta como capital en el reparto de ese MISMO año (es su resultado, no su base: si
  *     contara, cada clic movería el reparto que la produjo). Desde el año siguiente sí cuenta, como cualquier
@@ -29,8 +30,8 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 /** La marca que identifica la línea del reparto de un año. */
 const marcaDelAnio = (anio) => `REPARTO-${anio}`;
 
-/** El día en que el año deja de actualizarse: el 31 de diciembre a las 00:00, hora del fondo. */
-const fechaDeCierre = (anio) => `${anio}-12-31`;
+/** El momento en que el año deja de actualizarse: el 1 de enero siguiente a las 00:00, hora del fondo. */
+const fechaDeCierre = (anio) => `${Number(anio) + 1}-01-01`;
 
 /** ¿Se puede todavía actualizar la línea del reparto de `anio`, siendo `hoy` (YYYY-MM-DD, hora del fondo)? */
 const anioAbierto = (anio, hoy) => String(hoy) < fechaDeCierre(anio);
