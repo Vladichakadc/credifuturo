@@ -10,7 +10,7 @@ import {
     Gauge, ShieldCheck, AlertTriangle, TrendingUp, Wallet, PiggyBank,
     CalendarClock, Users, Printer, CheckCircle2, Info, Landmark, Percent,
     ChevronDown, DollarSign, Database, Clock, Activity, BarChart3, Coins,
-    ChevronRight, Bell, KeyRound, ClipboardList, Sparkles, UserX, RefreshCw
+    ChevronRight, Sparkles, RefreshCw
 } from 'lucide-react';
 import ChartExpandModal, { analyzeIncomeDistribution } from '../../components/ChartExpandModal';
 import { computeFundProjection } from '../../utils/fundProjection';
@@ -20,8 +20,8 @@ import { computeFondoIndicadores, fmtVariacion } from '../../utils/fondoIndicado
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { JUNTA_CEDULAS_NO_ADMIN } from '../../utils/juntaAccess';
 import GlosarioFondo, { TerminoAyuda } from '../../components/admin/GlosarioFondo';
-import MiPosicionFondo from '../../components/admin/MiPosicionFondo';
 import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
+import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import { pesos } from '../../utils/pesos';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 
@@ -611,20 +611,10 @@ const ExecutivePanelPage = () => {
                 );
             })()}
 
-            {/* ── Mi posición en el fondo ──────────────────────────────────────
-                 Todo lo demás en esta página es agregado: responde "¿cómo está el
-                 fondo?" pero no "¿y yo qué?". El socio llega con tres preguntas
-                 concretas —cuánto tengo, cuánto me tocaría, cuánto puedo pedir— y
-                 sin ellas las cifras del fondo se leen como un informe ajeno. Va
-                 arriba, justo después del veredicto, porque es lo que engancha al
-                 socio con el resto del panel. Al gerente no se le muestra: consulta
-                 su posición personal desde su propia cuenta, no desde aquí. ── */}
-            {!isAdmin && (
-                <div>
-                    <SectionTitle icon={Sparkles}>Mi posición en el fondo</SectionTitle>
-                    <MiPosicionFondo nombre={user.name} />
-                </div>
-            )}
+            {/* «Mi posición en el fondo» se quitó el 13 dic 2026 (pedido de Vladi al unificar
+                el Panel ejecutivo de los socios con «Inteligencia financiera»): los socios ya
+                no llegan aquí, y su posición personal vive en Mi panel. MiPosicionFondo sigue
+                en uso en CambiosPage. */}
 
             {/* La fila de cinco KPI verdes que iba aquí se retiró por decisión del
                 comité: repetía cifras que el "Detalle completo del fondo" ya muestra
@@ -873,81 +863,7 @@ const ExecutivePanelPage = () => {
                  ocultarles la cola los dejaba sin ver aquello sobre lo que deben
                  decidir. Cada tarjeta decide aparte si es de Junta o solo de admin.
                  Un socio raso no gestiona nada aquí, así que no ve la sección. ── */}
-            {esJunta && (
-            <div className="space-y-2">
-                <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
-                    <Bell className="h-4 w-4 text-brand-primary" />
-                    Acciones Pendientes
-                </h2>
-                <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-                    {/* Cada rol va a SU pantalla de votación: el gerente a la vista
-                        admin, los miembros de Junta sin rol admin a
-                        /dashboard/junta-prestamos, que es la que sí pueden abrir. */}
-                    <button
-                        onClick={() => goTo(isAdmin ? '/admin/loans/approvals' : '/dashboard/junta-prestamos')}
-                        className={`text-left rounded-xl border p-4 flex items-center gap-3 transition-all duration-200 hover:shadow-md active:scale-[0.98] ${
-                            pending.loanRequests > 0 ? 'bg-amber-50 border-amber-200 hover:border-amber-300' : 'bg-white border-gray-200 hover:border-brand-primary/20'
-                        }`}
-                    >
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${pending.loanRequests > 0 ? 'bg-amber-100' : 'bg-gray-100'}`}>
-                            <ClipboardList className={`h-5 w-5 ${pending.loanRequests > 0 ? 'text-amber-600' : 'text-gray-400'}`} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm font-extrabold text-gray-900">
-                                {pending.loanRequests > 0 ? `${pending.loanRequests} solicitud${pending.loanRequests > 1 ? 'es' : ''} de préstamo` : 'Sin solicitudes pendientes'}
-                            </p>
-                            <p className="text-[11px] text-gray-500">
-                                {pending.loanRequests > 0 ? 'Esperando aprobación de la Junta Administrativa' : 'Solicitudes de préstamo al día'}
-                            </p>
-                        </div>
-                        <ChevronRight className="h-4 w-4 text-gray-300 flex-shrink-0" />
-                    </button>
-                    {/* Restablecer contraseñas y reasignar préstamos huérfanos son
-                        tareas operativas del gerente, no decisiones de la Junta. */}
-                    {isAdmin && (
-                    <button
-                        onClick={goToAdmin('/admin/clients')}
-                        className={`text-left rounded-xl border p-4 flex items-center gap-3 transition-all duration-200 hover:shadow-md active:scale-[0.98] ${
-                            pending.passwordResets > 0 ? 'bg-amber-50 border-amber-200 hover:border-amber-300' : 'bg-white border-gray-200 hover:border-brand-primary/20'
-                        }`}
-                    >
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${pending.passwordResets > 0 ? 'bg-amber-100' : 'bg-gray-100'}`}>
-                            <KeyRound className={`h-5 w-5 ${pending.passwordResets > 0 ? 'text-amber-600' : 'text-gray-400'}`} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm font-extrabold text-gray-900">
-                                {pending.passwordResets > 0 ? `${pending.passwordResets} solicitud${pending.passwordResets > 1 ? 'es' : ''} de contraseña` : 'Sin solicitudes pendientes'}
-                            </p>
-                            <p className="text-[11px] text-gray-500">
-                                {pending.passwordResets > 0 ? 'Socios esperando restablecimiento de acceso' : 'Restablecimientos de contraseña al día'}
-                            </p>
-                        </div>
-                        <ChevronRight className="h-4 w-4 text-gray-300 flex-shrink-0" />
-                    </button>
-                    )}
-                    {/* Solo aparece si hay algo que resolver — es un caso raro (solo puede
-                        pasar por un script de migración manual, la importación Excel está
-                        deshabilitada), no una cola de trabajo diaria como las otras dos. */}
-                    {isAdmin && pending.orphanLoans > 0 && (
-                        <button
-                            onClick={goToAdmin('/admin/loans/orphans')}
-                            className="text-left rounded-xl border p-4 flex items-center gap-3 transition-all duration-200 hover:shadow-md active:scale-[0.98] bg-amber-50 border-amber-200 hover:border-amber-300"
-                        >
-                            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 bg-amber-100">
-                                <UserX className="h-5 w-5 text-amber-600" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                                <p className="text-sm font-extrabold text-gray-900">
-                                    {pending.orphanLoans} préstamo{pending.orphanLoans > 1 ? 's' : ''} sin socio asignado
-                                </p>
-                                <p className="text-[11px] text-gray-500">Quedaron sin cliente vinculado — asígnalos para incluirlos en el análisis</p>
-                            </div>
-                            <ChevronRight className="h-4 w-4 text-gray-300 flex-shrink-0" />
-                        </button>
-                    )}
-                </div>
-            </div>
-            )}
+            {esJunta && <AccionesPendientes pending={pending} isAdmin={isAdmin} />}
 
             {/* ── Evolución Patrimonial: tendencia mensual real (acumulado de ahorro
                  neto, mesAbonado/anioAbonado), no solo totales estáticos por año. ── */}

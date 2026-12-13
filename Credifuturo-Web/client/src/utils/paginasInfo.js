@@ -1,5 +1,5 @@
 import {
-    LayoutDashboard, Landmark, Activity, BarChart3, PiggyBank, TrendingUp,
+    LayoutDashboard, Landmark, BarChart3, PiggyBank, TrendingUp,
     HandCoins, CreditCard, Scale, Calculator, Lightbulb, Trophy, Gavel,
     ScrollText, FileText, Users, Wallet, Receipt, ShieldCheck, SlidersHorizontal,
     ClipboardList, Undo2, LinkIcon, FolderOpen, Coins, Grid3x3
@@ -51,27 +51,19 @@ export const PAGINAS_INFO = {
             'Un índice para ir directo a cada tema',
         ],
     },
-    '/dashboard/panel-ejecutivo': {
-        icono: Activity,
-        titulo: 'Panel Ejecutivo',
-        descripcion: 'La lectura de dirección del fondo: los indicadores que la Junta revisa para decidir.',
-        encontraras: [
-            'Veredicto del estado del fondo y detalle completo',
-            'Concentración de la cartera y relación préstamos/patrimonio',
-            'Tu posición personal dentro del fondo',
-        ],
-    },
     '/dashboard/inteligencia-financiera': {
         icono: BarChart3,
         titulo: 'Inteligencia Financiera',
-        descripcion: 'El análisis del fondo: cómo va el año frente a los anteriores y qué dicen los números.',
+        descripcion: 'Cómo está el fondo hoy y cómo va el año, en una sola página ordenada por temas.',
+        // Desde el 13 dic 2026 reúne también lo que los socios veían en el Panel Ejecutivo.
         encontraras: [
-            'Indicadores de riesgo y rendimiento de la cartera',
-            'Comparador interanual por indicador y resultados del año',
+            'El veredicto del fondo y sus saldos de hoy',
+            'Ahorro, crédito y cartera: lo prestado, los vencimientos y qué tan repartida está la cartera',
+            'Rentabilidad, el comparador interanual y los resultados del año',
             // No menciona "movimiento mensual": ese gráfico está oculto por
             // defecto (inteligencia.movimientoMensual en Cambios) y la
             // presentación no debe prometer algo que no está en la página.
-            'Diagnóstico financiero con recomendaciones por área',
+            'Diagnóstico financiero y alertas del fondo',
         ],
     },
     '/dashboard/cuenta': {

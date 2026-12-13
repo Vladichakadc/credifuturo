@@ -17,6 +17,9 @@ import YearComparisonChart from './YearComparisonChart';
 import YearProgressCard from './YearProgressCard';
 import { pesos } from '../../utils/pesos';
 import { seVe } from '../../utils/inteligenciaFiltros';
+import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
+import { COLOR_CONCEPTO } from '../../utils/graficos';
+import VeredictoFondo from './VeredictoFondo';
 
 // `slotRiesgo` se pinta justo bajo el veredicto ejecutivo: es el detalle que
 // explica esa franja de color ("Alerta Operativa" / "Fondo Saludable") antes
@@ -26,7 +29,10 @@ import { seVe } from '../../utils/inteligenciaFiltros';
 // `secciones` e `indicadores` (13 dic 2026): los filtros de selección múltiple de la página de Inteligencia
 // Financiera. Vacíos = se ve todo, que es lo que sigue recibiendo el Panel Principal (no los pasa). Solo
 // muestran u ocultan bloques: ninguna cifra cambia por ellos.
-const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selectedYears = [], onEditMeta, slotRiesgo = null, secciones = [], indicadores = [] }) => {
+// `unificado` (13 dic 2026): la página «Inteligencia financiera» unificada pinta el veredicto, la liquidez y
+// la mora una sola vez arriba (VeredictoFondo y «El fondo hoy») y usa este componente por temas. Con
+// `unificado` se omiten aquí esas tres piezas para no repetirlas; el Panel Principal no lo pasa y queda igual.
+const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selectedYears = [], onEditMeta, slotRiesgo = null, secciones = [], indicadores = [], unificado = false }) => {
     const ver = (clave) => seVe(secciones, clave);
     const verInd = (clave) => seVe(indicadores, clave);
     // Etiqueta del período que cubren las cifras (regla de gobernanza: declarar el período)
@@ -333,44 +339,16 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     const proyeccionPenalidad = proyeccionFondo?.penalidad?.conservador ?? 0;
     const proyeccionTotal = proyeccionFondo?.total?.conservador ?? 0;
 
+    const indFondo = computeFondoIndicadores({ stats, execStats, yearCmp });
+
 
     return (
         <div className="flex flex-col w-full">
-            {/* ── VEREDICTO EJECUTIVO ──────────────────────────────────────────── */}
-            {(() => {
-                const _aArr = stats.ahorroPorAnio || [];
-                const _aLast = _aArr[_aArr.length - 1];
-                const _aPrev = _aArr[_aArr.length - 2];
-                const _aActual = _aLast ? _aLast.total : 0;
-                const _aMeta = _aPrev ? _aPrev.total : 0;
-                const _aOk = _aMeta > 0 ? (_aActual / _aMeta) >= 0.85 : true;
-                const _score = [_aOk, parseFloat(riskIndex) <= 5, parseFloat(liquidity) >= 30, total >= baselinePatrimonio * 0.85, achievement >= 80].filter(Boolean).length;
-                const _v = _score >= 4
-                    ? { from: 'from-emerald-600', to: 'to-emerald-800', icon: '✓', title: 'Fondo Saludable', desc: 'Los indicadores clave están en zona positiva. El fondo opera con normalidad.', badgeTxt: 'ESTADO NORMAL' }
-                    : _score >= 3
-                    ? { from: 'from-amber-500', to: 'to-amber-700', icon: '▲', title: 'Requiere Revisión', desc: 'Algunos indicadores están fuera del rango óptimo. Revisar cartera y liquidez.', badgeTxt: 'ATENCIÓN' }
-                    : { from: 'from-red-600', to: 'to-red-800', icon: '⚠', title: 'Alerta Operativa', desc: 'Múltiples indicadores requieren atención inmediata. Convocar revisión del comité.', badgeTxt: 'CRÍTICO' };
-                return (
-                    <div className={`bg-gradient-to-r ${_v.from} ${_v.to} px-6 py-4 flex items-center justify-between gap-4`}>
-                        <div className="flex items-center gap-4">
-                            <div className="bg-white/15 rounded-full w-10 h-10 flex items-center justify-center flex-shrink-0">
-                                <span className="text-xl font-black text-white">{_v.icon}</span>
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-black text-white leading-none">{_v.title}</h3>
-                                <p className="text-sm text-white/75 font-medium mt-0.5">{_v.desc}</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3 flex-shrink-0">
-                            <span className="text-[11px] font-black px-3 py-1 rounded-full bg-white/20 text-white">{_v.badgeTxt}</span>
-                            <div className="text-right">
-                                <p className="text-[11px] text-white/50 font-bold uppercase tracking-wide">Actualizado</p>
-                                <p className="text-[11px] font-black text-white">{new Date().toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
-                            </div>
-                        </div>
-                    </div>
-                );
-            })()}
+            {/* ── VEREDICTO EJECUTIVO ──────────────────────────────────────────────
+                Un solo semáforo en toda la app: sale de computeFondoIndicadores, igual
+                que el de la página unificada. Antes este componente contaba las cinco
+                señales por su cuenta y, con datos de borde, podía dar otro color. */}
+            {!unificado && <VeredictoFondo ind={indFondo} incrustado />}
 
             {slotRiesgo}
 
@@ -381,7 +359,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 abajo y el KPI sí adelanta información— y la fila pasa a cinco
                 columnas para no dejar un hueco. */}
             {ver('kpis') && (
-            <div id="fi-kpis" className={`scroll-mt-24 grid grid-cols-2 md:grid-cols-3 border-b border-gray-100 ${slotRiesgo ? 'xl:grid-cols-5' : 'xl:grid-cols-6'}`}>
+            <div id="fi-kpis" className={`scroll-mt-24 grid border-b border-gray-100 ${unificado ? 'grid-cols-1 sm:grid-cols-3' : slotRiesgo ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2 md:grid-cols-3 xl:grid-cols-5'}`}>
                 {/* KPI 1: Capital Total */}
                 <div className="bg-gradient-to-br from-emerald-50 to-white p-5 flex flex-col gap-3 border-b md:border-b-0 border-r border-gray-100">
                     <div className="flex items-center justify-between">
@@ -413,7 +391,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     </div>
                 </div>
 
-                {/* KPI 2: Liquidez — paleta semántica: verde = salud financiera, ámbar = atención */}
+                {/* KPI 2: Liquidez — paleta semántica: verde = salud financiera, ámbar = atención.
+                    En la página unificada la liquidez ya está en el veredicto y en «El fondo hoy». */}
+                {!unificado && (
                 <div className={`p-5 flex flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 ${parseFloat(liquidity) >= 30 ? 'bg-gradient-to-br from-emerald-50 to-white' : 'bg-gradient-to-br from-amber-50 to-white'}`}>
                     <div className="flex items-center justify-between">
                         <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Liquidez</p>
@@ -435,9 +415,11 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     </div>
                 </div>
 
+                )}
+
                 {/* KPI 3: Mora en Cartera — se omite cuando el detalle de mora ya
                     está pintado justo arriba (ver el comentario de la rejilla). */}
-                {!slotRiesgo && (
+                {!slotRiesgo && !unificado && (
                 <div className={`p-5 flex flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 ${parseFloat(riskIndex) > 5 ? 'bg-gradient-to-br from-red-50 to-white' : 'bg-gradient-to-br from-blue-50 to-white'}`}>
                     <div className="flex items-center justify-between">
                         <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Mora Cartera</p>
@@ -494,59 +476,20 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                             <div className={`h-full rounded-full ${achievement >= 100 ? 'bg-emerald-500' : achievement >= 80 ? 'bg-amber-500' : 'bg-red-500'}`}
                                 style={{ width: `${Math.min(achievement, 100)}%` }} />
                         </div>
-                        <p className="text-[10px] text-gray-500 font-bold mt-1">{achievement.toFixed(0)}% de meta anual</p>
-                    </div>
-                </div>
-
-                {/* KPI 5: Proyección al Cierre — antes decía "Proyección Dic", inconsistente
-                    con el resto del panel (la tabla de fuentes de ingreso y su leyenda ya
-                    dicen "estimado al cierre del año", nunca un mes fijo). */}
-                <div className="bg-gradient-to-br from-slate-50 to-white p-5 flex flex-col gap-3 border-b md:border-b-0 border-r border-gray-100">
-                    <div className="flex items-center justify-between">
-                        <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Proyección al Cierre</p>
-                        <div className="bg-slate-100 p-1.5 rounded-xl"><BarChart3 className="h-3.5 w-3.5 text-slate-600" /></div>
-                    </div>
-                    <p className="text-[19px] font-black text-gray-900 font-mono leading-none">
-                        {pesos(proyeccionTotal)}
-                    </p>
-                    {/* Este porcentaje divide entre la META anual (AppSettings.metaGananciaAnual),
-                        no entre lo ganado el año anterior. Decía "vs 2025" y coincidía solo porque
-                        la meta se sembró con el resultado real de 2025; en cuanto el comité edite
-                        la meta, la etiqueta habría mentido. */}
-                    {(() => {
-                        const pctExacto = (proyeccionTotal / rentabilidad2025) * 100 - 100;
-                        const up = proyeccionTotal >= rentabilidad2025;
-                        // Cuando la proyección cae casi exactamente sobre la meta, el
-                        // redondeo a un decimal daba "▼ 0.0% vs meta anual": una flecha
-                        // hacia abajo junto a un cero, que se lee como si el indicador
-                        // estuviera roto. Por debajo de medio punto se dice lo que
-                        // realmente ocurre — que va en línea con la meta.
-                        if (Math.abs(pctExacto) < 0.5) {
-                            return (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full self-start bg-emerald-100 text-emerald-700">
-                                    ≈ En línea con la meta
-                                </span>
-                            );
-                        }
-                        return (
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full self-start ${up ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                                {up ? '▲' : '▼'} {Math.abs(pctExacto).toFixed(1)}% vs meta anual
-                            </span>
-                        );
-                    })()}
-                    <div>
-                        <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                            <div className="bg-slate-500 h-full rounded-full" style={{ width: `${Math.min((proyeccionTotal / rentabilidad2025) * 100, 100)}%` }} />
-                        </div>
                         {onEditMeta ? (
                             <button onClick={onEditMeta} className="text-[10px] text-gray-500 font-bold mt-1 hover:text-brand-primary transition-colors flex items-center gap-1" title="Editar meta anual">
-                                Meta: {pesos(rentabilidad2025)} <Edit2 className="w-2.5 h-2.5" />
+                                {achievement.toFixed(0)}% de la meta de {pesos(rentabilidad2025)} <Edit2 className="w-2.5 h-2.5" />
                             </button>
                         ) : (
-                            <p className="text-[10px] text-gray-500 font-bold mt-1">Meta: {pesos(rentabilidad2025)}</p>
+                            <p className="text-[10px] text-gray-500 font-bold mt-1">{achievement.toFixed(0)}% de la meta de {pesos(rentabilidad2025)}</p>
                         )}
                     </div>
                 </div>
+
+                {/* La tarjeta «Proyección al Cierre» se quitó el 13 dic 2026 (pedido de Vladi al
+                    unificar Inteligencia financiera con el Panel ejecutivo): era un estimado al
+                    cierre del año, lo mismo que el gerente pidió quitar de los paneles el 8 dic.
+                    El botón para editar la meta del comité pasó a la tarjeta de Ganancia. */}
 
                 {/* KPI 6: Retorno del Capital — subida aquí desde "Indicadores de Riesgo y
                     Rendimiento" (más abajo en la página) para que quede al lado de la
@@ -660,10 +603,19 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 {/* Chart 3: Rentabilidad — col-span-2, nuevo layout: titular → donut izq + cards der */}
                 <div className="lg:col-span-2 flex flex-col">
                     {(() => {
+                        // Las tres fuentes del AÑO EN CURSO, con la misma cuenta que la tarjeta
+                        // «Ganancia» (fundProjection.gananciaRealYtd): intereses cobrados este año,
+                        // rendimiento NU y recargos por mora del año. Antes la dona sumaba los
+                        // intereses de los años marcados en el filtro y la tarjeta solo los de este
+                        // año, así que «Ganancia total» y «Ganancia {año}» daban dos cifras distintas
+                        // a centímetros. Colores fijos por concepto (utils/graficos.js).
+                        const interesesDona = proyeccionFondo?.intCobradosAnio ?? (stats.totalInteresesPagados || 0);
+                        const moraDona = proyeccionFondo?.moraYtdReal ?? (stats.totalPenaltyValue || 0);
+                        const nuDona = stats.rentabilidadCajaNU || 0;
                         const rentSources = [
-                            { label: 'Intereses de préstamos', value: stats.totalInteresesPagados || 0, hex: '#3b82f6', bg: 'bg-blue-50', border: 'border-blue-100', text: 'text-blue-700', bar: 'bg-blue-400' },
-                            { label: 'Rendimiento cuenta NU',  value: stats.rentabilidadCajaNU || 0,     hex: '#8b5cf6', bg: 'bg-violet-50', border: 'border-violet-100', text: 'text-violet-700', bar: 'bg-violet-400' },
-                            { label: 'Cobros por mora',        value: stats.totalPenaltyValue || 0,      hex: '#ef4444', bg: 'bg-red-50',    border: 'border-red-100',    text: 'text-red-600',    bar: 'bg-red-400' },
+                            { label: 'Intereses de préstamos', value: interesesDona, hex: COLOR_CONCEPTO.prestamo.hex, bg: 'bg-blue-50', border: 'border-blue-100', text: 'text-blue-700', bar: 'bg-blue-500' },
+                            { label: 'Rendimiento cuenta NU',  value: nuDona,        hex: COLOR_CONCEPTO.nu.hex,       bg: 'bg-purple-50', border: 'border-purple-100', text: 'text-purple-700', bar: 'bg-purple-600' },
+                            { label: 'Cobros por mora',        value: moraDona,      hex: COLOR_CONCEPTO.mora.hex,     bg: 'bg-red-50',    border: 'border-red-100',    text: 'text-red-600',    bar: 'bg-red-500' },
                         ];
                         const totalRent = rentSources.reduce((s, x) => s + x.value, 0);
                         const sorted = [...rentSources].sort((a, b) => b.value - a.value);
@@ -689,6 +641,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     <p className="text-[10px] text-gray-400 mt-0.5">
                                         Intereses y recargos de {anioActualProyeccion} al {new Date().toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })} · Cta. NU: valor acumulado ingresado manualmente
                                     </p>
+                                    {unificado && (
+                                        <p className="text-[10px] font-bold text-gray-500 mt-1">Año en curso · no cambia con los filtros</p>
+                                    )}
                                 </div>
                                 <div className="flex items-center gap-3">
                                     <div className="text-right">
@@ -805,7 +760,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                 isOpen={expandDonut}
                                 onClose={() => setExpandDonut(false)}
                                 title="¿Cuánto está ganando el fondo? — Distribución de Ingresos"
-                                analysisResult={analyzeIncomeDistribution({ totalInteresesPagados: stats.totalInteresesPagados, rentabilidadCajaNU: stats.rentabilidadCajaNU, totalPenaltyValue: stats.totalPenaltyValue })}
+                                analysisResult={analyzeIncomeDistribution({ totalInteresesPagados: interesesDona, rentabilidadCajaNU: nuDona, totalPenaltyValue: moraDona })}
                             >
                                 <ResponsiveContainer width="100%" height="100%">
                                     <PieChart>
@@ -1321,7 +1276,6 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         {interesesAheadOfPace
                                             ? ` Ritmo de intereses positivo (${interesesPacePct}% del esperado).`
                                             : ` Ritmo de intereses por debajo de lo esperado.`}
-                                        Proyección dic: <strong>{pesos(proyeccionTotal)}</strong>.
                                     </p>
                                     <div className={`rounded-lg p-3 mt-auto border ${achievement >= 100 ? 'bg-emerald-50 border-emerald-100' : achievement >= 80 ? 'bg-amber-50 border-amber-100' : 'bg-red-50 border-red-100'}`}>
                                         <p className="text-[11px] font-black uppercase tracking-wider mb-1 text-gray-500">Recomendación</p>
@@ -1403,11 +1357,13 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     );
                 })()}
 
+                {/* En la página unificada el pie va una sola vez, con «Resultados del año», que es lo que explica. */}
+                {(!unificado || ver('resultados')) && (
                 <div className="mt-6 p-4 bg-white/60 border border-white rounded-2xl backdrop-blur-sm flex items-center justify-between">
                     <div className="flex items-center gap-4">
                         <img src={logo} alt="Credifuturo" className="h-8 w-8 object-contain opacity-50 grayscale" />
                         <p className="text-[10px] text-gray-400 font-medium italic max-w-md">
-                            * Los valores de "2025" son el cierre real del año anterior. Los valores de "2026" se actualizan automáticamente. El estimado usa: intereses agendados ×95% (absorbe posibles moras), NU al ritmo diario real observado, y penalidades en proyección lineal.
+                            * Los valores de {baselineAnio} son el cierre real del año anterior. Los de {baselineAnio + 1} se actualizan solos con lo que ya está registrado.
                         </p>
                     </div>
                     <div className="text-right">
@@ -1415,6 +1371,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         <p className="text-[10px] font-bold text-brand-primary">Panel de Gestión Credifuturo v2.0</p>
                     </div>
                 </div>
+                )}
             </div>)}
         </div>
     );

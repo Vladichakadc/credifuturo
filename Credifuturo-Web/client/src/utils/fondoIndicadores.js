@@ -15,7 +15,7 @@
 // diciembre. Aquí se compara siempre contra el RITMO del año anterior: su
 // resultado completo prorrateado a la fracción de calendario ya transcurrida.
 
-import { computeFundProjection } from './fundProjection';
+import { computeFundProjection } from './fundProjection.js';
 
 // Antes de que corra un mes, la fracción transcurrida es tan pequeña que
 // cualquier cociente se dispara. Por debajo de este umbral no se muestra
@@ -157,6 +157,64 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
         cumplimientoMeta === null || cumplimientoMeta >= 80,
     ];
     const puntaje = senales.filter(Boolean).length;
+
+    // Detalle de cada señal, para que el veredicto no sea una caja negra: cada
+    // chip del veredicto abre su ventana con la cifra actual, la referencia y la
+    // regla. Solo números aquí; la pantalla les da formato con pesos()/textoPct().
+    // El orden coincide con `senales`.
+    const senalesDetalle = [
+        {
+            clave: 'ahorro',
+            titulo: 'Ahorro del año',
+            ok: senales[0],
+            actual: ahorroActualTotal,
+            referencia: ahorroPrevTotal,
+            tipo: 'pesos',
+            regla: ahorroPrevTotal > 0
+                ? `Está en verde si el ahorro de ${baselineAnio + 1} llega al menos al 85% del de ${baselineAnio}.`
+                : 'Sin ahorro del año anterior para comparar: cuenta como verde.',
+        },
+        {
+            clave: 'mora',
+            titulo: 'Cartera en mora',
+            ok: senales[1],
+            actual: riskIndex,
+            referencia: 5,
+            tipo: 'pct',
+            regla: 'Está en verde si la cartera en mora es 5% o menos del capital del fondo.',
+        },
+        {
+            clave: 'liquidez',
+            titulo: 'Liquidez',
+            ok: senales[2],
+            actual: liquidity,
+            referencia: 30,
+            tipo: 'pct',
+            regla: 'Está en verde si el dinero disponible es al menos el 30% del capital del fondo.',
+        },
+        {
+            clave: 'patrimonio',
+            titulo: 'Capital del fondo',
+            ok: senales[3],
+            actual: total,
+            referencia: baselinePatrimonio,
+            tipo: 'pesos',
+            regla: baselinePatrimonio > 0
+                ? `Está en verde si el capital se mantiene en al menos el 85% del cierre de ${baselineAnio}.`
+                : 'Sin cierre del año anterior para comparar: cuenta como verde.',
+        },
+        {
+            clave: 'meta',
+            titulo: 'Meta de ganancia',
+            ok: senales[4],
+            actual: cumplimientoMeta,
+            referencia: 80,
+            tipo: 'pct',
+            regla: cumplimientoMeta === null
+                ? 'El comité no ha fijado meta de ganancia: cuenta como verde.'
+                : 'Está en verde si la ganancia del año ya cubre al menos el 80% de la meta del comité.',
+        },
+    ];
     const veredicto = puntaje >= 4
         ? { nivel: 'sano', titulo: 'Fondo Saludable', detalle: 'Los indicadores clave están en zona positiva. El fondo opera con normalidad.', etiqueta: 'ESTADO NORMAL' }
         : puntaje >= 3
@@ -182,6 +240,6 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
         metaGanancia, cumplimientoMeta,
         proyeccionIntereses, proyeccionNU, proyeccionMora, proyeccionTotal,
         // veredicto
-        veredicto, puntaje, ahorroSano,
+        veredicto, puntaje, ahorroSano, senalesDetalle,
     };
 }

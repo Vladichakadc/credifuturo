@@ -64,7 +64,7 @@ export const SECCIONES = [
     {
         id: 'miPosicion.parteEstimada',
         titulo: 'Tarjeta "Mi parte estimada"',
-        ubicacion: 'Panel Ejecutivo · Mi posición en el fondo',
+        ubicacion: 'Mi Cuenta de Ahorros (antes también en el Panel Ejecutivo · Mi posición en el fondo)',
         detalle: 'Estimación de cuánto le correspondería a cada socio de la ganancia del año, según su ahorro mensual.',
         motivo: 'Es una estimación sobre resultados parciales, no una cifra aprobada ni distribuida — el comité decide cuándo mostrarla.',
         visiblePorDefecto: false,
@@ -114,13 +114,13 @@ export const SECCIONES = [
         id: 'inteligencia.indicadoresRiesgo',
         titulo: 'Indicadores de Riesgo y Rendimiento',
         ubicacion: 'Inteligencia Financiera',
-        detalle: 'Socios en Mora · Índice de Mora · Cobertura de Mora, las tres tarjetas de escala al inicio de la página.',
+        detalle: 'Socios en Mora · Índice de Mora · Cobertura de Mora, las tres tarjetas de escala del tema «Crédito y cartera».',
         // Primera entrada del catálogo que nace VISIBLE. Las demás documentan una
         // decisión ya tomada de ocultar; esta se registra por adelantado, porque
         // "Inteligencia Financiera" está en el menú de todos los socios y estas
         // tarjetas dicen a cuántos socios se les venció una cuota. Si algún día el
         // comité prefiere no publicarlo, que sea un clic y no un despliegue.
-        motivo: 'Muestra a todos los socios cuántos están en mora. Al ocultarla, la página conserva el KPI "Mora Cartera" en la banda de indicadores, que da el porcentaje del fondo sin señalar a cuántos socios corresponde.',
+        motivo: 'Muestra a todos los socios cuántos están en mora. Al ocultarla, la página conserva la cartera vencida y el PAR en «El fondo hoy», que dan el tamaño de la mora sin señalar a cuántos socios corresponde.',
         visiblePorDefecto: true,
         ruta: '/dashboard/inteligencia-financiera',
     },
