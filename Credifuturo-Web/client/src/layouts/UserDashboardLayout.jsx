@@ -22,7 +22,6 @@ import {
     TrendingUp,
     MessageSquareMore,
     Vote,
-    Activity,
     ClipboardList,
     BarChart3,
     Grid3x3, Coins
@@ -220,12 +219,6 @@ const UserDashboardLayout = ({ user, onLogout }) => {
             label: 'Nuestro Fondo',
             path: '/dashboard/fondo'
         }] : []),
-        {
-            type: 'link',
-            icon: Activity,
-            label: 'Panel Ejecutivo',
-            path: '/dashboard/panel-ejecutivo'
-        },
         {
             type: 'link',
             icon: BarChart3,

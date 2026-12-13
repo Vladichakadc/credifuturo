@@ -2,14 +2,23 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../../config/api';
 import {
-    Activity, Printer, RefreshCw, LayoutGrid, BarChart3, CalendarDays, ArrowUpDown,
+    Printer, RefreshCw, LayoutGrid, BarChart3, CalendarDays, ArrowUpDown,
     TrendingUp, TrendingDown, Scale, Trophy, X, Compass, Filter,
+    PiggyBank, HandCoins, Percent, LineChart as LineChartIcon, Stethoscope,
 } from 'lucide-react';
 import SectionHeader from '../../components/ui/SectionHeader';
 import Modal from '../../components/ui/Modal';
 import { textoPct } from '../../utils/nuestroFondo';
 import FinancialChart from '../../components/admin/FinancialChart';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
+import VeredictoFondo from '../../components/admin/VeredictoFondo';
+import FondoHoy from '../../components/admin/FondoHoy';
+import CreditoFondo from '../../components/admin/CreditoFondo';
+import AccionesPendientes from '../../components/admin/AccionesPendientes';
+import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
+import GlosarioFondo from '../../components/admin/GlosarioFondo';
+import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
+import { JUNTA_CEDULAS_NO_ADMIN } from '../../utils/juntaAccess';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
@@ -18,36 +27,36 @@ import BarraFiltros from '../../components/ui/BarraFiltros';
 import MultiSelect from '../../components/ui/MultiSelect';
 import { buildSerieMensual, fmt } from '../../utils/savingsSeries';
 import {
-    SECCIONES, INDICADORES, OPCIONES_MESES, TIPOS_MOVIMIENTO, MESES_LARGOS,
+    TEMAS, SECCIONES_POR_TEMA, INDICADORES, OPCIONES_MESES, TIPOS_MOVIMIENTO, MESES_LARGOS,
     seVe, filtrarMovimiento, resumenMovimiento, contarFiltrosPanel, detalleResumen,
 } from '../../utils/inteligenciaFiltros';
 
 /**
- * Página dedicada del "Panel de Inteligencia Financiera & Actividad" — el
- * comparador interanual, el diagnóstico financiero y los indicadores de riesgo
- * y rendimiento que antes solo vivían dentro del Panel Principal.
+ * «Inteligencia financiera»: la única página de análisis del fondo para los socios.
  *
- * Existe porque el Panel Principal ("Nuestro Fondo") mezcla esta lectura de
- * fondo con otras dos cosas: las StatCard operativas por área y las acciones
- * de administración (guardar cambios, informe en PDF, modales de mora). El
- * Panel Ejecutivo, por su parte, es donde la Junta y los socios ya deciden —
- * añadirle este análisis lo habría saturado sin necesidad, cuando ya tiene su
- * propio comparador y su propio veredicto. Este menú es el tercer lugar: solo
- * el análisis, sin nada alrededor.
+ * Desde el 13 dic 2026 (pedido de Vladi) reúne lo que antes estaba repartido entre el Panel ejecutivo de los
+ * socios y esta página, que mostraban varias cifras dos veces (veredicto, comparador interanual, resultados del
+ * año, ganancia, mora). Ahora hay un solo veredicto, una sola barra de filtros y la página se ordena por temas:
+ * Ahorro y movimiento · Crédito y cartera · Rentabilidad · Cómo va el año · Diagnóstico y alertas. El filtro
+ * «Temas» deja ver uno o varios. /dashboard/panel-ejecutivo redirige aquí; /admin/executive sigue igual para el
+ * administrador.
  *
- * Reutiliza el mismo componente `FinancialChart` que pinta el Panel Principal
- * (extraído de DashboardHome.jsx a components/admin/FinancialChart.jsx) para
- * que esta página nunca pueda mostrar una cifra distinta de la que ya conoce
- * un socio que entra por "Nuestro Fondo".
+ * Reutiliza `FinancialChart` (el mismo del Panel Principal) en modo `unificado`, para que esta página nunca muestre
+ * una cifra distinta de la que conoce un socio que entra por "Nuestro Fondo".
+ *
+ * Dos lecturas de /admin/dashboard-stats: `stats` sigue el filtro de años (cartera, préstamos, recaudo) y
+ * `statsFondo` es sin años, la misma del Panel ejecutivo, para el veredicto y «El fondo hoy», que son una foto
+ * de hoy y no deben moverse con el filtro.
  */
 
 // Qué mueve cada filtro (GET /admin/dashboard-stats aplica `years` a las cuotas, los desembolsos y el recaudo;
 // el resto lo calcula sobre todo el fondo). Se dice en la barra para que nadie lea una cifra fija como si
 // hubiera seguido el filtro.
-const NOTA_FILTROS = 'Años: cambia la cartera, los préstamos y el recaudo (Capital Total, Liquidez, cartera al día), el Resumen '
-    + 'del período y el Movimiento mensual. Meses y Movimiento: cambian el Resumen del período y el Movimiento mensual. '
-    + 'Secciones e Indicadores solo eligen qué se ve. No cambian con ningún filtro (se calculan sobre todo el fondo o el año '
-    + 'en curso): la Ganancia del año, el patrimonio, la mora vencida, los socios en mora y «Resultados del año».';
+const NOTA_FILTROS = 'Años: cambia la cartera y los préstamos (Capital Total, Préstamos entregados, intereses '
+    + 'cobrados y por cobrar, Riesgo y rendimiento), el Resumen del período y el Movimiento mensual. Meses y Movimiento: '
+    + 'cambian el Resumen del período y el Movimiento mensual. Temas e Indicadores solo eligen qué se ve. No cambian con '
+    + 'ningún filtro: el veredicto y «El fondo hoy» (saldos de hoy), los vencimientos, la ganancia del año y su '
+    + 'composición, «Resultados del año» y el diagnóstico. Cada tarjeta que no cambia lo dice.';
 
 // Una tarjeta del «Resumen del período». Clicable cuando `onClick` existe: abre la ventana con su detalle
 // (pedido de Vladi, 13 dic 2026). El filtro que antes ponía el clic quedó como botón dentro de esa ventana;
@@ -265,6 +274,39 @@ const DetalleResumenModal = ({ clave, filas, serieCompleta, tipos, periodo, acci
     );
 };
 
+// Un tema de la página: encabezado con su ancla `tema-<id>` (los atajos «Ir a») y una línea que dice qué filtros
+// lo mueven, para que nadie lea una cifra fija como si hubiera seguido el filtro.
+const Tema = ({ id, icono, titulo, nota, children }) => (
+    <section id={`tema-${id}`} aria-labelledby={`tema-${id}-titulo`} className="scroll-mt-24 space-y-3">
+        <div id={`tema-${id}-titulo`}>
+            <SectionHeader icono={icono} titulo={titulo} subtitulo={nota} />
+        </div>
+        {children}
+    </section>
+);
+
+// Los temas que pinta FinancialChart, con la nota de qué sigue los filtros y qué no.
+const TEMAS_DEL_GRAFICO = [
+    {
+        id: 'rentabilidad',
+        icono: Percent,
+        titulo: 'Rentabilidad',
+        nota: 'Capital Total sigue el filtro de años. La ganancia del año, su composición y el retorno son del año en curso y no cambian con los filtros.',
+    },
+    {
+        id: 'anio',
+        icono: LineChartIcon,
+        titulo: 'Cómo va el año',
+        nota: 'El comparador elige sus propios años e indicador. «Resultados del año» es el año en curso frente al anterior y no cambia con los filtros.',
+    },
+    {
+        id: 'diagnostico',
+        icono: Stethoscope,
+        titulo: 'Diagnóstico y alertas',
+        nota: 'Año en curso y saldos de hoy · no cambia con los filtros.',
+    },
+];
+
 const alternar = (lista, valor) => (lista.includes(valor) ? lista.filter((v) => v !== valor) : [...lista, valor]);
 
 const FinancialIntelligencePage = () => {
@@ -276,9 +318,21 @@ const FinancialIntelligencePage = () => {
     const { esVisible } = useVisibilidad();
     const riesgoVisible = esVisible('inteligencia.indicadoresRiesgo');
 
+    // Quién mira: la Junta (gerente + dos socios, ver utils/juntaAccess.js) ve además sus acciones pendientes, la
+    // parte del antiguo Panel ejecutivo que solo le toca a ella. Un socio raso no pide esas colas (recibiría 403).
+    const user = useMemo(() => {
+        try { return JSON.parse(localStorage.getItem('user') || '{}'); }
+        catch { return {}; }
+    }, []);
+    const isAdmin = user.role === 'admin';
+    const esJunta = isAdmin || JUNTA_CEDULAS_NO_ADMIN.includes(user.cedula);
+
     // Por defecto: del año en curso al último año con cuotas por cobrar (hoy 2028), leído de los datos.
     const [selectedYears, setSelectedYears, aniosFondo] = useAniosSeleccionados();
     const [stats, setStats] = useState(null);
+    // Sin filtro de años: la misma lectura del Panel ejecutivo, para el veredicto y «El fondo hoy».
+    const [statsFondo, setStatsFondo] = useState(null);
+    const [pending, setPending] = useState({ loanRequests: 0, passwordResets: 0, orphanLoans: 0 });
     const [execStats, setExecStats] = useState(null);
     const [yearCmp, setYearCmp] = useState(null);
     const [yearCmpError, setYearCmpError] = useState(false);
@@ -290,7 +344,7 @@ const FinancialIntelligencePage = () => {
     const [error, setError] = useState(null);
 
     // Filtros de selección múltiple (13 dic 2026). Vacío = sin filtro.
-    const [secciones, setSecciones] = useState([]);
+    const [temas, setTemas] = useState([]);
     const [indicadores, setIndicadores] = useState([]);
     const [meses, setMeses] = useState([]);
     const [tipos, setTipos] = useState([]);
@@ -314,6 +368,10 @@ const FinancialIntelligencePage = () => {
             api.get('/admin/executive-stats'),
             api.get('/admin/year-comparison'),
             api.get('/admin/savings-evolution'),
+            api.get('/admin/dashboard-stats'),
+            esJunta ? api.get('/admin/loan-requests') : Promise.resolve({ status: 'skipped' }),
+            isAdmin ? api.get('/admin/password-reset-requests') : Promise.resolve({ status: 'skipped' }),
+            isAdmin ? api.get('/admin/disbursed-loans/orphans') : Promise.resolve({ status: 'skipped' }),
         ]);
         const okStats = results[0].status === 'fulfilled';
         if (okStats) {
@@ -332,9 +390,16 @@ const FinancialIntelligencePage = () => {
         // Silencioso a propósito, igual que execStats/yearCmp: un fallo aquí no
         // debe tumbar el resto del panel, solo dejar sin datos esta tarjeta.
         if (results[3].status === 'fulfilled') setSavingsEvo(results[3].value.data);
+        if (results[4].status === 'fulfilled') setStatsFondo(results[4].value.data);
+        // Si una cola falla se conserva el conteo anterior: anunciar «0 pendientes» sería falso.
+        setPending((prev) => ({
+            loanRequests: results[5].status === 'fulfilled' ? (results[5].value.data?.total || 0) : prev.loanRequests,
+            passwordResets: results[6].status === 'fulfilled' ? (results[6].value.data?.total || 0) : prev.passwordResets,
+            orphanLoans: results[7].status === 'fulfilled' ? (results[7].value.data?.total || 0) : prev.orphanLoans,
+        }));
         setLoading(false);
         setRefrescando(false);
-    }, [selectedYears]);
+    }, [selectedYears, esJunta, isAdmin]);
 
     // Se espera a saber los años del fondo para no pedir dos veces (primero con los provisionales).
     useEffect(() => { if (aniosFondo.cargado) fetchAll(); }, [fetchAll, aniosFondo.cargado]);
@@ -354,17 +419,18 @@ const FinancialIntelligencePage = () => {
         [filasMovimiento, serieMovimiento, tipos],
     );
 
-    // Las secciones que «Cambios» apagó no se ofrecen en el filtro: elegirlas no mostraría nada.
     const movimientoVisible = esVisible('inteligencia.movimientoMensual');
-    const opcionesSecciones = useMemo(() => SECCIONES.filter((o) => (
-        (o.value !== 'riesgo' || riesgoVisible) && (o.value !== 'movimiento' || movimientoVisible)
-    )), [riesgoVisible, movimientoVisible]);
-    const ver = (clave) => seVe(secciones, clave);
+    const verTema = (clave) => seVe(temas, clave);
+    // El veredicto sale de la lectura sin años (igual que en el Panel ejecutivo): es una foto de hoy.
+    const indFondo = useMemo(
+        () => computeFondoIndicadores({ stats: statsFondo || stats, execStats, yearCmp }),
+        [statsFondo, stats, execStats, yearCmp],
+    );
 
-    const activos = contarFiltrosPanel({ aniosPorDefecto: aniosFondo.esPorDefecto, secciones, indicadores, meses, tipos });
+    const activos = contarFiltrosPanel({ aniosPorDefecto: aniosFondo.esPorDefecto, temas, indicadores, meses, tipos });
     const limpiar = () => {
         aniosFondo.restablecer();
-        setSecciones([]);
+        setTemas([]);
         setIndicadores([]);
         setMeses([]);
         setTipos([]);
@@ -397,15 +463,15 @@ const FinancialIntelligencePage = () => {
         } : null,
     };
 
-    // Los atajos «Ir a»: solo a lo que está en pantalla.
-    const atajos = opcionesSecciones.filter((o) => ver(o.value));
-    const irA = (clave) => document.getElementById(`fi-${clave}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Los atajos «Ir a»: solo a los temas en pantalla.
+    const atajos = TEMAS.filter((o) => verTema(o.value));
+    const irA = (clave) => document.getElementById(`tema-${clave}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     // Los filtros puestos, como chips que se quitan de a uno.
     const etiqueta = (opciones, v) => opciones.find((o) => String(o.value) === String(v))?.label ?? String(v);
     const chips = [
         ...(!aniosFondo.esPorDefecto ? [{ k: 'anios', texto: `Años: ${selectedYears.join(', ')}`, quitar: aniosFondo.restablecer }] : []),
-        ...secciones.map((v) => ({ k: `s-${v}`, texto: etiqueta(SECCIONES, v), quitar: () => setSecciones((x) => x.filter((y) => y !== v)) })),
+        ...temas.map((v) => ({ k: `s-${v}`, texto: etiqueta(TEMAS, v), quitar: () => setTemas((x) => x.filter((y) => y !== v)) })),
         ...indicadores.map((v) => ({ k: `i-${v}`, texto: etiqueta(INDICADORES, v), quitar: () => setIndicadores((x) => x.filter((y) => y !== v)) })),
         ...meses.map((v) => ({ k: `m-${v}`, texto: MESES_LARGOS[v - 1], quitar: () => setMeses((x) => x.filter((y) => y !== v)) })),
         ...tipos.map((v) => ({ k: `t-${v}`, texto: etiqueta(TIPOS_MOVIMIENTO, v), quitar: () => setTipos((x) => x.filter((y) => y !== v)) })),
@@ -492,7 +558,7 @@ const FinancialIntelligencePage = () => {
                 )}
             >
                 <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
-                <MultiSelect label="Secciones" icon={LayoutGrid} options={opcionesSecciones} selected={secciones} onChange={setSecciones} singularTodos="Todas" />
+                <MultiSelect label="Temas" icon={LayoutGrid} options={TEMAS} selected={temas} onChange={setTemas} />
                 <MultiSelect label="Indicadores" icon={BarChart3} options={INDICADORES} selected={indicadores} onChange={setIndicadores} />
                 <MultiSelect label="Meses" icon={CalendarDays} options={OPCIONES_MESES} selected={meses} onChange={(v) => setMeses(v.map(Number).sort((a, b) => a - b))} />
                 <MultiSelect label="Movimiento" icon={ArrowUpDown} options={TIPOS_MOVIMIENTO} selected={tipos} onChange={setTipos} />
@@ -518,7 +584,7 @@ const FinancialIntelligencePage = () => {
                         </div>
                     )}
                     {atajos.length > 1 && (
-                        <nav aria-label="Ir a una sección" className="flex flex-wrap items-center gap-2">
+                        <nav aria-label="Ir a un tema" className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-gray-400">
                                 <Compass className="h-3.5 w-3.5" aria-hidden="true" /> Ir a
                             </span>
@@ -537,72 +603,102 @@ const FinancialIntelligencePage = () => {
                 </div>
             )}
 
-            {/* Resumen del período (13 dic 2026): tarjetas que siguen los años, los meses y el tipo de movimiento.
-                Salen de la misma cuenta que el gráfico «Movimiento mensual» (utils/inteligenciaFiltros.js). */}
-            {ver('resumen') && serieMovimiento && (
-                <section id="fi-resumen" className="scroll-mt-24 bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
-                    <SectionHeader
-                        icono={Scale}
-                        titulo="Resumen del período"
-                        subtitulo={`Ahorro que entró y salió del fondo · ${periodoResumen}`}
-                        className="mb-4"
-                    />
-                    {resumen.meses === 0 ? (
-                        <p className="py-6 text-center text-sm text-gray-400">No hay movimientos de ahorro con estos filtros.</p>
-                    ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                            <TarjetaResumen
-                                icono={TrendingUp}
-                                titulo="Abonos de los socios"
-                                valor={seVe(tipos, 'abonos') ? fmt(resumen.abonos) : '—'}
-                                detalle={!seVe(tipos, 'abonos')
-                                    ? 'Los abonos están fuera del filtro «Movimiento».'
-                                    : resumen.vsAnterior
-                                        ? `${resumen.vsAnterior.diferencia >= 0 ? '▲' : '▼'} ${fmt(Math.abs(resumen.vsAnterior.diferencia))} frente a los mismos meses un año antes (${fmt(resumen.vsAnterior.anterior)})`
-                                        : 'Sin los mismos meses un año antes para comparar.'}
-                                activa={soloAbonos}
-                                onClick={() => setDetalle('abonos')}
-                                ayuda="Ver el detalle mes a mes de los abonos"
-                            />
-                            <TarjetaResumen
-                                icono={TrendingDown}
-                                tono="red"
-                                titulo="Retiros y devoluciones"
-                                valor={seVe(tipos, 'retiros') ? fmt(resumen.retiros) : '—'}
-                                detalle={!seVe(tipos, 'retiros')
-                                    ? 'Los retiros están fuera del filtro «Movimiento».'
-                                    : resumen.mesesConRetiro > 0
-                                        ? `En ${resumen.mesesConRetiro} de ${resumen.meses} ${resumen.meses === 1 ? 'mes' : 'meses'}`
-                                        : 'Ningún mes con retiros en este período.'}
-                                activa={soloRetiros}
-                                onClick={() => setDetalle('retiros')}
-                                ayuda="Ver el detalle de los meses con retiros"
-                            />
-                            <TarjetaResumen
+            {/* Un solo veredicto para toda la página (antes había uno aquí y otro en el Panel ejecutivo). Cada señal
+                abre su detalle. Sale de la lectura sin años: no cambia con los filtros. */}
+            {indFondo && <VeredictoFondo ind={indFondo} />}
+
+            <FondoHoy stats={statsFondo || stats} exec={execStats} ind={indFondo} />
+
+            <div className="print:hidden"><GlosarioFondo /></div>
+
+            {/* ── Ahorro y movimiento ─────────────────────────────────────────── */}
+            {verTema('ahorro') && (
+                <Tema id="ahorro" icono={PiggyBank} titulo="Ahorro y movimiento" nota="Sigue los años, los meses y el tipo de movimiento de la barra de filtros.">
+                    {/* Resumen del período (13 dic 2026): tarjetas que siguen los años, los meses y el tipo de movimiento.
+                        Salen de la misma cuenta que el gráfico «Movimiento mensual» (utils/inteligenciaFiltros.js). */}
+                    {serieMovimiento && (
+                        <section id="fi-resumen" className="scroll-mt-24 bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
+                            <SectionHeader
                                 icono={Scale}
-                                tono="blue"
-                                titulo="Movimiento neto"
-                                valor={fmt(resumen.neto)}
-                                detalle={`${fmt(resumen.promedioNeto)} por mes en promedio · ${resumen.meses} ${resumen.meses === 1 ? 'mes' : 'meses'}${resumen.mesesAdelantados ? ` (${resumen.mesesAdelantados} abonados por adelantado)` : ''}`}
-                                onClick={() => setDetalle('neto')}
-                                ayuda="Ver el movimiento neto mes a mes"
+                                titulo="Resumen del período"
+                                subtitulo={`Ahorro que entró y salió del fondo · ${periodoResumen}`}
+                                className="mb-4"
                             />
-                            <TarjetaResumen
-                                icono={Trophy}
-                                tono="amber"
-                                titulo="Mes con más abonos"
-                                valor={resumen.mejorMes ? resumen.mejorMes.label : '—'}
-                                detalle={resumen.mejorMes ? `${fmt(resumen.mejorMes.abonos)} abonados` : 'Sin abonos en este período.'}
-                                activa={soloMejorMes}
-                                onClick={resumen.mejorMes ? () => setDetalle('mejorMes') : undefined}
-                                ayuda="Ver los meses con más abonos"
+                            {resumen.meses === 0 ? (
+                                <p className="py-6 text-center text-sm text-gray-400">No hay movimientos de ahorro con estos filtros.</p>
+                            ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                                    <TarjetaResumen
+                                        icono={TrendingUp}
+                                        titulo="Abonos de los socios"
+                                        valor={seVe(tipos, 'abonos') ? fmt(resumen.abonos) : '—'}
+                                        detalle={!seVe(tipos, 'abonos')
+                                            ? 'Los abonos están fuera del filtro «Movimiento».'
+                                            : resumen.vsAnterior
+                                                ? `${resumen.vsAnterior.diferencia >= 0 ? '▲' : '▼'} ${fmt(Math.abs(resumen.vsAnterior.diferencia))} frente a los mismos meses un año antes (${fmt(resumen.vsAnterior.anterior)})`
+                                                : 'Sin los mismos meses un año antes para comparar.'}
+                                        activa={soloAbonos}
+                                        onClick={() => setDetalle('abonos')}
+                                        ayuda="Ver el detalle mes a mes de los abonos"
+                                    />
+                                    <TarjetaResumen
+                                        icono={TrendingDown}
+                                        tono="red"
+                                        titulo="Retiros y devoluciones"
+                                        valor={seVe(tipos, 'retiros') ? fmt(resumen.retiros) : '—'}
+                                        detalle={!seVe(tipos, 'retiros')
+                                            ? 'Los retiros están fuera del filtro «Movimiento».'
+                                            : resumen.mesesConRetiro > 0
+                                                ? `En ${resumen.mesesConRetiro} de ${resumen.meses} ${resumen.meses === 1 ? 'mes' : 'meses'}`
+                                                : 'Ningún mes con retiros en este período.'}
+                                        activa={soloRetiros}
+                                        onClick={() => setDetalle('retiros')}
+                                        ayuda="Ver el detalle de los meses con retiros"
+                                    />
+                                    <TarjetaResumen
+                                        icono={Scale}
+                                        tono="blue"
+                                        titulo="Movimiento neto"
+                                        valor={fmt(resumen.neto)}
+                                        detalle={`${fmt(resumen.promedioNeto)} por mes en promedio · ${resumen.meses} ${resumen.meses === 1 ? 'mes' : 'meses'}${resumen.mesesAdelantados ? ` (${resumen.mesesAdelantados} abonados por adelantado)` : ''}`}
+                                        onClick={() => setDetalle('neto')}
+                                        ayuda="Ver el movimiento neto mes a mes"
+                                    />
+                                    <TarjetaResumen
+                                        icono={Trophy}
+                                        tono="amber"
+                                        titulo="Mes con más abonos"
+                                        valor={resumen.mejorMes ? resumen.mejorMes.label : '—'}
+                                        detalle={resumen.mejorMes ? `${fmt(resumen.mejorMes.abonos)} abonados` : 'Sin abonos en este período.'}
+                                        activa={soloMejorMes}
+                                        onClick={resumen.mejorMes ? () => setDetalle('mejorMes') : undefined}
+                                        ayuda="Ver los meses con más abonos"
+                                    />
+                                </div>
+                            )}
+                        </section>
+                    )}
+
+                    {/* Trasladado desde Evolución de Ahorros: aquí siempre a nivel de todo
+                        el fondo (esta página no tiene selector de socio). Ocultable desde
+                        el menú "Cambios" — el comité lo consideró redundante frente al
+                        resto del análisis de esta página. */}
+                    {movimientoVisible && serieMovimiento && (
+                        <div id="inteligencia.movimientoMensual">
+                            <span id="fi-movimiento" className="block scroll-mt-24" aria-hidden="true" />
+                            <MovimientoMensualChart
+                                serie={filasMovimiento}
+                                subtitulo="Todo el fondo · sigue los años, los meses y el tipo de movimiento de la barra de filtros ($ COP)"
+                                onMesClick={tocarMes}
+                                tipos={tipos}
+                                onTipoClick={tocarTipo}
                             />
                         </div>
                     )}
-                </section>
+                </Tema>
             )}
 
-            {detalle && ver('resumen') && resumen.meses > 0 && (
+            {detalle && verTema('ahorro') && resumen.meses > 0 && (
                 <DetalleResumenModal
                     clave={detalle}
                     filas={filasMovimiento}
@@ -614,69 +710,47 @@ const FinancialIntelligencePage = () => {
                 />
             )}
 
-            {/* Mismo lenguaje que las secciones que contiene (comparador interanual,
-                resultados del año): contenedor blanco con borde y el encabezado
-                compartido. Antes abría con una barra gris y el título en verde,
-                un tercer formato dentro de la misma pantalla. */}
-            <div className="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden">
-                <div className="px-4 sm:px-6 pt-5 pb-4 border-b border-gray-100">
-                    <SectionHeader
-                        icono={Activity}
-                        titulo="Panel de Inteligencia Financiera & Actividad"
-                        subtitulo="Estado del fondo, comparativo interanual y diagnóstico"
-                    />
-                </div>
-                <div>
-                    {/* Sin onEditMeta: editar la meta anual es una acción administrativa
-                        que ya vive en el Panel Principal del admin — esta página es de
-                        solo lectura para cualquier rol que la visite. */}
-                    <FinancialChart
-                        stats={stats}
-                        execStats={execStats}
-                        yearCmp={yearCmp}
-                        yearCmpError={yearCmpError}
-                        selectedYears={selectedYears}
-                        secciones={secciones}
-                        indicadores={indicadores}
-                        /* Las tarjetas de riesgo suben aquí, pegadas al veredicto
-                           ejecutivo que encabeza el panel: son el detalle que explica
-                           esa franja. Antes cerraban la página, después del
-                           diagnóstico, donde casi nadie llegaba a leerlas.
-                           Sin onSociosMoraClick: el detalle nominal (nombre + cédula
-                           de cada socio en mora) es exclusivo del admin, y esta
-                           página es de solo lectura para cualquier rol. Sin el
-                           callback la tarjeta no se pinta clicable — nunca promete
-                           un detalle que no puede abrir. */
-                        slotRiesgo={riesgoVisible && ver('riesgo') ? (
-                            <div id="inteligencia.indicadoresRiesgo">
-                                <span id="fi-riesgo" className="block scroll-mt-24" aria-hidden="true" />
-                                <RiskReturnIndicators
-                                    stats={stats}
-                                    loading={loading}
-                                    className="px-6 pt-5 pb-6 bg-gray-50/70 border-b border-gray-100"
-                                />
-                            </div>
-                        ) : null}
-                    />
-                </div>
-            </div>
-
-            {/* Trasladado desde Evolución de Ahorros: aquí siempre a nivel de todo
-                el fondo (esta página no tiene selector de socio). Ocultable desde
-                el menú "Cambios" — el comité lo consideró redundante frente al
-                resto del análisis de esta página. */}
-            {movimientoVisible && ver('movimiento') && serieMovimiento && (
-                <div id="inteligencia.movimientoMensual">
-                    <span id="fi-movimiento" className="block scroll-mt-24" aria-hidden="true" />
-                    <MovimientoMensualChart
-                        serie={filasMovimiento}
-                        subtitulo="Todo el fondo · sigue los años, los meses y el tipo de movimiento de la barra de filtros ($ COP)"
-                        onMesClick={tocarMes}
-                        tipos={tipos}
-                        onTipoClick={tocarTipo}
-                    />
-                </div>
+            {/* ── Crédito y cartera ───────────────────────────────────────────── */}
+            {verTema('credito') && (
+                <Tema id="credito" icono={HandCoins} titulo="Crédito y cartera" nota="Lo prestado y sus intereses siguen el filtro de años. Lo que es foto de hoy lo dice en su tarjeta.">
+                    <section className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
+                        <CreditoFondo exec={execStats} selectedYears={selectedYears} />
+                    </section>
+                    {/* Sin onSociosMoraClick: el detalle nominal de los socios en mora es solo del admin. */}
+                    {riesgoVisible && (
+                        <div id="inteligencia.indicadoresRiesgo" className="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden">
+                            <span id="fi-riesgo" className="block scroll-mt-24" aria-hidden="true" />
+                            <RiskReturnIndicators stats={stats} loading={loading} className="px-6 pt-5 pb-6" />
+                        </div>
+                    )}
+                </Tema>
             )}
+
+            {/* ── Rentabilidad · Cómo va el año · Diagnóstico ─────────────────────
+                El mismo FinancialChart del Panel Principal, una vez por tema con solo sus bloques. Sin onEditMeta:
+                editar la meta es una acción del admin en el Panel Principal; esta página es de solo lectura. */}
+            {TEMAS_DEL_GRAFICO.filter((t) => verTema(t.id)).map((t) => (
+                <Tema key={t.id} id={t.id} icono={t.icono} titulo={t.titulo} nota={t.nota}>
+                    <div className="bg-white rounded-2xl border border-gray-200 shadow-card overflow-hidden">
+                        <FinancialChart
+                            stats={stats}
+                            execStats={execStats}
+                            yearCmp={yearCmp}
+                            yearCmpError={yearCmpError}
+                            selectedYears={selectedYears}
+                            secciones={SECCIONES_POR_TEMA[t.id]}
+                            indicadores={indicadores}
+                            unificado
+                        />
+                    </div>
+                    {t.id === 'diagnostico' && (
+                        <>
+                            {esJunta && <AccionesPendientes pending={pending} isAdmin={isAdmin} />}
+                            <CentroDeAlertas exec={execStats} />
+                        </>
+                    )}
+                </Tema>
+            ))}
         </div>
     );
 };

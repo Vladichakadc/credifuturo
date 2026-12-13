@@ -162,3 +162,57 @@ test('detalleResumen mejorMes: de más a menos abonos, sin meses en cero, respet
     const soloMarzo = detalleResumen('mejorMes', filtrarMovimiento(SERIE, { anios: [2026], meses: [3] }));
     assert.deepEqual(soloMarzo.filas.map((f) => f.label), ['Marzo 2026']);
 });
+
+test('contarFiltrosPanel: el filtro de temas cuenta como uno', async () => {
+    const { contarFiltrosPanel } = await cargar();
+    assert.equal(contarFiltrosPanel({ temas: ['credito', 'anio'] }), 1);
+    assert.equal(contarFiltrosPanel({ aniosPorDefecto: false, temas: ['credito'], meses: [3] }), 3);
+});
+
+test('TEMAS y SECCIONES_POR_TEMA: cada sección del gráfico pertenece a un tema que existe', async () => {
+    const { TEMAS, SECCIONES_POR_TEMA, SECCIONES } = await cargar();
+    const temas = new Set(TEMAS.map((t) => t.value));
+    const secciones = new Set(SECCIONES.map((s) => s.value));
+    for (const [tema, lista] of Object.entries(SECCIONES_POR_TEMA)) {
+        assert.ok(temas.has(tema), `tema ${tema}`);
+        for (const s of lista) assert.ok(secciones.has(s), `sección ${s}`);
+    }
+});
+
+const EXEC = {
+    series: {
+        colocacionPorAnio: [
+            { anio: 2025, creditos: 4, total: 4000 },
+            { anio: 2026, creditos: 2, total: 3000 },
+        ],
+        interesesPorAnio: [
+            { anio: 2025, estado: 'Pago', intereses: 300 },
+            { anio: 2026, estado: 'Pago', intereses: 100 },
+            { anio: 2026, estado: 'Abono', intereses: 50 },
+            { anio: 2026, estado: 'Pendiente', intereses: 200 },
+            { anio: 2026, estado: 'Descartado', intereses: 999 },
+        ],
+    },
+};
+
+test('actividadCredito: suma solo los años marcados y separa cobrado de agendado', async () => {
+    const { actividadCredito } = await cargar();
+    const a = actividadCredito(EXEC, [2026]);
+    assert.equal(a.creditos, 2);
+    assert.equal(a.prestado, 3000);
+    assert.equal(a.interesesCobrados, 150);
+    assert.equal(a.interesesAgendados, 200);
+    assert.deepEqual(a.porAnio.map((f) => f.anio), [2026]);
+});
+
+test('actividadCredito: sin años marcados cuenta todos, y sin datos no falla', async () => {
+    const { actividadCredito } = await cargar();
+    const a = actividadCredito(EXEC, []);
+    assert.equal(a.creditos, 6);
+    assert.equal(a.prestado, 7000);
+    assert.equal(a.interesesCobrados, 450);
+    assert.deepEqual(a.porAnio.map((f) => f.anio), [2025, 2026]);
+    const vacio = actividadCredito(null, [2026]);
+    assert.equal(vacio.creditos, 0);
+    assert.deepEqual(vacio.porAnio, []);
+});

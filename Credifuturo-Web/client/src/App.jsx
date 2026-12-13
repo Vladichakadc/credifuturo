@@ -161,9 +161,10 @@ function App() {
                     <Route index element={<MiPanelPage />} />
                     {/* Panel del fondo completo (antes era el inicio) */}
                     <Route path="fondo" element={<DashboardHome />} />
-                    {/* Panel Ejecutivo: misma página que /admin/executive, reutilizada como
-                        vista de solo lectura para socios (igual patrón que "fondo" arriba) */}
-                    <Route path="panel-ejecutivo" element={<ExecutivePanelPage />} />
+                    {/* Panel Ejecutivo de los socios: unido a Inteligencia Financiera (pedido de Vladi,
+                        13 dic 2026). La ruta queda como redirección para no romper enlaces guardados;
+                        /admin/executive sigue siendo el panel del administrador. */}
+                    <Route path="panel-ejecutivo" element={<Navigate to="/dashboard/inteligencia-financiera" replace />} />
                     {/* Inteligencia Financiera: el comparador interanual + diagnóstico que antes
                         solo vivía dentro de "Nuestro Fondo", ahora también en su propio menú para
                         no obligar al socio a cargar el resto del Panel Principal alrededor, y sin

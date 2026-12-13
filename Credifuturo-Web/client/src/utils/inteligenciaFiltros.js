@@ -22,6 +22,73 @@ export const SECCIONES = [
     { value: 'movimiento', label: 'Movimiento mensual' },
 ];
 
+/**
+ * Temas de la página unificada «Inteligencia financiera» (pedido de Vladi, 13 dic 2026: unir el Panel ejecutivo
+ * de los socios con esta página). Cada tema es un bloque de la página con su propio ancla `fi-<tema>`; el filtro
+ * «Temas» reemplaza al de «Secciones» y deja ver uno o varios a la vez.
+ */
+export const TEMAS = [
+    { value: 'ahorro', label: 'Ahorro y movimiento' },
+    { value: 'credito', label: 'Crédito y cartera' },
+    { value: 'rentabilidad', label: 'Rentabilidad' },
+    { value: 'anio', label: 'Cómo va el año' },
+    { value: 'diagnostico', label: 'Diagnóstico y alertas' },
+];
+
+/**
+ * Qué bloques de FinancialChart pinta cada tema. FinancialChart sigue recibiendo `secciones`; la página
+ * unificada le pasa solo las de su tema, así el mismo componente sirve al Panel Principal sin cambios.
+ */
+export const SECCIONES_POR_TEMA = {
+    rentabilidad: ['kpis', 'composicion', 'ganancia'],
+    anio: ['comparador', 'resultados'],
+    diagnostico: ['diagnostico'],
+};
+
+/**
+ * Lo que la página entera tiene de crédito para los años marcados, a partir de las series por año que ya
+ * entrega /admin/executive-stats. Sin años marcados (o lista vacía) cuenta todos los años.
+ *
+ * Los intereses se separan en `cobrados` (cuotas en estado Pago o Abono) y `agendados` (Pendiente), con la misma
+ * regla que utils/fundProjection.js, para que las dos cifras nunca se contradigan.
+ *
+ * @param {object} exec Respuesta de GET /admin/executive-stats.
+ * @param {Array<number|string>} anios Años marcados en el filtro.
+ * @returns {{ creditos: number, prestado: number, interesesCobrados: number, interesesAgendados: number,
+ *   porAnio: Array<{ anio: number, creditos: number, prestado: number, cobrados: number, agendados: number }> }}
+ */
+export function actividadCredito(exec, anios = []) {
+    const coloc = exec?.series?.colocacionPorAnio || [];
+    const intereses = exec?.series?.interesesPorAnio || [];
+    const porAnio = new Map();
+    const fila = (anio) => {
+        const a = Number(anio);
+        if (!porAnio.has(a)) porAnio.set(a, { anio: a, creditos: 0, prestado: 0, cobrados: 0, agendados: 0 });
+        return porAnio.get(a);
+    };
+    for (const c of coloc) {
+        if (c?.anio == null || !seVe(anios, Number(c.anio))) continue;
+        const f = fila(c.anio);
+        f.creditos += Number(c.creditos) || 0;
+        f.prestado += Number(c.total) || 0;
+    }
+    for (const r of intereses) {
+        if (r?.anio == null || !seVe(anios, Number(r.anio))) continue;
+        const f = fila(r.anio);
+        const valor = Number(r.intereses) || 0;
+        if (r.estado === 'Pago' || r.estado === 'Abono') f.cobrados += valor;
+        else if (r.estado === 'Pendiente') f.agendados += valor;
+    }
+    const lista = [...porAnio.values()].sort((a, b) => a.anio - b.anio);
+    return {
+        creditos: lista.reduce((s, f) => s + f.creditos, 0),
+        prestado: lista.reduce((s, f) => s + f.prestado, 0),
+        interesesCobrados: lista.reduce((s, f) => s + f.cobrados, 0),
+        interesesAgendados: lista.reduce((s, f) => s + f.agendados, 0),
+        porAnio: lista,
+    };
+}
+
 /** Tarjetas de «Resultados del año» que se pueden elegir con el filtro «Indicadores». */
 export const INDICADORES = [
     { value: 'ahorro', label: 'Ahorro de los socios' },
@@ -119,9 +186,9 @@ export function resumenMovimiento(filas, { serieCompleta = null, tipos = [] } = 
 }
 
 /** Cuántos filtros del panel están puestos (los años cuentan solo si no son los de por defecto). */
-export function contarFiltrosPanel({ aniosPorDefecto = true, secciones = [], indicadores = [], meses = [], tipos = [] } = {}) {
+export function contarFiltrosPanel({ aniosPorDefecto = true, temas = [], secciones = [], indicadores = [], meses = [], tipos = [] } = {}) {
     return (aniosPorDefecto ? 0 : 1)
-        + [secciones, indicadores, meses, tipos].filter((v) => Array.isArray(v) && v.length > 0).length;
+        + [temas, secciones, indicadores, meses, tipos].filter((v) => Array.isArray(v) && v.length > 0).length;
 }
 
 /** Las tarjetas del «Resumen del período» que abren una ventana con su detalle (pedido de Vladi, 13 dic 2026). */
