@@ -88,6 +88,10 @@ const monthLabels = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Jul
 const EstadoPrestamosSection = ({
     payments = [], loans = [], loading = false, socioName = '',
     title = 'Lista Estado Préstamos (Cuotas)', subtitle = null, descargarSoporte = null,
+    // Mis Créditos (vista del socio) ya muestra sus propias tarjetas y filtros arriba de todo; con estas dos
+    // banderas la sección queda solo como la tabla de cuotas, para no repetir cifras ni tener dos juegos de
+    // filtros. El admin (SavingsSummaryPage) no las pasa y se ve igual que antes.
+    sinTarjetas = false, sinFiltros = false,
 }) => {
     const [descargandoId, setDescargandoId] = useState(null);
     const bajarSoporte = async (payment) => {
@@ -274,6 +278,7 @@ const EstadoPrestamosSection = ({
                 </p>
             </div>
 
+            {!sinTarjetas && <>
             {/* KPI Cards (Row 1) */}
             <div className="grid gap-3 lg:gap-4 grid-cols-2 lg:grid-cols-5 mb-4">
                 <PaymentStatCard title="Total Valor Prestado" value={`${pesos(paymentStats.totalValorPrestado)}`} description="Suma bruta de préstamos" icon={DollarSign} color="text-emerald-500" />
@@ -289,8 +294,10 @@ const EstadoPrestamosSection = ({
                 <PaymentStatCard title="Cuotas Pagadas" value={paymentStats.cuotasPagadas} description="Estado 'Pago'" icon={CheckCircle} color="text-green-600" />
                 <PaymentStatCard title="Cuotas Pendientes" value={paymentStats.totalCuotas - paymentStats.cuotasPagadas} description="Estado 'Pendiente'" icon={Clock} color="text-amber-600" />
             </div>
+            </>}
 
             {/* Filters */}
+            {!sinFiltros && (
             <div className="flex flex-wrap items-center gap-3 mb-4 p-3 bg-gray-50/50 border border-gray-100 rounded-xl print:hidden">
                 <PillSelect icon={Calendar} value={paymentYearFilter} onChange={setPaymentYearFilter} options={[{ value: 'Todos', label: 'Año: Todos' }, ...availablePaymentYears.map(y => ({ value: y, label: String(y) }))]} />
                 <PillSelect icon={CalendarDays} value={paymentMonthFilter} onChange={setPaymentMonthFilter} width="w-48" options={[{ value: 'Todos', label: 'Mes: Todos' }, ...monthLabels.map(m => ({ value: m, label: m }))]} />
@@ -311,6 +318,7 @@ const EstadoPrestamosSection = ({
                     {sortedSocioPayments.length} resultado{sortedSocioPayments.length !== 1 ? 's' : ''}
                 </span>
             </div>
+            )}
 
             {loading ? (
                 <div className="flex items-center justify-center py-10"><Loader2 className="h-7 w-7 animate-spin text-brand-primary/30" /></div>
