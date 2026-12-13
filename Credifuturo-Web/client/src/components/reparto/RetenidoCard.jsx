@@ -30,7 +30,7 @@ const reglaEnTexto = (f) => {
  * `refrescar` cambia cuando PanelJunta acaba de registrar una retención, para
  * volver a leer la tabla sin recargar la página.
  */
-export default function RetenidoCard({ anio, retenidoEnVivo = 0, refrescar = 0, esAnioActual = true }) {
+export default function RetenidoCard({ anio, retenidoEnVivo = 0, gananciaEnVivo = null, refrescar = 0, esAnioActual = true }) {
     const [datos, setDatos] = useState(null);
     const [error, setError] = useState('');
 
@@ -58,12 +58,25 @@ export default function RetenidoCard({ anio, retenidoEnVivo = 0, refrescar = 0, 
     }
 
     const delAnio = datos.porAnio.find((f) => f.anio === anio) || null;
-    // Solo se compara en el año en curso: la cifra «en vivo» sale siempre de la
-    // ganancia de HOY, así que frente al registro de un año cerrado siempre
-    // diferiría, y el aviso de «se actualiza al volver a guardar» sería falso —
-    // un año cerrado ya no se puede volver a registrar.
-    const difiere = esAnioActual && delAnio && Math.round(retenidoEnVivo) !== delAnio.montoRetenido;
     const otrosAnios = datos.porAnio.filter((f) => f.anio !== anio);
+    // En el año en curso la tarjeta lee la MISMA ganancia que el resto de la
+    // pantalla (la de hoy) y hace la resta con la regla de hoy, igual que el
+    // servidor al registrar: retenido = mín(ganancia, retención + aportes).
+    // Así no se queda congelada en la cifra del último «Guardar reparto».
+    // Un año cerrado ya no cambia: se muestra tal como quedó registrado.
+    const enVivo = esAnioActual && gananciaEnVivo != null;
+    const vivo = enVivo ? (() => {
+        const ganancia = Math.max(0, Math.round(Number(gananciaEnVivo) || 0));
+        const montoRetenido = Math.min(ganancia, Math.max(0, Math.round(Number(retenidoEnVivo) || 0)));
+        return { ganancia, montoRetenido, aRepartir: ganancia - montoRetenido };
+    })() : null;
+    const cifras = vivo || delAnio;
+    const total = otrosAnios.reduce((s, f) => s + f.montoRetenido, 0) + (cifras ? cifras.montoRetenido : 0);
+    const cuentaEsteAnio = Boolean(delAnio) || Boolean(vivo && vivo.montoRetenido > 0);
+    const nAnios = otrosAnios.length + (cuentaEsteAnio ? 1 : 0);
+    // El registro (lo que se cita en un acta) se pone al día al volver a
+    // guardar el reparto; si ya no coincide con lo de hoy, se dice con sus cifras.
+    const difiere = vivo && delAnio && (vivo.ganancia !== delAnio.ganancia || vivo.montoRetenido !== delAnio.montoRetenido);
 
     return (
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -72,44 +85,49 @@ export default function RetenidoCard({ anio, retenidoEnVivo = 0, refrescar = 0, 
                     <div className="bg-slate-100 rounded-lg p-1.5"><Archive className="h-4 w-4 text-slate-600" /></div>
                     <div>
                         <h3 className="text-sm font-bold text-gray-800">
-                            Total retenido{datos.porAnio.length > 1 && <span className="font-normal text-gray-400"> · todos los años</span>}
+                            Total retenido{nAnios > 1 && <span className="font-normal text-gray-400"> · todos los años</span>}
                         </h3>
-                        <p className="text-[11px] text-gray-500">Lo descontado antes de repartir, tal como quedó registrado.</p>
+                        <p className="text-[11px] text-gray-500">{vivo ? `Lo descontado antes de repartir, con la ganancia de hoy${otrosAnios.length ? ' y lo registrado en años cerrados' : ''}.` : 'Lo descontado antes de repartir, tal como quedó registrado.'}</p>
                     </div>
                 </div>
                 <div className="text-right">
-                    <p className="text-2xl font-black tabular-nums text-slate-800 leading-none">{fmt(datos.totalRetenido)}</p>
+                    <p className="text-2xl font-black tabular-nums text-slate-800 leading-none">{fmt(total)}</p>
                     <p className="text-[10px] text-gray-400 mt-1">
-                        {datos.porAnio.length === 0 ? 'Nada registrado todavía'
-                            : datos.porAnio.length === 1 ? `en ${datos.porAnio[0].anio}`
-                                : `en ${datos.porAnio.length} años`}
+                        {nAnios === 0 ? 'Nada retenido todavía'
+                            : nAnios === 1 ? `en ${cuentaEsteAnio ? anio : otrosAnios[0].anio}`
+                                : `en ${nAnios} años`}
                     </p>
                 </div>
             </div>
 
-            {delAnio ? (
+            {cifras ? (
                 <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2.5">
                     <div className="grid grid-cols-3 gap-2 text-center">
                         <div>
                             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Ganancia {anio}</p>
-                            <p className="text-sm font-black tabular-nums text-gray-800">{fmt(delAnio.ganancia)}</p>
+                            <p className="text-sm font-black tabular-nums text-gray-800">{fmt(cifras.ganancia)}</p>
                         </div>
                         <div>
                             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">− Retenido</p>
-                            <p className="text-sm font-black tabular-nums text-amber-700">{fmt(delAnio.montoRetenido)}</p>
+                            <p className="text-sm font-black tabular-nums text-amber-700">{fmt(cifras.montoRetenido)}</p>
                         </div>
                         <div>
                             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">= Para repartir</p>
-                            <p className="text-sm font-black tabular-nums text-emerald-700">{fmt(delAnio.aRepartir)}</p>
+                            <p className="text-sm font-black tabular-nums text-emerald-700">{fmt(cifras.aRepartir)}</p>
                         </div>
                     </div>
-                    <p className="text-[11px] text-gray-600 mt-2">
-                        <strong>Destino:</strong> {delAnio.destino || <em className="text-gray-400">sin destino escrito</em>}
-                        <span className="text-gray-400"> · {reglaEnTexto(delAnio)} · registrado el {fechaCorta(delAnio.fechaRegistro)}</span>
-                    </p>
+                    {delAnio ? (
+                        <p className="text-[11px] text-gray-600 mt-2">
+                            <strong>Destino:</strong> {delAnio.destino || <em className="text-gray-400">sin destino escrito</em>}
+                            <span className="text-gray-400"> · {reglaEnTexto(delAnio)} · registrado el {fechaCorta(delAnio.fechaRegistro)}</span>
+                        </p>
+                    ) : (
+                        <p className="text-[11px] text-gray-500 mt-2">Cifras de hoy. Aún no hay retención registrada para {anio}: se registra al guardar el reparto.</p>
+                    )}
                     {difiere && (
-                        <p className="text-[11px] text-amber-800 bg-amber-50 rounded-lg px-2 py-1 mt-2">
-                            Con la ganancia y la regla de hoy se retendrían {fmt(retenidoEnVivo)}. El registro se actualiza
+                        <p className="text-[11px] text-slate-600 bg-slate-100 rounded-lg px-2 py-1 mt-2">
+                            En el registro del {fechaCorta(delAnio.fechaRegistro)} quedó una ganancia de {fmt(delAnio.ganancia)} y
+                            {' '}{fmt(delAnio.montoRetenido)} retenidos. Arriba van las cifras de hoy; el registro se pone al día
                             cuando el gerente vuelve a guardar el reparto.
                         </p>
                     )}

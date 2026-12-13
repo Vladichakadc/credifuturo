@@ -440,6 +440,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                             reparto={reparto} />
                         <div className="mt-3">
                             <RetenidoCard anio={periodo.anio} refrescar={retencionesVersion} esAnioActual={periodo.esAnioActual !== false}
+                                gananciaEnVivo={reparto.ganancia}
                                 retenidoEnVivo={(reparto.retenido || 0) + (reparto.totalAporteGeneral || 0)} />
                         </div>
                     </div>
