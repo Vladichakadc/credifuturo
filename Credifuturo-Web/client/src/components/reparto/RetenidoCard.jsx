@@ -25,7 +25,7 @@ const reglaEnTexto = (f) => {
  *
  * Si lo que se ve en vivo (la ganancia del año en curso sigue creciendo, o la
  * regla se cambió sin guardar) ya no coincide con lo registrado, se avisa: el
- * registro se pone al día al volver a guardar el reparto.
+ * registro se pone al día al guardar el reparto o, solo, cuando el gerente abre la pantalla.
  *
  * `refrescar` cambia cuando PanelJunta acaba de registrar una retención, para
  * volver a leer la tabla sin recargar la página.
