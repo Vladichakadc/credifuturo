@@ -16,6 +16,7 @@ const { logSecurityEvent, getClientIp } = require('../services/securityLogger');
 const { getLastActivity } = require('../services/sessionActivity');
 const { verifyFileMagicBytes, sanitizeFilename } = require('../services/fileValidator');
 const { rehacerConcentracion, pesoMayores } = require('../services/concentracionCartera');
+const indicadoresCartera = require('../services/indicadoresCartera');
 
 // --- Funciones de Utilidad ---
 /**
@@ -7444,7 +7445,7 @@ router.get('/executive-stats', async (req, res) => {
 
         const [
             carteraRows, recaudoYtdRows, topDeudores, vencimientos,
-            penetracionRows, ahorroAnio, colocacionAnio, interesesAnio, flujo30Rows
+            penetracionRows, ahorroAnio, colocacionAnio, interesesAnio, flujo30Rows, tasasPrestamo
         ] = await Promise.all([
             // Cartera pendiente: vigente vs vencida (PAR).
             //
@@ -7528,6 +7529,8 @@ router.get('/executive-stats', async (req, res) => {
             q(`SELECT COUNT(*) cuotas, ROUND(SUM(valor_cuota_variable)) valor
                FROM LoanPayments WHERE estado='Pendiente'
                  AND date(fecha_pago_max) BETWEEN date('now') AND date('now','+30 day')`),
+            // Tasa mensual de cada préstamo, para la tasa promedio ponderada por lo que se debe (diferencial vs NU).
+            q(`SELECT id_vm idVm, interes_mensual tasa FROM DisbursedLoans WHERE interes_mensual > 0`),
         ]);
 
         // Clasificación de la cartera con el criterio real de mora (ver la consulta).
@@ -7540,6 +7543,9 @@ router.get('/executive-stats', async (req, res) => {
         // Saldo de cada socio con los mismos descartes: la concentración se mide sobre esta base y no sobre
         // la suma bruta de la consulta de deudores, que incluía huérfanas y cuotas ya pagadas.
         const saldoPorSocio = new Map();
+        // Lo que se debe de cada préstamo (tasa promedio) y la antigüedad de lo vencido (provisión sugerida).
+        const saldoPorPrestamo = new Map();
+        const antiguedad = indicadoresCartera.antiguedadVacia();
 
         for (const c of carteraRows) {
             const valor = Number(c.valor) || 0;
@@ -7555,6 +7561,11 @@ router.get('/executive-stats', async (req, res) => {
             destino.cuotas++; destino.valor += valor;
             const socio = String(c.clientId);
             saldoPorSocio.set(socio, (saldoPorSocio.get(socio) || 0) + valor);
+            const prestamo = String(c.idVm || '').trim();
+            if (prestamo) saldoPorPrestamo.set(prestamo, (saldoPorPrestamo.get(prestamo) || 0) + valor);
+            if (destino === vencida) {
+                indicadoresCartera.sumarAntiguedad(antiguedad, indicadoresCartera.diasVencida(buena, hoyCartera), valor);
+            }
         }
         vigente.valor = Math.round(vigente.valor);
         vencida.valor = Math.round(vencida.valor);
@@ -7576,6 +7587,12 @@ router.get('/executive-stats', async (req, res) => {
         const isAdminReq = req.user?.role === 'admin';
         const deudores = rehacerConcentracion(topDeudores, saldoPorSocio);
         const { suma: top3, pct: top3Pct } = pesoMayores(deudores, carteraTotal, 3);
+        const antiguedadCartera = indicadoresCartera.cerrarAntiguedad(antiguedad);
+        const tasaPrestamo = indicadoresCartera.tasaPonderada(saldoPorPrestamo, tasasPrestamo);
+        // Penetración: socios con saldo real (sin cuotas huérfanas ni ya pagadas), la misma base que la cartera.
+        // Antes contaba a cualquiera con una fila en 'Pendiente', aunque fuera de un préstamo que ya no existe.
+        const penetracionBase = penetracionRows[0] || { conCredito: 0, activos: 0 };
+        const penetracion = { conCredito: deudores.length, activos: penetracionBase.activos || 0 };
 
         res.json({
             generadoEl: new Date().toISOString(),
@@ -7585,6 +7602,9 @@ router.get('/executive-stats', async (req, res) => {
                 vencida: vencida.valor || 0,
                 cuotasPendientes: (vigente.cuotas || 0) + (vencida.cuotas || 0),
                 parPct: carteraTotal > 0 ? +(((vencida.valor || 0) / carteraTotal) * 100).toFixed(1) : 0,
+                // Antigüedad de lo vencido por tramos y la reserva sugerida (más vieja la deuda, más se reserva).
+                antiguedad: antiguedadCartera,
+                provisionSugerida: indicadoresCartera.provisionSugerida(antiguedadCartera),
                 // Lo que quedó fuera del conteo y por qué. Una cifra que baja sin
                 // explicación es tan difícil de defender como una que estaba mal:
                 // con esto, la diferencia contra el dato anterior se puede cuadrar
@@ -7606,7 +7626,8 @@ router.get('/executive-stats', async (req, res) => {
             concentracion: isAdminReq ? deudores : undefined,
             vencimientos,
             flujo30dias: flujo30Rows[0] || { cuotas: 0, valor: 0 },
-            penetracion: penetracionRows[0] || { conCredito: 0, activos: 0 },
+            penetracion,
+            tasaPrestamo,
             series: {
                 ahorroPorAnio: ahorroAnio,
                 colocacionPorAnio: colocacionAnio,

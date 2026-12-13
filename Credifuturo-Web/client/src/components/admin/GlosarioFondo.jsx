@@ -25,8 +25,28 @@ export const TERMINOS = {
     },
     penetracion: {
         titulo: 'Penetración de crédito',
-        texto: 'Qué porcentaje de los socios activos tiene hoy un préstamo vigente. Mide cuántos están usando el beneficio principal de la cooperativa.',
+        texto: 'Qué porcentaje de los socios activos tiene hoy un préstamo vigente con saldo por pagar. No cuenta cuotas de préstamos que ya no existen ni cuotas ya pagadas. Mide cuántos están usando el beneficio principal de la cooperativa.',
         rango: 'No hay un valor "correcto": depende de la etapa del fondo. Un valor bajo indica capacidad de colocación sin usar.',
+    },
+    liquidez: {
+        titulo: 'Liquidez del fondo',
+        texto: 'Qué parte del capital del fondo está en caja (banco más la cuenta NU) y no prestada. Hace falta caja para prestar y atender retiros, pero la plata quieta rinde menos que la prestada.',
+        rango: 'Sana entre el 20% y el 40%. Por debajo del 20% hay poco margen; por encima del 40% hay plata que podría estar rindiendo más en préstamos.',
+    },
+    provision: {
+        titulo: 'Provisión sugerida',
+        texto: 'Una reserva que se aparta de la ganancia por si algunas cuotas vencidas no se recuperan. Mientras más vieja la deuda, más se reserva: nada hasta 30 días, 10% de 31 a 90 días, 50% de 91 a 180 días y 100% después de 180 días. Es una guía inspirada en las reglas de los fondos de empleados, no un asiento contable.',
+        rango: 'Lo ideal es que sea cero. Si crece, conviene gestionar el cobro de las cuotas más viejas.',
+    },
+    rentabilidadAportes: {
+        titulo: 'Rentabilidad sobre aportes',
+        texto: 'La ganancia del fondo en el año dividida entre todo lo que los socios han aportado. Dice cuánto ha rendido cada peso ahorrado. Se muestra también anualizada, para poder leerla igual en marzo que en diciembre.',
+        rango: 'Conviene que supere la inflación y lo que pagaría una cuenta de ahorro.',
+    },
+    diferencial: {
+        titulo: 'Diferencial préstamos vs caja',
+        texto: 'Cuántos puntos más rinde al año un peso prestado a un socio que un peso guardado en la cuenta NU. La tasa de los préstamos es el promedio de las tasas, pesado por lo que se debe de cada uno. El rendimiento de la caja es una estimación con lo que NU ha pagado en el año.',
+        rango: 'Mientras más alto, más conviene prestar la plata quieta en lugar de dejarla en caja.',
     },
     recaudo: {
         titulo: 'Eficiencia de recaudo',

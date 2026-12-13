@@ -57,8 +57,13 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     // definían una paleta —Disponible púrpura, Cartera azul— que contradecía la que
     // sí se pinta en la leyenda del KPI de Capital Total.)
 
-    const riskIndex = total > 0 ? ((mora / total) * 100).toFixed(1) : 0;
+    // Mora medida como cartera en riesgo (PAR): cuotas vencidas sobre todo lo que se le debe al fondo, la misma
+    // regla del veredicto (fondoIndicadores.js). Antes se dividía por el capital, caja incluida.
+    const riskIndex = (prestadoVigente + mora) > 0 ? ((mora / (prestadoVigente + mora)) * 100).toFixed(1) : 0;
     const liquidity = total > 0 ? ((disponible / total) * 100).toFixed(1) : 0;
+    // Banda sana de liquidez: 20% a 40% del capital (ver fondoIndicadores.js).
+    const liqNum = parseFloat(liquidity);
+    const liquidezSana = liqNum >= 20 && liqNum <= 40;
 
 
     // Baselines del año anterior — calculados por el backend desde la BD y AppSettings
@@ -398,22 +403,22 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 {/* KPI 2: Liquidez — paleta semántica: verde = salud financiera, ámbar = atención.
                     En la página unificada la liquidez ya está en el veredicto y en «El fondo hoy». */}
                 {!unificado && (
-                <div className={`relative p-5 flex transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:z-10 flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 ${parseFloat(liquidity) >= 30 ? 'bg-gradient-to-br from-emerald-50 to-white' : 'bg-gradient-to-br from-amber-50 to-white'}`}>
+                <div className={`relative p-5 flex transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:z-10 flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 ${liquidezSana ? 'bg-gradient-to-br from-emerald-50 to-white' : 'bg-gradient-to-br from-amber-50 to-white'}`}>
                     <div className="flex items-center justify-between">
                         <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Liquidez</p>
-                        <div className={`p-1.5 rounded-xl ${parseFloat(liquidity) >= 30 ? 'bg-emerald-100' : 'bg-amber-100'}`}>
-                            <ActivitySquare className={`h-3.5 w-3.5 ${parseFloat(liquidity) >= 30 ? 'text-emerald-600' : 'text-amber-600'}`} />
+                        <div className={`p-1.5 rounded-xl ${liquidezSana ? 'bg-emerald-100' : 'bg-amber-100'}`}>
+                            <ActivitySquare className={`h-3.5 w-3.5 ${liquidezSana ? 'text-emerald-600' : 'text-amber-600'}`} />
                         </div>
                     </div>
                     <p className="text-[26px] font-black text-gray-900 font-mono leading-none">
                         {liquidity}<span className="text-sm font-bold text-gray-400 ml-0.5">%</span>
                     </p>
-                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full self-start ${parseFloat(liquidity) >= 50 ? 'bg-emerald-100 text-emerald-700' : parseFloat(liquidity) >= 30 ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
-                        {parseFloat(liquidity) >= 50 ? '● Óptima' : parseFloat(liquidity) >= 30 ? '● Saludable' : '▲ Ajustada'}
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full self-start ${liquidezSana ? 'bg-emerald-100 text-emerald-700' : liqNum > 40 ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                        {liquidezSana ? '● En la banda sana' : liqNum > 40 ? '● Plata quieta' : '▲ Ajustada'}
                     </span>
                     <div>
                         <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                            <div className={`h-full rounded-full ${parseFloat(liquidity) >= 30 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${liquidity}%` }} />
+                            <div className={`h-full rounded-full ${liquidezSana ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${liquidity}%` }} />
                         </div>
                         <p className="text-[10px] text-gray-500 font-bold mt-1">{pesos(disponible)} disponibles</p>
                     </div>
@@ -1201,8 +1206,10 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     //    al corte del calendario). Antes comparaba el acumulado de los años del filtro contra un año
                     //    completo y decía «nivel 2025» fijo.
                     // Dentro del diagnóstico mandan las cifras del veredicto (mismos nombres, a propósito).
-                    const riskIndex = Number(indFondo.riskIndex || 0).toFixed(1);
+                    // La mora del diagnóstico es la cartera en riesgo (PAR), la misma que mide el veredicto.
+                    const riskIndex = Number(indFondo.parPct || 0).toFixed(1);
                     const liquidity = Number(indFondo.liquidity || 0).toFixed(1);
+                    const nivelLiquidez = indFondo.liquidezNivel || 'sana';
                     const mora = indFondo.mora;
                     const disponible = indFondo.disponible;
                     const rentabilidadActual = indFondo.gananciaYtd;
@@ -1290,7 +1297,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     </div>
                                     <p className="text-[11px] text-gray-600 leading-relaxed">
                                         Préstamos entregados en {baselineAnio + 1}: <strong className="text-gray-900">{pesos(prestamoActual)}</strong>{prestamoPct !== null ? ` (${prestamoPct}% del ritmo de ${baselineAnio})` : ''}.
-                                        Mora actual: <strong className={parseFloat(riskIndex) > 5 ? 'text-red-700' : 'text-gray-900'}>{riskIndex}%</strong> del capital del fondo (<strong>{pesos(mora)}</strong> en cuotas vencidas).
+                                        Mora actual: <strong className={parseFloat(riskIndex) > 5 ? 'text-red-700' : 'text-gray-900'}>{riskIndex}%</strong> de lo que se le debe al fondo (<strong>{pesos(mora)}</strong> en cuotas vencidas).
                                     </p>
                                     <div className={`rounded-lg p-3 mt-auto border ${parseFloat(riskIndex) <= 5 ? 'bg-blue-50 border-blue-100' : 'bg-red-50 border-red-100'}`}>
                                         <p className="text-[11px] font-black uppercase tracking-wider mb-1 text-gray-500">Recomendación</p>
@@ -1358,14 +1365,14 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                 : `Mora en ${riskIndex}% — nivel aceptable. Activar recordatorios a socios con cuotas próximas a vencer.`
                                         },
                                         {
-                                            severity: parseFloat(liquidity) < 30 ? 'high' : parseFloat(liquidity) < 50 ? 'medium' : 'low',
+                                            severity: nivelLiquidez === 'baja' ? 'high' : nivelLiquidez === 'alta' ? 'medium' : 'low',
                                             icon: '💰',
                                             title: 'Gestión de Liquidez',
-                                            action: parseFloat(liquidity) >= 50
-                                                ? `Liquidez alta (${liquidity}%). ${pesos(disponible)} disponibles: es plata que rinde menos en caja que prestada, así que conviene promover nuevos préstamos.`
-                                                : parseFloat(liquidity) >= 30
-                                                ? `Liquidez saludable (${liquidity}%). Continuar aprobando préstamos con normalidad.`
-                                                : `Liquidez ajustada (${liquidity}%). Priorizar cobro antes de aprobar nuevos créditos.`
+                                            action: nivelLiquidez === 'alta'
+                                                ? `Liquidez alta (${liquidity}%, por encima de la banda sana del 20% al 40%). ${pesos(disponible)} disponibles: es plata que rinde menos en caja que prestada, así que conviene promover nuevos préstamos.`
+                                                : nivelLiquidez === 'sana'
+                                                ? `Liquidez sana (${liquidity}%, dentro de la banda del 20% al 40%). Continuar aprobando préstamos con normalidad.`
+                                                : `Liquidez ajustada (${liquidity}%, por debajo del 20%). Priorizar cobro antes de aprobar nuevos créditos.`
                                         },
                                         {
                                             severity: achievement < 80 ? 'high' : achievement < 100 ? 'medium' : 'low',

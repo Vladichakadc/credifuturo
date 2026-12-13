@@ -57,9 +57,9 @@ const CreditoFondo = ({ exec, stats = null, selectedYears = [], loading = false 
     // Cuotas vencidas ÷ cartera activa: el dato que el glosario llama PAR.
     const mora = Number(stats?.moraCarteraEPFiltro) || 0;
     const parPct = ind.carteraActiva > 0 ? (mora / ind.carteraActiva) * 100 : null;
-    // El semáforo sigue la regla del veredicto (mora frente al capital del fondo, ver fondoIndicadores.js) para
-    // que la tarjeta y el diagnóstico no se contradigan; el porcentaje sobre la cartera se muestra como dato.
-    const estadoPar = stats ? (mora > 0 ? 'atencion' : 'ok') : undefined;
+    // El semáforo usa la misma medida que el veredicto (cartera en riesgo, ver fondoIndicadores.js): en verde hasta
+    // el 3%, en amarillo entre el 3% y el 5% (aviso antes de que la señal del veredicto se apague) y en rojo sobre el 5%.
+    const estadoPar = !stats || parPct == null ? undefined : parPct > 5 ? 'alerta' : parPct >= 3 ? 'atencion' : 'ok';
     if (!exec) {
         return <p className="py-6 text-center text-sm text-gray-400">No se pudo cargar la información de crédito.</p>;
     }
@@ -71,6 +71,15 @@ const CreditoFondo = ({ exec, stats = null, selectedYears = [], loading = false 
     const top3 = Number(exec.top3) || 0;
     const top3Pct = exec.top3Pct != null ? Number(exec.top3Pct) || 0 : (cartera.total > 0 ? (top3 / cartera.total) * 100 : 0);
     const nivel = nivelConcentracion(top3Pct);
+    const antig = cartera.antiguedad || null;
+    const provision = Number(cartera.provisionSugerida) || 0;
+    const tramos = antig ? [
+        { clave: 'hasta30', etiqueta: 'Hasta 30 días', reserva: '0%' },
+        { clave: 'de31a90', etiqueta: '31 a 90 días', reserva: '10%' },
+        { clave: 'de91a180', etiqueta: '91 a 180 días', reserva: '50%' },
+        { clave: 'mas180', etiqueta: 'Más de 180 días', reserva: '100%' },
+    ].map((t) => ({ ...t, cuotas: Number(antig[t.clave]?.cuotas) || 0, valor: Number(antig[t.clave]?.valor) || 0 })) : [];
+    const vencidoTotal = tramos.reduce((s, t) => s + t.valor, 0);
     const periodo = selectedYears.length ? selectedYears.join(', ') : 'todos los años';
     const varios = act.porAnio.length > 1;
 
@@ -227,6 +236,40 @@ const CreditoFondo = ({ exec, stats = null, selectedYears = [], loading = false 
                             {pen.conCredito} de {pen.activos} socios activos tienen un préstamo vigente
                         </p>
                     </div>
+
+                    {/* Antigüedad de lo vencido y provisión sugerida */}
+                    {antig && (
+                        <div className="rounded-2xl border border-gray-100 p-4">
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <h4 className="flex items-center gap-2 text-sm font-extrabold text-gray-900">
+                                    <ShieldCheck className="h-4 w-4 text-brand-primary" aria-hidden="true" /> Provisión sugerida <TerminoAyuda termino="provision" />
+                                </h4>
+                                <SelloFijo>Hoy · no cambia con los filtros</SelloFijo>
+                            </div>
+                            {vencidoTotal <= 0 ? (
+                                <p className="py-2 text-sm font-semibold text-emerald-700">No hay cuotas vencidas: no hace falta reservar nada.</p>
+                            ) : (
+                                <>
+                                    <p className="text-2xl font-black text-gray-900 tabular-nums">{pesos(provision)}</p>
+                                    <p className="text-xs font-semibold text-gray-500">
+                                        Lo que conviene apartar de la ganancia por si no se recuperan las cuotas más viejas
+                                    </p>
+                                    <ul className="mt-3 space-y-1.5">
+                                        {tramos.map((t) => (
+                                            <li key={t.clave} className="flex items-center justify-between gap-2 text-xs">
+                                                <span className="text-gray-600">
+                                                    {t.etiqueta} <span className="text-gray-400">· se reserva {t.reserva}</span>
+                                                </span>
+                                                <span className={`font-bold tabular-nums ${t.valor > 0 && (t.clave === 'de91a180' || t.clave === 'mas180') ? 'text-red-700' : 'text-gray-800'}`}>
+                                                    {pesos(t.valor)} <span className="font-semibold text-gray-400">({t.cuotas})</span>
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </>
+                            )}
+                        </div>
+                    )}
 
                     {/* Diversificación de la cartera (anónima) */}
                     <div className="rounded-2xl border border-gray-100 p-4">

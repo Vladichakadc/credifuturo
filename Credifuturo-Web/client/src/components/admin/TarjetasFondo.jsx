@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { PiggyBank, Database, CheckCircle, AlertCircle, TrendingUp, Clock, DollarSign } from 'lucide-react';
+import { PiggyBank, Database, CheckCircle, AlertCircle, TrendingUp, Clock, DollarSign, Percent, Scale } from 'lucide-react';
 import TarjetaInteligente from './TarjetaInteligente';
 import nuLogo from '../../assets/nu-logo.png';
 import { pesos } from '../../utils/pesos';
@@ -8,6 +8,7 @@ import { hoyISO } from '../../utils/fechas';
 import { DIA_LIMITE_AHORRO } from '../../utils/miCuenta';
 import { estadoAhorroMes, indicadoresFondo, pct, textoPct } from '../../utils/nuestroFondo';
 import { actividadCredito } from '../../utils/inteligenciaFiltros';
+import { TerminoAyuda } from './GlosarioFondo';
 
 /**
  * Las tarjetas inteligentes del Panel Principal del administrador, traídas a «Nuestro Fondo» (pedido de Vladi,
@@ -76,14 +77,31 @@ export const TarjetasAhorro = ({ stats, loading = false }) => {
  * año que «Crédito y cartera», así las dos secciones nunca dan cifras distintas); los recargos y la cuenta NU son del
  * año en curso, como la ganancia de abajo.
  */
-export const TarjetasRentabilidad = ({ stats, exec, selectedYears = [], loading = false }) => {
+/** Texto de la rentabilidad sobre aportes: anualizada si ya hay meses suficientes, y frente al año anterior. */
+const textoRentabilidad = (ind) => {
+    const partes = [];
+    if (ind?.rentabilidadAportesAnual != null) partes.push(`${textoPct(ind.rentabilidadAportesAnual, 1)} al ritmo de un año`);
+    if (ind?.rentabilidadAportesPrev != null) partes.push(`${textoPct(ind.rentabilidadAportesPrev, 1)} el año pasado`);
+    partes.push('ganancia del año ÷ lo aportado');
+    return partes.join(' · ');
+};
+
+export const TarjetasRentabilidad = ({ stats, exec, ind = null, selectedYears = [], loading = false }) => {
     const act = useMemo(() => actividadCredito(exec, selectedYears), [exec, selectedYears]);
     if (!stats && !loading) return null;
     const totalIntereses = act.interesesCobrados + act.interesesAgendados;
     const avance = totalIntereses > 0 ? act.interesesCobrados / totalIntereses : null;
     const periodo = selectedYears.length ? selectedYears.join(', ') : 'todos los años';
     const sinExec = !exec;
+    const rent = ind?.rentabilidadAportes ?? null;
+    const rentPrev = ind?.rentabilidadAportesPrev ?? null;
+    const rentAnual = ind?.rentabilidadAportesAnual ?? null;
+    // Verde si al ritmo de un año ya iguala o supera lo del año anterior; amarillo si va por debajo.
+    const estadoRent = rentAnual == null || rentPrev == null ? undefined : rentAnual >= rentPrev ? 'ok' : 'atencion';
+    const dif = ind?.diferencialPuntos ?? null;
+    const estadoDif = dif == null ? undefined : dif >= 10 ? 'ok' : dif > 0 ? 'atencion' : 'alerta';
     return (
+        <div className="space-y-4">
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
             <TarjetaInteligente
                 title="Intereses cobrados"
@@ -117,6 +135,31 @@ export const TarjetasRentabilidad = ({ stats, exec, selectedYears = [], loading 
                 icon={nuLogo}
                 customBg="linear-gradient(135deg, #f7fee7 0%, #ecfccb 100%)"
             />
+        </div>
+        {ind && (
+            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
+                <TarjetaInteligente
+                    title="Rentabilidad sobre aportes"
+                    value={cargando(loading, rent == null ? '—' : textoPct(rent, 1))}
+                    description={rent == null ? 'Aún no hay ganancia del año para medir' : `En lo que va del año · ${textoRentabilidad(ind)}`}
+                    icon={Percent}
+                    color={COLOR_CONCEPTO.ganancia.texto}
+                    estado={estadoRent}
+                    ayuda={<TerminoAyuda termino="rentabilidadAportes" />}
+                />
+                <TarjetaInteligente
+                    title="Diferencial préstamos vs caja"
+                    value={cargando(loading || sinExec, dif == null ? '—' : `${dif > 0 ? '+' : ''}${dif.toFixed(1).replace('.', ',')} puntos`)}
+                    description={dif == null
+                        ? 'Falta la tasa de los préstamos o el rendimiento de la caja para calcularlo'
+                        : `Préstamos ${textoPct(ind.tasaPrestamoAnual, 1)} al año · caja NU ${textoPct(ind.rendimientoCajaAnual, 1)} estimado`}
+                    icon={Scale}
+                    color="text-brand-primary"
+                    estado={estadoDif}
+                    ayuda={<TerminoAyuda termino="diferencial" />}
+                />
+            </div>
+        )}
         </div>
     );
 };

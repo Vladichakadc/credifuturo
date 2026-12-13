@@ -38,8 +38,10 @@ test('cada señal lleva su cifra actual y su referencia', async () => {
     const por = Object.fromEntries(ind.senalesDetalle.map(s => [s.clave, s]));
     assert.equal(por.ahorro.actual, 900);
     assert.equal(por.ahorro.referencia, 1000);
-    assert.equal(por.mora.actual, 2);      // 20 / 1000
+    assert.equal(por.mora.actual, 6.25);   // cartera en riesgo: 20 / (300 + 20)
     assert.equal(por.liquidez.actual, 70); // 700 / 1000
+    assert.equal(por.liquidez.referencia, 20);
+    assert.equal(por.liquidez.referenciaMax, 40);
     assert.equal(por.patrimonio.actual, 1000);
     assert.equal(por.meta.actual, null);   // sin meta del comité
     assert.equal(por.meta.ok, true);
@@ -52,12 +54,48 @@ test('cada señal lleva su cifra actual y su referencia', async () => {
 test('una señal en rojo baja el puntaje y su detalle lo dice', async () => {
     const { computeFondoIndicadores } = await cargar();
     const ind = computeFondoIndicadores({
-        stats: statsBase({ moraCarteraEP: 100, saldoEnBanco: 200, carteraDia: 800 }),
+        stats: statsBase({ moraCarteraEP: 100, saldoEnBanco: 100, carteraDia: 900 }),
         execStats: null, yearCmp: null,
     });
     const por = Object.fromEntries(ind.senalesDetalle.map(s => [s.clave, s]));
-    assert.equal(por.mora.ok, false);      // 10%
-    assert.equal(por.liquidez.ok, false);  // 20%
+    assert.equal(por.mora.ok, false);      // 100 / 1000 = 10%
+    assert.equal(por.liquidez.ok, false);  // 10%, por debajo de la banda
     assert.equal(ind.puntaje, 3);
     assert.equal(ind.veredicto.nivel, 'revisar');
+});
+
+test('la mora del veredicto se mide sobre la cartera y no sobre el capital', async () => {
+    const { computeFondoIndicadores } = await cargar();
+    // Mucha caja: sobre el capital la mora se vería baja (40 / 1000 = 4%), sobre la cartera es 40 / 340.
+    const ind = computeFondoIndicadores({
+        stats: statsBase({ saldoEnBanco: 660, carteraDia: 300, moraCarteraEP: 40 }),
+        execStats: null, yearCmp: null,
+    });
+    assert.ok(Math.abs(ind.parPct - (40 / 340) * 100) < 1e-9);
+    assert.equal(ind.senalesDetalle.find(s => s.clave === 'mora').ok, false);
+});
+
+test('la liquidez está en verde solo dentro de la banda del 20% al 40%', async () => {
+    const { computeFondoIndicadores } = await cargar();
+    const con = (banco, cartera) => computeFondoIndicadores({
+        stats: statsBase({ saldoEnBanco: banco, carteraDia: cartera, moraCarteraEP: 0 }),
+        execStats: null, yearCmp: null,
+    });
+    assert.equal(con(300, 700).liquidezNivel, 'sana');
+    assert.equal(con(300, 700).liquidezEnBanda, true);
+    assert.equal(con(100, 900).liquidezNivel, 'baja');
+    assert.equal(con(600, 400).liquidezNivel, 'alta');
+    assert.equal(con(600, 400).senalesDetalle.find(s => s.clave === 'liquidez').ok, false);
+});
+
+test('la tasa de los préstamos viene del servidor y sin rendimiento de caja no hay diferencial', async () => {
+    const { computeFondoIndicadores } = await cargar();
+    const ind = computeFondoIndicadores({
+        stats: statsBase({ rentabilidadCajaNU: 0 }),
+        execStats: { tasaPrestamo: { mensualPct: 1.5, efectivaAnualPct: 19.6, prestamos: 4 } },
+        yearCmp: null,
+    });
+    assert.equal(ind.tasaPrestamoAnual, 19.6);
+    assert.equal(ind.rendimientoCajaAnual, null);
+    assert.equal(ind.diferencialPuntos, null);
 });
