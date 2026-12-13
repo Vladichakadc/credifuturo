@@ -1,125 +1,87 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import api from '../../config/api';
 import {
-    RefreshCw, CreditCard, Inbox, Download, X, Hash, TrendingUp,
-    Calendar, Calculator, Wallet, Layers, ChevronLeft, ChevronRight, Activity
+    RefreshCw, CreditCard, Download, Hash, CalendarClock, CheckCircle2, AlertTriangle,
+    CircleDollarSign, TrendingUp, Percent, ChevronDown, ChevronUp, Landmark, ListChecks,
 } from 'lucide-react';
-import { Button } from '../../components/ui/Button';
-import { Card, CardContent } from '../../components/ui/Card';
 import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
 import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, Cell, PieChart, Pie } from 'recharts';
 import AmortizacionCredito from '../../components/user/AmortizacionCredito';
+import CalendarioPagos from '../../components/user/CalendarioPagos';
 import EstadoPrestamosSection from '../../components/EstadoPrestamosSection';
 import { pesos } from '../../utils/pesos';
+import { hoyISO } from '../../utils/fechas';
+import { COLOR_CONCEPTO, COLOR_MARCA } from '../../utils/graficos';
+import { Medidor } from '../../components/charts/ChartKit';
 import MultiSelect from '../../components/ui/MultiSelect';
-import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
-import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
+import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
+import {
+    resumenCreditos, filtrarCreditos, estadoCuota, fechaCuota, ETIQUETA_ESTADO_CUOTA, tasaEfectivaAnual, idDe, esPrestamoVivo,
+} from '../../utils/misCreditos';
 
-const fmtCOP = pesos;
-const fmtCorto = pesos;
+// «Mis Créditos» — rediseño del 13 dic 2026.
+//
+// Antes eran dos pestañas («Mis Préstamos» y «Estado de Cuotas») que mostraban los mismos créditos desde dos lados
+// y repetían cifras: la banda de arriba, las tarjetas de cada pestaña y el bloque verde de «Total desembolsado» decían
+// lo mismo con nombres distintos (Cartera activa / Cartera activa + intereses, Recaudo total / Total recaudo…). Ahora
+// es una sola vista, porque las preguntas del socio (¿cuánto debo?, ¿cuándo pago?, ¿estoy al día?) necesitan los
+// préstamos y sus cuotas juntos:
+//   1. Filtros arriba (todos de selección múltiple, Limpiar siempre presente).
+//   2. Cuatro tarjetas que contestan esas preguntas: Deuda vigente · Próxima cuota · Estado de pagos · Avance.
+//   3. Indicadores: total desembolsado, intereses pagados, intereses por pagar y tasa vigente.
+//   4. «Mis préstamos»: una tarjeta por crédito con su avance; «Ver cuotas» filtra la tabla de abajo.
+//   5. Gráficas: cómo se paga cada crédito y cuánto toca pagar los próximos 12 meses.
+//   6. «Estado de cuotas»: la tabla de cuotas con su comprobante (columna Soporte, PR 152).
+// Las cifras salen de utils/misCreditos.js (probado en server/tests/misCreditos.test.js), con la misma deuda de
+// services/deuda.js. `?tab=cuotas` (enlace viejo de /dashboard/payments) sigue sirviendo: baja a la tabla de cuotas.
 
-const LOAN_BAR_COLORS = ['#166534', '#fbbf24', '#1a7a42', '#d97706', '#2d9652', '#f5c518', '#052e16'];
+const AZUL = COLOR_CONCEPTO.prestamo.hex;
+const ORO = COLOR_MARCA.oro;
+const VERDE = COLOR_MARCA.primario;
 
-const LoanBarTooltip = ({ active, payload, label }) => {
-    if (!active || !payload?.length) return null;
+const pct = (r, dec = 0) => `${(Math.max(0, Number(r) || 0) * 100).toFixed(dec).replace('.', ',')} %`;
+
+/** Estado del préstamo con ícono y palabra (nunca solo color). */
+const EstadoPrestamo = ({ value }) => {
+    const v = String(value || 'Sin estado').trim();
+    const vivo = esPrestamoVivo({ estado: v });
+    const cancelado = v.toLowerCase() === 'cancelado';
+    const cls = vivo ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : cancelado ? 'bg-gray-100 text-gray-600 ring-gray-200' : 'bg-amber-50 text-amber-800 ring-amber-200';
+    const Icono = vivo ? CreditCard : cancelado ? CheckCircle2 : CalendarClock;
     return (
-        <div className="bg-white border border-gray-100 rounded-xl shadow-lg px-4 py-3 text-sm">
-            <p className="font-bold text-gray-700 mb-1">{label}</p>
-            <p className="font-semibold" style={{ color: payload[0]?.fill }}>{fmtCOP(payload[0].value)}</p>
-        </div>
-    );
-};
-
-const TABLE_COLUMNS = [
-    { key: 'idVm', label: 'ID Crédito', align: 'center', minWidth: '100px', highlight: true },
-    { key: 'estado', label: 'Estado', align: 'center', minWidth: '110px', isBadge: true },
-    { key: 'fechaPrestamo', label: 'Desembolso', align: 'center', minWidth: '120px', isDate: true },
-    { key: 'valorPrestado', label: 'Capital Prestado', align: 'right', minWidth: '130px', isCurrency: true },
-    { key: 'saldoPendiente', label: 'Saldo Insoluto', align: 'right', minWidth: '130px', isCurrency: true, isComputed: true },
-    { key: 'cuotas', label: '# Cuotas', align: 'center', minWidth: '80px', isNumber: true },
-    { key: 'avance', label: '% Avance', align: 'center', minWidth: '120px', isProgress: true },
-    { key: 'interesMensual', label: 'Tasa m.', align: 'right', minWidth: '90px', isPercent: true },
-    { key: 'costoFinanciero', label: 'Costo Financiero', align: 'right', minWidth: '130px', isCurrency: true, isComputed: true },
-    { key: 'banco', label: 'Banco', align: 'left', minWidth: '120px' },
-    { key: 'observaciones', label: 'Observaciones', align: 'left', minWidth: '160px' },
-];
-
-const LoanStatusBadge = ({ value }) => {
-    if (!value) return <span className="text-gray-400 text-xs italic">—</span>;
-    const normalized = value.trim().toLowerCase();
-    const colorMap = {
-        'activo': 'bg-emerald-100 text-emerald-800 ring-emerald-200',
-        'desembolsado': 'bg-emerald-100 text-emerald-800 ring-emerald-200',
-        'pendiente': 'bg-amber-100 text-amber-800 ring-amber-200',
-        'cancelado': 'bg-red-100 text-red-700 ring-red-200',
-        'mora': 'bg-amber-100 text-amber-800 ring-amber-200',
-    };
-    const dotMap = {
-        'activo': 'bg-emerald-500',
-        'desembolsado': 'bg-emerald-500',
-        'pendiente': 'bg-amber-500',
-        'cancelado': 'bg-red-500',
-        'mora': 'bg-amber-500',
-    };
-    const ring = colorMap[normalized] || 'bg-gray-100 text-gray-700 ring-gray-200';
-    const dot = dotMap[normalized] || 'bg-gray-400';
-
-    return (
-        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold tracking-wide ring-1 ${ring}`}>
-            <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${dot}`} />
-            {value}
+        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${cls}`}>
+            <Icono className="h-3 w-3" aria-hidden="true" /> {cancelado ? 'Pagado' : v}
         </span>
     );
 };
 
-const CellValue = ({ column, value }) => {
-    if (column.isBadge) return <LoanStatusBadge value={value} />;
-    if (column.isDate) return <span className="tabular-nums text-gray-700">{formatDate(value)}</span>;
-    if (column.isProgress) {
-        const pct = typeof value === 'number' ? Math.max(0, Math.min(100, value)) : 0;
-        const isComplete = pct >= 99.5;
-        return (
-            <div className="flex items-center gap-2">
-                <div className="flex-1 bg-gray-100 rounded-full h-1.5 overflow-hidden min-w-[60px]">
-                    <div
-                        className={`h-1.5 rounded-full transition-all duration-500 ${isComplete ? 'bg-emerald-500' : pct >= 50 ? 'bg-emerald-400' : 'bg-amber-400'}`}
-                        style={{ width: `${pct}%` }}
-                    />
-                </div>
-                <span className="text-[10px] font-bold tabular-nums text-gray-600 w-9 text-right">{pct.toFixed(0)}%</span>
-            </div>
-        );
-    }
-    if (value === null || value === undefined || value === '') return <span className="text-gray-300 text-xs italic">—</span>;
-    if (column.isCurrency) {
-        const num = parseFloat(value);
-        if (isNaN(num)) return <span className="text-gray-300 text-xs italic">—</span>;
-        const isZero = num === 0;
-        return <span className={`font-medium tabular-nums ${column.key === 'saldoPendiente' && num > 0 ? 'text-amber-700' : isZero ? 'text-gray-400' : 'text-gray-900'}`}>{pesos(num)}</span>;
-    }
-    if (column.isPercent) {
-        const num = parseFloat(value);
-        if (!isNaN(num)) return <span className="tabular-nums text-gray-700">{(num * 100).toFixed(2)}%</span>;
-    }
-    if (column.isNumber) return <span className="tabular-nums text-gray-700">{value}</span>;
-    if (column.highlight) return <span className="font-bold text-emerald-800">{value}</span>;
-    return <span className="text-gray-700">{value}</span>;
+/** Una tarjeta de cifra con el estilo del fondo (blanca, etiqueta en versalitas, cifra en negro). */
+const Tarjeta = ({ etiqueta, icono: Icono, valor, sub, children, acento = 'text-gray-900', className = '' }) => (
+    <div className={`bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex flex-col gap-1 ${className}`}>
+        <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">{etiqueta}</p>
+            {Icono && <Icono className="h-4 w-4 text-gray-400" aria-hidden="true" />}
+        </div>
+        {valor !== undefined && <p className={`text-xl font-black tabular-nums leading-tight ${acento}`}>{valor}</p>}
+        {sub && <p className="text-[11px] text-gray-500 leading-snug">{sub}</p>}
+        {children}
+    </div>
+);
+
+const textoDias = (dias) => {
+    if (dias === null || dias === undefined) return '';
+    if (dias === 0) return 'vence hoy';
+    if (dias === 1) return 'vence mañana';
+    if (dias > 0) return `en ${dias} días`;
+    return `venció hace ${-dias} día${dias === -1 ? '' : 's'}`;
 };
 
-const ESTADO_COLORS = {
-    'Vigente': '#166534', 'Cancelado': '#94a3b8', 'Activo': '#1a7a42',
-    'Pendiente': '#fbbf24', 'Mora': '#ef4444', 'Sin estado': '#cbd5e1'
-};
-
-const TABS = [
-    { key: 'prestamos', label: 'Mis Préstamos', icon: CreditCard },
-    { key: 'cuotas', label: 'Estado de Cuotas', icon: Activity },
-];
+const variantesGrupo = { hidden: {}, visible: { transition: { staggerChildren: 0.06 } } };
+const variantesItem = { hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.16, 1, 0.3, 1] } } };
 
 const MisCreditosPage = () => {
     const { esVisible } = useVisibilidad();
@@ -130,23 +92,25 @@ const MisCreditosPage = () => {
     const nombre = !user?.name ? '' : `${user.name} ${user.surname1 || ''} ${user.surname2 || ''}`.trim();
 
     const { toast } = useUi();
-    const [searchParams, setSearchParams] = useSearchParams();
-    const initialTab = searchParams.get('tab') === 'cuotas' ? 'cuotas' : 'prestamos';
-    const [activeTab, setActiveTab] = useState(initialTab);
+    const [searchParams] = useSearchParams();
+    const irACuotas = searchParams.get('tab') === 'cuotas';
+    const refCuotas = useRef(null);
 
     const [loans, setLoans] = useState([]);
     const [payments, setPayments] = useState([]);
     const [tasaAsignada, setTasaAsignada] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [filterEstado, setFilterEstado] = useState('');
-    // Años de desembolso marcados (selección múltiple); [] = todos.
-    const [filterAnio, setFilterAnio] = useState([]);
-    const [currentPage, setCurrentPage] = useState(1);
-    const ITEMS_PER_PAGE = 25;
+    const [verCancelados, setVerCancelados] = useState(false);
 
-    useEffect(() => { setCurrentPage(1); }, [searchTerm, filterEstado, filterAnio]);
+    // Filtros (selección múltiple; [] = sin filtro). Los tres primeros eligen préstamos; los dos últimos, cuotas.
+    const [fPrestamos, setFPrestamos] = useState([]);
+    const [fEstados, setFEstados] = useState([]);
+    const [fAnios, setFAnios] = useState([]);
+    const [fEstadosCuota, setFEstadosCuota] = useState([]);
+    const [fAniosCuota, setFAniosCuota] = useState([]);
+
+    const hoy = hoyISO();
 
     // Descarga el soporte (comprobante) de una cuota propia. Pasa por la API con el token
     // del socio; el servidor solo entrega soportes de cuotas suyas.
@@ -168,11 +132,6 @@ const MisCreditosPage = () => {
         }
     }, [toast]);
 
-    const changeTab = (key) => {
-        setActiveTab(key);
-        setSearchParams(key === 'cuotas' ? { tab: 'cuotas' } : {}, { replace: true });
-    };
-
     const fetchAll = useCallback(async () => {
         setLoading(true);
         setError(null);
@@ -183,13 +142,12 @@ const MisCreditosPage = () => {
                 api.get('/admin/my/loan-capacity'),
             ]);
             if (loanRes.status === 'fulfilled' && loanRes.value.data?.ok) {
-                setLoans(loanRes.value.data.data);
+                setLoans(loanRes.value.data.data || []);
             } else {
                 throw new Error(loanRes.value?.data?.error || 'Error del servidor al cargar préstamos');
             }
             setPayments(payRes.status === 'fulfilled' && payRes.value.data?.ok ? (payRes.value.data.data || []) : []);
-            // Tasa mensual actual que el comité tiene fijada para este socio (no es un
-            // promedio histórico: es la tasa vigente, la misma que usa el Simulador).
+            // Tasa mensual (en %) que el comité tiene fijada hoy para este socio: la misma del Simulador.
             setTasaAsignada(capRes.status === 'fulfilled' ? (capRes.value.data?.tasaAsignada ?? null) : null);
         } catch (err) {
             setError(err.message || 'Error al conectar');
@@ -201,159 +159,95 @@ const MisCreditosPage = () => {
 
     useEffect(() => { fetchAll(); }, [fetchAll]);
 
-    const estadoOptions = useMemo(() =>
-        [...new Set(loans.map(l => l.estado?.trim()).filter(Boolean))].sort(),
-        [loans]);
+    // Enlace viejo «Estado de Cuotas» (?tab=cuotas): ya no hay pestañas; se baja a la tabla de cuotas.
+    useEffect(() => {
+        if (!loading && irACuotas) refCuotas.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, [loading, irACuotas]);
 
-    const anioOptions = useMemo(() => {
-        const years = loans
-            .map(l => {
-                if (!l.fechaPrestamo) return null;
-                const d = new Date(l.fechaPrestamo);
-                return isNaN(d.getTime()) ? null : d.getFullYear().toString();
-            })
-            .filter(Boolean);
-        return [...new Set(years)].sort((a, b) => b - a);
-    }, [loans]);
+    // Cada cuota lleva el estado REAL de su préstamo (la copia que trae la cuota se queda vieja). La gráfica
+    // «Cómo se paga tu crédito» lo necesita: sin esto no salía nunca en esta página.
+    const paymentsConEstado = useMemo(() => {
+        const estadoPorId = new Map(loans.map((l) => [idDe(l), l.estado]));
+        return payments.map((p) => ({ ...p, estadoPrestamoVivo: estadoPorId.get(idDe(p)) ?? p.estadoPrestamo }));
+    }, [loans, payments]);
 
-    const filteredLoans = useMemo(() => {
-        let result = loans;
-        if (searchTerm.trim()) {
-            const term = searchTerm.toLowerCase().trim();
-            result = result.filter(l =>
-                (l.idVm && l.idVm.toLowerCase().includes(term)) ||
-                (l.estado && l.estado.toLowerCase().includes(term)) ||
-                (l.banco && l.banco.toLowerCase().includes(term))
-            );
-        }
-        if (filterEstado) {
-            const term = filterEstado.trim().toLowerCase();
-            result = result.filter(l => (l.estado || '').trim().toLowerCase() === term);
-        }
-        if (filterAnio.length) {
-            const marcados = filterAnio.map(String);
-            result = result.filter(l => {
-                if (!l.fechaPrestamo) return false;
-                const d = new Date(l.fechaPrestamo);
-                if (isNaN(d.getTime())) return false;
-                return marcados.includes(d.getFullYear().toString());
-            });
-        }
-        return result;
-    }, [loans, searchTerm, filterEstado, filterAnio]);
+    // ── Opciones de los filtros ──
+    const opcionesPrestamo = useMemo(() => [...loans]
+        .sort((a, b) => String(b.fechaPrestamo || '').localeCompare(String(a.fechaPrestamo || '')))
+        .map((l) => ({ value: idDe(l), label: idDe(l) || '—', hint: `${l.estado || 'Sin estado'} · ${pesos(l.valorPrestado)}` }))
+        .filter((o) => o.value), [loans]);
+    const opcionesEstado = useMemo(() => [...new Set(loans.map((l) => String(l.estado || '').trim() || 'Sin estado'))].sort()
+        .map((e) => ({ value: e, label: e })), [loans]);
+    const opcionesAnio = useMemo(() => [...new Set(loans.map((l) => String(l.fechaPrestamo || '').slice(0, 4)).filter((a) => /^\d{4}$/.test(a)))]
+        .sort((a, b) => b.localeCompare(a)).map((a) => ({ value: a, label: a })), [loans]);
+    const opcionesEstadoCuota = ['por_pagar', 'vencida', 'pagada'].map((k) => ({ value: k, label: ETIQUETA_ESTADO_CUOTA[k] }));
+    const opcionesAnioCuota = useMemo(() => [...new Set(payments.map((p) => fechaCuota(p).slice(0, 4)).filter(Boolean))]
+        .sort((a, b) => b.localeCompare(a)).map((a) => ({ value: a, label: a })), [payments]);
 
-    const hasActiveFilters = contarFiltros(searchTerm, filterEstado, filterAnio) > 0;
+    const activos = contarFiltros(fPrestamos, fEstados, fAnios, fEstadosCuota, fAniosCuota);
+    const hayFiltrosCuota = contarFiltros(fEstadosCuota, fAniosCuota) > 0;
+    const limpiar = () => { setFPrestamos([]); setFEstados([]); setFAnios([]); setFEstadosCuota([]); setFAniosCuota([]); };
 
-    // Las cuotas siguen a los préstamos filtrados: una cuota pasa si su préstamo (idVm) pasó los filtros.
-    // Así las tarjetas de cartera/recaudo/cuotas, la amortización y la pestaña «Estado de Cuotas»
-    // cuentan lo mismo que la tabla de préstamos.
-    const filteredPayments = useMemo(() => {
-        if (!hasActiveFilters) return payments;
-        const ids = new Set(filteredLoans.map(l => String(l.idVm ?? '').trim()).filter(Boolean));
-        return payments.filter(p => ids.has(String(p.idVm ?? '').trim()));
-    }, [payments, filteredLoans, hasActiveFilters]);
+    const filtrado = useMemo(() => filtrarCreditos(loans, paymentsConEstado, {
+        prestamos: fPrestamos, estados: fEstados, anios: fAnios, estadosCuota: fEstadosCuota, aniosCuota: fAniosCuota,
+    }, hoy), [loans, paymentsConEstado, fPrestamos, fEstados, fAnios, fEstadosCuota, fAniosCuota, hoy]);
+    const r = useMemo(() => resumenCreditos(filtrado.loans, filtrado.payments, hoy), [filtrado, hoy]);
+    const vivosIds = useMemo(() => new Set(r.filas.filter((f) => f.vivo).map((f) => f.idVm)), [r]);
+    const filasVivas = r.filas.filter((f) => f.vivo);
+    const filasCerradas = r.filas.filter((f) => !f.vivo);
+    const mostrarCerradas = verCancelados || filasVivas.length === 0;
 
-    // Todas las cifras del módulo salen del conjunto filtrado (pedido del gerente, 12 dic 2026).
-    const loanStats = useMemo(() => {
-        const loans = filteredLoans;
-        const totalPrestado = loans.reduce((acc, l) => acc + parseFloat(l.valorPrestado || 0), 0);
-        const cuotasTotal = loans.reduce((acc, l) => acc + (parseInt(l.cuotas) || 0), 0);
-        const vigentes = loans.filter(l => (l.estado || '').toLowerCase().includes('vigente') || (l.estado || '').toLowerCase().includes('activ'));
-        const saldoPendienteAprox = vigentes.reduce((acc, l) => acc + parseFloat(l.saldoPendiente || l.valorPrestado || 0), 0);
-        const ticketPromedio = loans.length > 0 ? totalPrestado / loans.length : 0;
-        const plazoPromedio = loans.length > 0 ? cuotasTotal / loans.length : 0;
-        const tasaPromedio = loans.length > 0
-            ? loans.reduce((s, l) => s + parseFloat(l.interesMensual || 0), 0) / loans.length * 100
-            : 0;
-        const costoFinancieroTotal = vigentes.reduce((acc, l) => {
-            const cap = parseFloat(l.valorPrestado || 0);
-            const tasa = parseFloat(l.interesMensual || 0);
-            const n = parseInt(l.cuotas) || 0;
-            return acc + cap * tasa * ((n + 1) / 2);
-        }, 0);
-        const teaAprox = tasaPromedio > 0 ? (Math.pow(1 + tasaPromedio / 100, 12) - 1) * 100 : 0;
-
-        const estadoMap = {};
-        loans.forEach(l => {
-            const k = (l.estado || 'Sin estado').trim() || 'Sin estado';
-            estadoMap[k] = (estadoMap[k] || 0) + 1;
-        });
-        const estadoDonut = Object.entries(estadoMap).map(([name, value]) => ({ name, value }));
-
-        const barData = loans
-            .filter(l => l.idVm && parseFloat(l.valorPrestado || 0) > 0)
-            .sort((a, b) => (a.idVm || '').localeCompare(b.idVm || '', undefined, { numeric: true }))
-            .map(l => ({ id: l.idVm, valor: parseFloat(l.valorPrestado || 0), estado: l.estado || '' }));
-
-        return { totalPrestado, count: loans.length, barData, vigentesCount: vigentes.length, saldoPendienteAprox, ticketPromedio, plazoPromedio, tasaPromedio, teaAprox, costoFinancieroTotal, estadoDonut };
-    }, [filteredLoans]);
-
-    // Resumen combinado para el hero — se ve sin importar la pestaña activa.
-    const resumen = useMemo(() => {
-        const payments = filteredPayments;
-        const carteraActiva = payments
-            .filter(p => (p.estado || '').trim().toLowerCase() === 'pendiente')
-            .reduce((s, p) => s + parseFloat(p.valorCuotaVariable || 0), 0);
-        const totalRecaudo = payments
-            .filter(p => (p.estado || '').trim().toLowerCase() === 'pago')
-            .reduce((s, p) => s + parseFloat(p.valorCuotaPago || 0), 0);
-        const cuotasPagadas = payments.filter(p => (p.estado || '').trim().toLowerCase() === 'pago').length;
-        return { carteraActiva, totalRecaudo, cuotasPagadas, cuotasTotal: payments.length };
-    }, [filteredPayments]);
-
-    const clearFilters = () => { setSearchTerm(''); setFilterEstado(''); setFilterAnio([]); setCurrentPage(1); };
+    const verCuotasDe = (idVm) => {
+        setFPrestamos([idVm]);
+        setTimeout(() => refCuotas.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    };
 
     const handleExport = () => {
-        if (activeTab === 'prestamos') {
-            if (filteredLoans.length === 0) { toast.error('No hay datos para exportar.'); return; }
-            const dataToExport = filteredLoans.map(l => ({
-                'ID_VM': l.idVm, 'Estado': l.estado, 'Fecha Préstamo': formatDate(l.fechaPrestamo),
-                'Valor Prestado': l.valorPrestado, '# Cuotas': l.cuotas, 'Interés Mensual': l.interesMensual,
-                'Banco': l.banco, 'Observaciones': l.observaciones
-            }));
-            const ws = XLSX.utils.json_to_sheet(dataToExport);
-            darFormatoPesos(ws, ['Valor Prestado']);
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'Mis Préstamos');
-            XLSX.writeFile(wb, 'Mis_Prestamos.xlsx');
-        } else {
-            if (filteredPayments.length === 0) { toast.error('No hay datos para exportar.'); return; }
-            const dataToExport = filteredPayments.map(p => ({
-                'ID Pago': p.externalId, 'Préstamo': p.idVm, 'Cuota #': p.itemQuantity, 'Estado': p.estado,
-                'Fecha Máx': formatDate(p.fechaPagoMax), 'Valor Cuota': p.valorCuotaVariable,
-                'Valor Pagado': p.valorCuotaPago, 'Intereses': p.valorInteresesAmortizados, 'Saldo Final': p.saldoFinal,
-            }));
-            const ws = XLSX.utils.json_to_sheet(dataToExport);
-            darFormatoPesos(ws, ['Valor Cuota', 'Valor Pagado', 'Intereses', 'Saldo Final']);
-            const wb = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(wb, ws, 'Mis Pagos');
-            XLSX.writeFile(wb, 'Mis_Pagos.xlsx');
-        }
+        if (!filtrado.loans.length && !filtrado.cuotas.length) { toast.error('No hay datos para exportar.'); return; }
+        const hojaPrestamos = XLSX.utils.json_to_sheet(r.filas.map((f) => ({
+            'Préstamo': f.idVm, 'Estado': f.estado, 'Desembolso': formatDate(f.fechaPrestamo),
+            'Valor prestado': f.prestado, 'Capital pagado': f.capitalPagado, 'Capital pendiente': f.capitalPendiente,
+            'Intereses pagados': f.interesesPagados, 'Intereses por pagar': f.interesesPorPagar, 'Deuda (capital + intereses)': f.deuda,
+            'Cuotas pagadas': f.cuotasPagadas, 'Cuotas': f.cuotasTotal, 'Avance capital': Math.round(f.avance * 1000) / 10,
+            'Tasa mensual (%)': Math.round(f.tasaMensual * 10000) / 100, 'Última cuota': formatDate(f.fechaFin),
+            'Banco': f.banco, 'Observaciones': f.observaciones,
+        })));
+        darFormatoPesos(hojaPrestamos, ['Valor prestado', 'Capital pagado', 'Capital pendiente', 'Intereses pagados', 'Intereses por pagar', 'Deuda (capital + intereses)']);
+        const hojaCuotas = XLSX.utils.json_to_sheet(filtrado.cuotas.map((p) => ({
+            'ID Pago': p.externalId, 'Préstamo': p.idVm, 'Cuota #': p.itemQuantity,
+            'Estado': ETIQUETA_ESTADO_CUOTA[estadoCuota(p, hoy)], 'Fecha máx. pago': formatDate(p.fechaPagoMax),
+            'Valor cuota': p.valorCuotaVariable, 'Valor pagado': p.valorCuotaPago, 'Intereses': p.valorInteresesAmortizados, 'Saldo final': p.saldoFinal,
+        })));
+        darFormatoPesos(hojaCuotas, ['Valor cuota', 'Valor pagado', 'Intereses', 'Saldo final']);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, hojaPrestamos, 'Préstamos');
+        XLSX.utils.book_append_sheet(wb, hojaCuotas, 'Cuotas');
+        XLSX.writeFile(wb, 'Mis_Creditos.xlsx');
         toast.success('Exportado exitosamente');
     };
 
     if (error) return <div className="p-8 text-center text-red-500">{error}</div>;
 
-    const kpiContainerVariants = { hidden: {}, visible: { transition: { staggerChildren: 0.06 } } };
-    const kpiItemVariants = { hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.16, 1, 0.3, 1] } } };
+    const sinDatos = !loading && loans.length === 0 && payments.length === 0;
+    const tasaMensual = tasaAsignada != null ? Number(tasaAsignada) / 100 : null;
+
+    // Estado de pagos: ícono + palabra; el rojo de mora solo cuando hay algo vencido.
+    const estadoPagos = {
+        sin_deuda: { palabra: 'Sin deuda', icono: CheckCircle2, color: 'text-gray-700', sub: r.prestamos ? 'Ningún préstamo vigente con saldo.' : 'No tienes préstamos.' },
+        al_dia: { palabra: 'Al día', icono: CheckCircle2, color: 'text-emerald-700', sub: 'Ninguna cuota vencida.' },
+        vencido: { palabra: 'Vencido', icono: AlertTriangle, color: 'text-red-700', sub: `${r.vencido.n} cuota${r.vencido.n !== 1 ? 's' : ''} vencida${r.vencido.n !== 1 ? 's' : ''} por ${pesos(r.vencido.monto)}.` },
+    }[r.estadoPagos];
 
     return (
         <div className="space-y-6">
-            {/* La presentación de esta pantalla (nombre, para qué sirve y qué
-                contiene) la pinta ahora PageHeroRuta desde el layout, igual que
-                en el resto del sistema — ver utils/paginasInfo.js. Aquí solo
-                quedan las cifras, y bajan al cuerpo: dentro de un encabezado de
-                presentación eran las únicas de todo el sistema. */}
-
-            {/* ── FILTROS ── arriba de todo: mandan sobre las tarjetas, las gráficas,
-                la tabla y también la pestaña «Estado de Cuotas» (sus cuotas son las de
-                los préstamos que pasan el filtro). Exportar y Actualizar van con ellos. */}
+            {/* ── FILTROS ── arriba de todo y de selección múltiple. Préstamo, estado y año de desembolso eligen los
+                créditos (y las cuotas los siguen); estado y año de la cuota solo recortan la tabla de cuotas. */}
             <BarraFiltros
-                activos={contarFiltros(searchTerm, filterEstado, filterAnio)}
-                onLimpiar={clearFilters}
-                nota={hasActiveFilters && !loading
-                    ? `${filteredLoans.length} de ${loans.length} préstamo${loans.length !== 1 ? 's' : ''} · ${filteredPayments.length} de ${payments.length} cuota${payments.length !== 1 ? 's' : ''}`
-                    : undefined}
+                activos={activos}
+                onLimpiar={limpiar}
+                nota={!loading && (activos > 0
+                    ? `${filtrado.loans.length} de ${loans.length} préstamo${loans.length !== 1 ? 's' : ''} · ${filtrado.cuotas.length} de ${payments.length} cuota${payments.length !== 1 ? 's' : ''}${hayFiltrosCuota ? ' · los filtros de cuota solo cambian la tabla de cuotas' : ''}`
+                    : undefined)}
                 acciones={<>
                     <button
                         type="button"
@@ -373,397 +267,169 @@ const MisCreditosPage = () => {
                     </button>
                 </>}
             >
-                <CampoBusqueda
-                    value={searchTerm}
-                    onChange={setSearchTerm}
-                    placeholder="Buscar (Id VM, estado, banco)…"
-                    label="Buscar en mis préstamos"
-                />
-                <FiltroSelect label="Estado" value={filterEstado} onChange={setFilterEstado} options={estadoOptions} icon={Layers} />
-                {/* Selección múltiple: se pueden marcar varios años de desembolso; vacío = todos. */}
-                <MultiSelect label="Año desembolso" selected={filterAnio}
-                    onChange={(v) => setFilterAnio([...v].map(String))}
-                    options={anioOptions.map(y => ({ value: y, label: y }))} />
+                <MultiSelect label="Préstamo" icon={Hash} searchable selected={fPrestamos} onChange={(v) => setFPrestamos([...v].map(String))} options={opcionesPrestamo} />
+                <MultiSelect label="Estado del préstamo" icon={CreditCard} selected={fEstados} onChange={(v) => setFEstados([...v].map(String))} options={opcionesEstado} />
+                <MultiSelect label="Año desembolso" selected={fAnios} onChange={(v) => setFAnios([...v].map(String))} options={opcionesAnio} />
+                <MultiSelect label="Estado de la cuota" icon={ListChecks} selected={fEstadosCuota} onChange={(v) => setFEstadosCuota([...v].map(String))} options={opcionesEstadoCuota} />
+                <MultiSelect label="Año de la cuota" icon={CalendarClock} selected={fAniosCuota} onChange={(v) => setFAniosCuota([...v].map(String))} options={opcionesAnioCuota} />
             </BarraFiltros>
-            {esVisible('misCreditos.kpis') && !loading && (loans.length > 0 || payments.length > 0) && (
-                <motion.div
-                    initial="hidden"
-                    animate="visible"
-                    variants={kpiContainerVariants}
-                    className="grid grid-cols-2 lg:grid-cols-4 gap-3"
-                >
-                    {[
-                        { label: 'Total Desembolsado', value: fmtCorto(loanStats.totalPrestado), sub: `${loanStats.count} préstamo${loanStats.count !== 1 ? 's' : ''}`, icon: '💰' },
-                        { label: 'Cartera Activa', value: fmtCorto(resumen.carteraActiva), sub: 'cuotas pendientes', icon: '📊' },
-                        { label: 'Recaudo Total', value: fmtCorto(resumen.totalRecaudo), sub: 'cuotas pagadas', icon: '✅' },
-                        { label: 'Cuotas', value: `${resumen.cuotasPagadas}/${resumen.cuotasTotal}`, sub: 'pagadas del total', icon: '🎯' },
-                    ].map(m => (
-                        <motion.div
-                            key={m.label}
-                            variants={kpiItemVariants}
-                            className="bg-white rounded-2xl border border-gray-200 shadow-sm px-3.5 py-3 flex items-center gap-3"
-                        >
-                            <span className="text-xl leading-none flex-shrink-0">{m.icon}</span>
-                            <div className="min-w-0">
-                                <div className="text-[9px] font-black uppercase tracking-widest text-gray-400 truncate">{m.label}</div>
-                                <div className="text-base font-black text-gray-900 tabular-nums truncate">{m.value}</div>
-                                <div className="text-[9px] text-gray-400 truncate">{m.sub}</div>
-                            </div>
-                        </motion.div>
-                    ))}
-                </motion.div>
-            )}
 
-            {/* ── PESTAÑAS ──
-                Van pegadas al contenido que conmutan, que es donde se las busca.
-                «Exportar» (que exporta lo que muestra la pestaña activa, ya filtrado)
-                y «Actualizar» viven en la barra de filtros de arriba.
-                En móvil las pestañas hacen scroll horizontal en vez de partirse. */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white rounded-2xl border border-gray-200 shadow-sm p-2 sm:p-2.5">
-                <div className="relative inline-flex bg-gray-100 rounded-xl p-1 overflow-x-auto no-scrollbar">
-                    {TABS.map(tab => {
-                        const Icon = tab.icon;
-                        const isActive = activeTab === tab.key;
-                        return (
-                            <button key={tab.key} onClick={() => changeTab(tab.key)}
-                                aria-current={isActive ? 'page' : undefined}
-                                className={`relative flex items-center gap-2 px-3.5 sm:px-5 py-2 rounded-lg text-[13px] sm:text-sm font-bold whitespace-nowrap transition-colors duration-200 min-h-[40px] ${isActive ? 'text-brand-dark' : 'text-gray-500 hover:text-gray-800'}`}>
-                                {isActive && (
-                                    <motion.div
-                                        layoutId="misCreditosActivePill"
-                                        className="absolute inset-0 bg-white rounded-lg shadow-sm ring-1 ring-gray-200"
-                                        transition={{ type: 'spring', stiffness: 500, damping: 34 }}
-                                    />
-                                )}
-                                <span className="relative z-10 flex items-center gap-2">
-                                    <Icon className="h-4 w-4" />
-                                    {tab.label}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-
-            {/* ── CONTENIDO POR PESTAÑA ── */}
-            <AnimatePresence mode="wait">
-                <motion.div
-                    key={activeTab}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                >
-                {loading ? (
-                    <div className="p-12 text-center text-gray-400 animate-pulse">Cargando...</div>
-                ) : activeTab === 'cuotas' ? (
-                    filteredPayments.length === 0 ? (
-                        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center text-gray-500">
-                            {hasActiveFilters && payments.length > 0
-                                ? 'Ninguna cuota corresponde a los préstamos que pasan los filtros.'
-                                : 'No tienes pagos de préstamos registrados.'}
-                        </div>
-                    ) : (
-                        <EstadoPrestamosSection payments={filteredPayments} loans={filteredLoans} loading={loading} socioName={nombre} descargarSoporte={descargarSoporte} />
-                    )
-                ) : (
-                    <div className="space-y-6">
-                        {/* KPI Row */}
-                        {loans.length > 0 && (
-                            <motion.div initial="hidden" animate="visible" variants={kpiContainerVariants} className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                <motion.div variants={kpiItemVariants} whileHover={{ y: -3 }}>
-                                    <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-                                        <div className="p-4">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">Saldo Pendiente</p>
-                                                <Wallet className="h-4 w-4 text-amber-600" />
-                                            </div>
-                                            <p className="text-xl font-black text-amber-700 tabular-nums leading-tight">{fmtCOP(loanStats.saldoPendienteAprox)}</p>
-                                            <p className="text-[10px] text-gray-500 mt-1 leading-tight">Capital por amortizar en créditos vigentes</p>
-                                        </div>
-                                    </Card>
-                                </motion.div>
-                                <motion.div variants={kpiItemVariants} whileHover={{ y: -3 }}>
-                                    <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-                                        <div className="p-4">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">Ticket Promedio</p>
-                                                <Calculator className="h-4 w-4 text-emerald-700" />
-                                            </div>
-                                            <p className="text-xl font-black text-emerald-800 tabular-nums leading-tight">{fmtCOP(loanStats.ticketPromedio)}</p>
-                                            <p className="text-[10px] text-gray-500 mt-1 leading-tight">Monto promedio por crédito desembolsado</p>
-                                        </div>
-                                    </Card>
-                                </motion.div>
-                                <motion.div variants={kpiItemVariants} whileHover={{ y: -3 }}>
-                                    <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-                                        <div className="p-4">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">Plazo Promedio</p>
-                                                <Calendar className="h-4 w-4 text-emerald-500" />
-                                            </div>
-                                            <p className="text-xl font-black text-emerald-600 tabular-nums leading-tight">{loanStats.plazoPromedio.toFixed(1)} <span className="text-sm font-bold">cuotas</span></p>
-                                            <p className="text-[10px] text-gray-500 mt-1 leading-tight">Duración media en meses por crédito</p>
-                                        </div>
-                                    </Card>
-                                </motion.div>
-                                <motion.div variants={kpiItemVariants} whileHover={{ y: -3 }}>
-                                    <Card className="border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-                                        <div className="p-4">
-                                            <div className="flex items-center justify-between mb-2">
-                                                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-500">{tasaAsignada != null ? 'Tasa Actual' : 'Tasa Promedio'}</p>
-                                                <TrendingUp className="h-4 w-4 text-amber-500" />
-                                            </div>
-                                            <p className="text-xl font-black text-amber-700 tabular-nums leading-tight">{(tasaAsignada != null ? tasaAsignada : loanStats.tasaPromedio).toFixed(2)}<span className="text-sm font-bold">% m</span></p>
-                                            <p className="text-[10px] text-gray-500 mt-1 leading-tight">{tasaAsignada != null ? `Tasa mensual vigente definida por el comité${hasActiveFilters ? ' · no cambia con los filtros' : ''}` : 'Interés mensual promedio del portafolio (sin tasa vigente definida)'}</p>
-                                        </div>
-                                    </Card>
-                                </motion.div>
+            {loading ? (
+                <div className="p-12 text-center text-gray-400 animate-pulse">Cargando...</div>
+            ) : sinDatos ? (
+                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center text-gray-500">No tienes préstamos registrados.</div>
+            ) : (
+                <>
+                    {/* ── LO PRINCIPAL ── cuánto debo, cuándo pago, si estoy al día y cuánto llevo. */}
+                    {esVisible('misCreditos.kpis') && (
+                        <motion.div initial="hidden" animate="visible" variants={variantesGrupo} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            <motion.div variants={variantesItem}>
+                                <div className="h-full rounded-2xl shadow-md p-4 relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${COLOR_MARCA.profundo} 0%, ${COLOR_MARCA.primario} 55%, #1a7a42 100%)` }}>
+                                    <div className="absolute top-3 right-3 rounded-xl p-1.5" style={{ backgroundColor: 'rgba(251,191,36,0.2)' }}>
+                                        <Landmark className="h-5 w-5" style={{ color: COLOR_MARCA.dorado }} aria-hidden="true" />
+                                    </div>
+                                    <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: '#86efac' }}>Deuda vigente</p>
+                                    <p className="text-2xl font-black text-white tabular-nums leading-tight mt-1">{pesos(r.deuda.total)}</p>
+                                    <p className="text-[11px] mt-1 leading-snug" style={{ color: '#bbf7d0' }}>
+                                        Capital {pesos(r.deuda.capital)} + intereses {pesos(r.deuda.intereses)}{r.deuda.abonado > 0 ? ` − abonado ${pesos(r.deuda.abonado)}` : ''}
+                                    </p>
+                                    <p className="text-[10px] mt-1" style={{ color: '#86efac' }}>
+                                        {r.vivos} préstamo{r.vivos !== 1 ? 's' : ''} vigente{r.vivos !== 1 ? 's' : ''}{r.estimado ? ' · uno sin cuotas cargadas: se cuenta por lo prestado' : ''}
+                                    </p>
+                                </div>
                             </motion.div>
-                        )}
+                            <motion.div variants={variantesItem}>
+                                <Tarjeta className="h-full" etiqueta="Próxima cuota" icono={CalendarClock}
+                                    valor={r.proxima ? pesos(r.proxima.valor) : '—'}
+                                    acento={r.proxima && r.proxima.dias < 0 ? 'text-red-700' : 'text-gray-900'}
+                                    sub={r.proxima
+                                        ? `${formatDate(r.proxima.fecha)} · ${textoDias(r.proxima.dias)} · préstamo ${r.proxima.idVm}`
+                                        : 'No tienes cuotas por pagar.'} />
+                            </motion.div>
+                            <motion.div variants={variantesItem}>
+                                <Tarjeta className="h-full" etiqueta="Estado de pagos" sub={estadoPagos.sub}>
+                                    <p className={`flex items-center gap-2 text-xl font-black leading-tight ${estadoPagos.color}`}>
+                                        <estadoPagos.icono className="h-5 w-5" aria-hidden="true" /> {estadoPagos.palabra}
+                                    </p>
+                                </Tarjeta>
+                            </motion.div>
+                            <motion.div variants={variantesItem}>
+                                <Tarjeta className="h-full" etiqueta="Avance del capital" icono={TrendingUp}
+                                    valor={r.avance === null ? '—' : pct(r.avance)}
+                                    sub={r.avance === null ? 'Sin préstamos vigentes.' : `Has devuelto ${pesos(r.capitalPagadoVivo)} de ${pesos(r.prestadoVivo)} prestados.`}>
+                                    {r.avance !== null && <div className="mt-1"><Medidor etiqueta="Avance del capital" ratio={r.avance} color={VERDE} sinTexto /></div>}
+                                </Tarjeta>
+                            </motion.div>
+                        </motion.div>
+                    )}
 
+                    {/* ── INDICADORES ── lo que el crédito te ha costado y te va a costar, y la tasa de hoy. */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <Tarjeta etiqueta="Total desembolsado" icono={CircleDollarSign} valor={pesos(r.totalDesembolsado)}
+                            sub={`${r.prestamos} préstamo${r.prestamos !== 1 ? 's' : ''}${activos > 0 ? ' con los filtros' : ' en total'} · ${r.cuotasPagadas} de ${r.cuotasTotal} cuotas pagadas`} />
+                        <Tarjeta etiqueta="Intereses pagados" icono={CheckCircle2} valor={pesos(r.interesesPagados)} sub="Lo que ya pagaste en intereses (cuotas pagadas)." />
+                        <Tarjeta etiqueta="Intereses por pagar" icono={CalendarClock} valor={pesos(r.interesesPorPagar)} sub="Intereses de las cuotas que faltan en tus préstamos vigentes." />
+                        <Tarjeta etiqueta="Tasa vigente" icono={Percent}
+                            valor={tasaMensual != null ? `${(tasaMensual * 100).toFixed(2).replace('.', ',')} % m.v.` : '—'}
+                            sub={tasaMensual != null
+                                ? `${pct(tasaEfectivaAnual(tasaMensual), 1)} efectivo anual · la fija el comité para tus próximos créditos; no cambia con los filtros.`
+                                : 'El comité no tiene una tasa fijada para ti.'} />
+                    </div>
 
-                        {/* Análisis económico avanzado */}
-                        {loans.length > 0 && loanStats.vigentesCount > 0 && (
-                            <Card className="border border-amber-200 shadow-sm bg-gradient-to-br from-amber-50/40 to-white">
-                                <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    <div>
-                                        <div className="flex items-center justify-between mb-1">
-                                            <p className="text-[10px] font-bold uppercase tracking-widest text-amber-800">Costo Financiero Total Proyectado</p>
-                                            <Calculator className="h-4 w-4 text-amber-500" />
+                    {/* ── MIS PRÉSTAMOS ── una tarjeta por crédito: vigentes primero; los pagados, plegados. */}
+                    <section aria-label="Mis préstamos" className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <h2 className="text-lg font-bold text-brand-primary flex items-center gap-2"><CreditCard className="h-5 w-5" /> Mis préstamos</h2>
+                            {filasVivas.length > 0 && filasCerradas.length > 0 && (
+                                <button type="button" onClick={() => setVerCancelados((v) => !v)}
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-gray-600 hover:text-gray-900">
+                                    {verCancelados ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                                    {verCancelados ? 'Ocultar' : 'Ver'} {filasCerradas.length} préstamo{filasCerradas.length !== 1 ? 's' : ''} pagado{filasCerradas.length !== 1 ? 's' : ''} o cerrado{filasCerradas.length !== 1 ? 's' : ''}
+                                </button>
+                            )}
+                        </div>
+                        {r.filas.length === 0 ? (
+                            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center text-gray-500">Ningún préstamo pasa los filtros.</div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                                {[...filasVivas, ...(mostrarCerradas ? filasCerradas : [])].map((f) => (
+                                    <article key={f.idVm || f.fechaPrestamo} className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex flex-col gap-3">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div>
+                                                <p className="text-sm font-black text-emerald-900">Préstamo {f.idVm || '—'}</p>
+                                                <p className="text-[11px] text-gray-500">Desembolso {formatDate(f.fechaPrestamo)} · {pesos(f.prestado)}</p>
+                                            </div>
+                                            <EstadoPrestamo value={f.estado} />
                                         </div>
-                                        <p className="text-2xl font-black text-amber-800 tabular-nums leading-tight">{fmtCOP(loanStats.costoFinancieroTotal)}</p>
-                                        <p className="text-[10px] text-gray-600 mt-1 leading-snug">
-                                            Total estimado de intereses que pagarás sobre {loanStats.vigentesCount} crédito(s) vigentes hasta su finalización (cálculo por sistema francés).
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <div className="flex items-center justify-between mb-1">
-                                            <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-900">Tasa Efectiva Anual (aprox.)</p>
-                                            <TrendingUp className="h-4 w-4 text-emerald-700" />
+                                        <div>
+                                            <div className="flex items-baseline justify-between text-xs">
+                                                <span className="text-gray-600">Capital devuelto</span>
+                                                <span className="font-semibold text-gray-900 tabular-nums">{pct(f.avance)}</span>
+                                            </div>
+                                            <div className="mt-1"><Medidor etiqueta={`Capital devuelto del préstamo ${f.idVm}`} ratio={f.avance} color={VERDE} sinTexto /></div>
                                         </div>
-                                        <p className="text-2xl font-black text-emerald-900 tabular-nums leading-tight">{loanStats.teaAprox.toFixed(2)}<span className="text-base">%</span></p>
-                                        <p className="text-[10px] text-gray-600 mt-1 leading-snug">
-                                            Capitalización mensual de tu tasa promedio ({loanStats.tasaPromedio.toFixed(2)}% m). Sirve como comparable frente a otros productos financieros.
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <div className="flex items-center justify-between mb-1">
-                                            <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-700">Relación Costo / Capital</p>
-                                            <Layers className="h-4 w-4 text-emerald-500" />
-                                        </div>
-                                        <p className="text-2xl font-black text-emerald-700 tabular-nums leading-tight">
-                                            {loanStats.totalPrestado > 0 ? ((loanStats.costoFinancieroTotal / loanStats.totalPrestado) * 100).toFixed(1) : '0'}<span className="text-base">%</span>
-                                        </p>
-                                        <p className="text-[10px] text-gray-600 mt-1 leading-snug">
-                                            Por cada $100 prestados, pagas aprox. ${loanStats.totalPrestado > 0 ? ((loanStats.costoFinancieroTotal / loanStats.totalPrestado) * 100).toFixed(1) : '0'} en intereses sobre la vida del crédito.
-                                        </p>
-                                    </div>
-                                </div>
-                            </Card>
-                        )}
-
-                        {/* Donut por estado */}
-                        {loans.length > 0 && loanStats.estadoDonut.length > 1 && (
-                            <Card className="border border-gray-100 shadow-sm">
-                                <div className="px-5 pt-4 pb-3 border-b border-gray-50 flex items-center gap-2">
-                                    <Layers className="h-4 w-4 text-emerald-600" />
-                                    <h3 className="text-sm font-bold text-gray-700">Composición del Portafolio</h3>
-                                </div>
-                                <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-                                    <div style={{ height: 200 }}>
-                                        <ResponsiveContainer width="100%" height="100%">
-                                            <PieChart>
-                                                <Pie data={loanStats.estadoDonut} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={2}>
-                                                    {loanStats.estadoDonut.map((e, i) => <Cell key={i} fill={ESTADO_COLORS[e.name] || LOAN_BAR_COLORS[i % LOAN_BAR_COLORS.length]} />)}
-                                                </Pie>
-                                                <Tooltip formatter={(v) => `${v} crédito(s)`} />
-                                            </PieChart>
-                                        </ResponsiveContainer>
-                                    </div>
-                                    <div className="space-y-2">
-                                        {loanStats.estadoDonut.map((e, i) => {
-                                            const pct = ((e.value / loanStats.count) * 100).toFixed(0);
-                                            return (
-                                                <div key={e.name} className="flex items-center justify-between text-sm">
-                                                    <span className="flex items-center gap-2">
-                                                        <span className="w-3 h-3 rounded-full" style={{ background: ESTADO_COLORS[e.name] || LOAN_BAR_COLORS[i % LOAN_BAR_COLORS.length] }} />
-                                                        <span className="text-gray-700 font-medium">{e.name}</span>
-                                                    </span>
-                                                    <span className="text-gray-500">
-                                                        <span className="font-bold text-gray-800">{e.value}</span>
-                                                        <span className="text-xs ml-1">({pct}%)</span>
-                                                    </span>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            </Card>
-                        )}
-
-                        {/* Total + gráfico por préstamo */}
-                        {loans.length > 0 && (
-                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                                <div className="lg:col-span-1 flex flex-col gap-4">
-                                    <Card className="overflow-hidden border-0 shadow-md" style={{ background: 'linear-gradient(135deg, #052e16 0%, #166534 55%, #1a7a42 100%)' }}>
-                                        <div className="p-6 relative">
-                                            <div className="absolute top-4 right-4 rounded-xl p-2" style={{ backgroundColor: 'rgba(251,191,36,0.2)' }}>
-                                                <CreditCard className="h-6 w-6" style={{ color: '#fbbf24' }} />
+                                        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                                            <div><dt className="text-gray-500">Debes hoy</dt><dd className="font-semibold text-gray-900 tabular-nums">{f.vivo ? pesos(f.deuda) : '—'}</dd></div>
+                                            <div><dt className="text-gray-500">Cuotas pagadas</dt><dd className="font-semibold text-gray-900 tabular-nums">{f.cuotasPagadas} de {f.cuotasTotal}</dd></div>
+                                            <div>
+                                                <dt className="flex items-center gap-1 text-gray-500"><span className="h-2 w-2 rounded-sm" style={{ background: AZUL }} />Capital pendiente</dt>
+                                                <dd className="font-semibold text-gray-900 tabular-nums">{pesos(f.capitalPendiente)}</dd>
                                             </div>
-                                            <p className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: '#86efac' }}>Total Desembolsado</p>
-                                            <p className="text-3xl font-bold text-white tabular-nums leading-tight">{fmtCOP(loanStats.totalPrestado)}</p>
-                                            <div className="h-px bg-white/15 my-3" />
-                                            <div className="flex items-center gap-1.5 text-sm" style={{ color: '#86efac' }}>
-                                                <Hash className="h-3.5 w-3.5" />
-                                                {loanStats.count} {loanStats.count === 1 ? 'préstamo' : 'préstamos'} {hasActiveFilters ? 'con los filtros' : 'en total'}
+                                            <div>
+                                                <dt className="flex items-center gap-1 text-gray-500"><span className="h-2 w-2 rounded-sm" style={{ background: ORO }} />Intereses pagados</dt>
+                                                <dd className="font-semibold text-gray-900 tabular-nums">{pesos(f.interesesPagados)}</dd>
                                             </div>
-                                        </div>
-                                    </Card>
-                                    {loanStats.barData.length > 0 && (
-                                        <Card className="border border-gray-100 shadow-sm">
-                                            <div className="px-4 pt-4 pb-2 border-b border-gray-50">
-                                                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Detalle por Préstamo</p>
-                                            </div>
-                                            <div className="p-3 space-y-2">
-                                                {loanStats.barData.map((d, i) => (
-                                                    <div key={d.id} className="flex items-center justify-between text-sm">
-                                                        <span className="flex items-center gap-2">
-                                                            <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: LOAN_BAR_COLORS[i % LOAN_BAR_COLORS.length] }} />
-                                                            <span className="text-gray-600 font-medium">{d.id}</span>
-                                                        </span>
-                                                        <span className="font-semibold text-gray-800 tabular-nums">{fmtCOP(d.valor)}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </Card>
-                                    )}
-                                </div>
-                                <Card className="lg:col-span-2 border border-gray-100 shadow-sm overflow-hidden">
-                                    <div className="px-5 pt-5 pb-3 border-b border-gray-50 flex items-center gap-2">
-                                        <TrendingUp className="h-4 w-4" style={{ color: '#166534' }} />
-                                        <h3 className="text-sm font-bold text-gray-700">Valor Desembolsado por ID Préstamo</h3>
-                                    </div>
-                                    <div className="p-5">
-                                        {loanStats.barData.length === 0 ? (
-                                            <div className="h-40 flex items-center justify-center text-gray-400 text-sm">Sin datos</div>
-                                        ) : (
-                                            <div style={{ height: loanStats.barData.length <= 2 ? 160 : 220 }}>
-                                                <ResponsiveContainer width="100%" height="100%">
-                                                    <BarChart data={loanStats.barData} margin={{ top: 40, right: 16, left: 8, bottom: 4 }} barSize={loanStats.barData.length <= 4 ? 44 : 32}>
-                                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                                                        <XAxis dataKey="id" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 11, fontWeight: 600 }} />
-                                                        <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9ca3af', fontSize: 10 }} tickFormatter={pesos} width={80} />
-                                                        <Tooltip content={<LoanBarTooltip />} cursor={{ fill: '#f0fdf4' }} />
-                                                        <Bar dataKey="valor" radius={[6, 6, 0, 0]}>
-                                                            {loanStats.barData.map((_, i) => <Cell key={i} fill={LOAN_BAR_COLORS[i % LOAN_BAR_COLORS.length]} />)}
-                                                            <LabelList dataKey="valor" content={<EtiquetaBarraPesos tamano={10} peso={700} color="#374151" cuantos={loanStats.barData.length} />} />
-                                                        </Bar>
-                                                    </BarChart>
-                                                </ResponsiveContainer>
-                                            </div>
+                                            <div><dt className="text-gray-500">Tasa</dt><dd className="font-semibold text-gray-900 tabular-nums">{f.tasaMensual > 0 ? `${(f.tasaMensual * 100).toFixed(2).replace('.', ',')} % m.v.` : '—'}</dd></div>
+                                            <div><dt className="text-gray-500">Última cuota</dt><dd className="font-semibold text-gray-900 tabular-nums">{f.fechaFin ? formatDate(f.fechaFin) : '—'}</dd></div>
+                                        </dl>
+                                        {f.vivo && f.proxima && (
+                                            <p className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs ${f.vencido.n > 0 ? 'bg-red-50 text-red-800' : 'bg-gray-50 text-gray-700'}`}>
+                                                {f.vencido.n > 0 ? <AlertTriangle className="h-3.5 w-3.5 text-red-600" aria-hidden="true" /> : <CalendarClock className="h-3.5 w-3.5 text-gray-500" aria-hidden="true" />}
+                                                {f.vencido.n > 0
+                                                    ? `Vencido: ${pesos(f.vencido.monto)} en ${f.vencido.n} cuota${f.vencido.n !== 1 ? 's' : ''}`
+                                                    : `Próxima: ${pesos(f.proxima.valor)} el ${formatDate(f.proxima.fecha)}`}
+                                            </p>
                                         )}
-                                    </div>
-                                </Card>
+                                        {f.estimado && <p className="text-[11px] text-amber-800">Aún no tiene cuotas cargadas: el saldo se cuenta por lo prestado.</p>}
+                                        {(f.banco || f.observaciones) && (
+                                            <p className="text-[11px] text-gray-500 truncate" title={[f.banco, f.observaciones].filter(Boolean).join(' · ')}>
+                                                {[f.banco, f.observaciones].filter(Boolean).join(' · ')}
+                                            </p>
+                                        )}
+                                        <button type="button" onClick={() => verCuotasDe(f.idVm)} disabled={!f.idVm}
+                                            className="mt-auto inline-flex h-8 items-center justify-center gap-1.5 rounded-xl border border-brand-primary/30 text-xs font-semibold text-brand-primary hover:bg-brand-primary/10 disabled:opacity-50">
+                                            <ListChecks className="h-3.5 w-3.5" /> Ver cuotas
+                                        </button>
+                                    </article>
+                                ))}
                             </div>
                         )}
+                    </section>
 
-                        <AmortizacionCredito payments={filteredPayments} />
+                    {/* ── GRÁFICAS ── */}
+                    {vivosIds.size > 0 && (
+                        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                            <AmortizacionCredito payments={filtrado.payments} />
+                            <CalendarioPagos payments={filtrado.payments} vivos={vivosIds} hoy={hoy} />
+                        </div>
+                    )}
 
-                        {/* Tabla */}
-                        {filteredLoans.length === 0 ? (
-                            <Card><CardContent className="p-12 text-center">
-                                <Inbox className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                                <p className="text-gray-500">{hasActiveFilters && loans.length > 0 ? 'Ningún préstamo coincide con los filtros.' : 'No tienes préstamos registrados.'}</p>
-                                {hasActiveFilters && loans.length > 0 && (
-                                    <Button variant="ghost" size="sm" onClick={clearFilters} className="mt-3 gap-1.5 text-gray-500 hover:text-gray-700">
-                                        <X className="h-3.5 w-3.5" /> Limpiar filtros
-                                    </Button>
-                                )}
-                            </CardContent></Card>
-                        ) : (() => {
-                            const enriched = filteredLoans.map(l => {
-                                const cap = parseFloat(l.valorPrestado || 0);
-                                const tasa = parseFloat(l.interesMensual || 0);
-                                const cuotas = parseInt(l.cuotas) || 0;
-                                const saldo = parseFloat(l.saldoPendiente || 0);
-                                const isCancelado = (l.estado || '').toLowerCase().includes('cancel');
-                                const avance = isCancelado ? 100 : (cap > 0 ? Math.max(0, Math.min(100, ((cap - saldo) / cap) * 100)) : 0);
-                                const costoFinanciero = cap * tasa * ((cuotas + 1) / 2);
-                                return { ...l, avance, costoFinanciero, saldoPendiente: isCancelado ? 0 : saldo };
-                            });
-                            const totalPages = Math.max(1, Math.ceil(enriched.length / ITEMS_PER_PAGE));
-                            const startIdx = (currentPage - 1) * ITEMS_PER_PAGE;
-                            const paginated = enriched.slice(startIdx, startIdx + ITEMS_PER_PAGE);
-                            const totals = enriched.reduce((a, r) => ({
-                                valorPrestado: a.valorPrestado + parseFloat(r.valorPrestado || 0),
-                                saldoPendiente: a.saldoPendiente + parseFloat(r.saldoPendiente || 0),
-                                cuotas: a.cuotas + (parseInt(r.cuotas) || 0),
-                                costoFinanciero: a.costoFinanciero + r.costoFinanciero,
-                            }), { valorPrestado: 0, saldoPendiente: 0, cuotas: 0, costoFinanciero: 0 });
-                            const avgAvance = enriched.length > 0 ? enriched.reduce((s, r) => s + r.avance, 0) / enriched.length : 0;
-                            return (
-                                <Card className="overflow-hidden border border-gray-100 shadow-sm">
-                                    <div className="table-container max-h-[70vh] overflow-y-auto">
-                                        <table className="premium-table">
-                                            <thead>
-                                                <tr className="bg-emerald-700 text-white">
-                                                    {TABLE_COLUMNS.map(col => (
-                                                        <th key={col.key} className="sticky top-0 z-10 bg-emerald-700" style={{ textAlign: col.align, minWidth: col.minWidth }}>{col.label}</th>
-                                                    ))}
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {paginated.map((loan, idx) => {
-                                                    const isCancelado = (loan.estado || '').toLowerCase().includes('cancel');
-                                                    return (
-                                                        <tr key={loan.id} className={`transition-colors duration-150 ${isCancelado ? 'bg-gray-50/50 opacity-75' : idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/70'} hover:bg-emerald-50`}>
-                                                            {TABLE_COLUMNS.map(col => (
-                                                                <td key={col.key} style={{ textAlign: col.align, minWidth: col.minWidth }}>
-                                                                    <CellValue column={col} value={loan[col.key]} />
-                                                                </td>
-                                                            ))}
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                            <tfoot>
-                                                <tr className="bg-emerald-50 font-bold text-emerald-900 border-t-2 border-emerald-200">
-                                                    <td className="px-3 py-2 text-[10px] uppercase tracking-widest" colSpan={3}>Totales · {enriched.length} crédito(s)</td>
-                                                    <td className="px-3 py-2 text-right tabular-nums">{pesos(totals.valorPrestado)}</td>
-                                                    <td className="px-3 py-2 text-right tabular-nums text-amber-700">{pesos(totals.saldoPendiente)}</td>
-                                                    <td className="px-3 py-2 text-center tabular-nums">{totals.cuotas}</td>
-                                                    <td className="px-3 py-2 text-center text-[10px]">prom. {avgAvance.toFixed(0)}%</td>
-                                                    <td className="px-3 py-2"></td>
-                                                    <td className="px-3 py-2 text-right tabular-nums text-amber-700">{pesos(totals.costoFinanciero)}</td>
-                                                    <td className="px-3 py-2" colSpan={2}></td>
-                                                </tr>
-                                            </tfoot>
-                                        </table>
-                                    </div>
-                                    {totalPages > 1 && (
-                                        <div className="flex justify-between items-center gap-2 p-3 border-t border-gray-100 bg-gray-50/50">
-                                            <span className="text-xs text-gray-500">Mostrando <strong className="text-emerald-700">{startIdx + 1}–{Math.min(startIdx + ITEMS_PER_PAGE, enriched.length)}</strong> de <strong>{enriched.length}</strong> crédito(s)</span>
-                                            <div className="flex items-center gap-2">
-                                                <Button variant="ghost" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>
-                                                    <ChevronLeft className="h-4 w-4 mr-1" /> Anterior
-                                                </Button>
-                                                <span className="text-xs text-gray-600 font-medium">
-                                                    Página <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">{currentPage}</span> de {totalPages}
-                                                </span>
-                                                <Button variant="ghost" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
-                                                    Siguiente <ChevronRight className="h-4 w-4 ml-1" />
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </Card>
-                            );
-                        })()}
+                    {/* ── ESTADO DE CUOTAS ── la tabla de cuotas (antes era otra pestaña), con su comprobante. */}
+                    <div ref={refCuotas} id="cuotas" className="scroll-mt-4">
+                        {filtrado.cuotas.length === 0 ? (
+                            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center text-gray-500">
+                                {activos > 0 && payments.length > 0 ? 'Ninguna cuota pasa los filtros.' : 'No tienes cuotas registradas.'}
+                            </div>
+                        ) : (
+                            <EstadoPrestamosSection
+                                payments={filtrado.cuotas} loans={filtrado.loans} loading={false} socioName={nombre}
+                                descargarSoporte={descargarSoporte} sinTarjetas sinFiltros
+                                title="Estado de cuotas"
+                                subtitle={`${filtrado.cuotas.length} cuota${filtrado.cuotas.length !== 1 ? 's' : ''}${activos > 0 ? ' con los filtros' : ''} · ordena con un clic en cada columna · «Soporte» descarga tu comprobante`} />
+                        )}
                     </div>
-                )}
-                </motion.div>
-            </AnimatePresence>
+                </>
+            )}
         </div>
     );
 };

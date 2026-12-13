@@ -107,9 +107,9 @@ export const PAGINAS_INFO = {
         titulo: 'Mis Créditos',
         descripcion: 'Tus préstamos con el fondo y el estado de cada cuota, en un solo lugar.',
         encontraras: [
-            'Los préstamos que te han desembolsado y su saldo pendiente',
-            'El estado de cada cuota: pagada, pendiente o en mora',
-            'El costo financiero de tus créditos y la exportación a Excel',
+            'Cuánto debes hoy, tu próxima cuota y si estás al día',
+            'Cada préstamo con su avance y los intereses pagados y por pagar',
+            'Tus próximos pagos mes a mes y el estado de cada cuota, con su comprobante',
         ],
     },
     '/dashboard/loan-capacity': {

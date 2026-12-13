@@ -137,10 +137,10 @@ export const SECCIONES = [
     },
     {
         id: 'misCreditos.kpis',
-        titulo: 'Cifras del encabezado de Mis Créditos',
+        titulo: 'Tarjetas principales de Mis Créditos',
         ubicacion: 'Mis Créditos (vista del socio)',
-        detalle: 'Total desembolsado · Cartera activa · Recaudo total · Cuotas pagadas, las cuatro cifras dentro de la banda verde.',
-        motivo: 'Son las únicas cifras que quedan dentro de un encabezado de presentación; el resto del sistema las lleva en el cuerpo de la página. Ocultarlas deja el encabezado puramente informativo, y las mismas cifras siguen más abajo en las tarjetas del detalle.',
+        detalle: 'Deuda vigente · Próxima cuota · Estado de pagos · Avance del capital, las cuatro tarjetas de arriba (la primera en verde).',
+        motivo: 'Contestan lo que el socio busca primero (cuánto debe, cuándo paga, si está al día). Ocultarlas deja la página con los indicadores, las tarjetas por préstamo, las gráficas y la tabla de cuotas, que siguen mostrando esas cifras por crédito.',
         visiblePorDefecto: true,
         ruta: '/dashboard/mis-creditos',
     },
