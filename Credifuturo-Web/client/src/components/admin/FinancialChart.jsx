@@ -6,7 +6,7 @@
 // siempre las mismas cifras: nunca dos lecturas distintas del mismo dato.
 import React, { useState } from 'react';
 import {
-    DollarSign, AlertTriangle, BarChart3, TrendingUp, Activity, ShieldCheck,
+    DollarSign, AlertTriangle, BarChart3, TrendingUp, TrendingDown, Activity, ShieldCheck,
     ActivitySquare, Maximize2, Edit2, LineChart as LineChartIcon
 } from 'lucide-react';
 import ChartExpandModal, { analyzeComparativeChart, analyzeIncomeDistribution } from '../ChartExpandModal';
@@ -15,6 +15,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import logo from '../../assets/logo.jpg';
 import YearComparisonChart from './YearComparisonChart';
 import YearProgressCard from './YearProgressCard';
+import { calcularVeredicto } from '../../utils/veredictoIndicador';
 import { pesos } from '../../utils/pesos';
 import { seVe } from '../../utils/inteligenciaFiltros';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
@@ -41,6 +42,10 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     // Fuente de la ganancia señalada (dona y tarjetas van sincronizadas): null = todas.
     const [fuenteActiva, setFuenteActiva] = useState(null);
     const [expandComp, setExpandComp] = useState(null);
+    // Fuente elegida en «¿Vamos mejor que el año pasado?»: el recuadro de la izquierda compara esa fuente.
+    const [fuenteGanancia, setFuenteGanancia] = useState('total');
+    // Indicador destacado en «Resultados del año»: null = todas las tarjetas por igual.
+    const [focoResultado, setFocoResultado] = useState(null);
 
     if (!stats) return null;
 
@@ -838,10 +843,78 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
             {ver('ganancia') && (
             <div id="fi-ganancia" className="scroll-mt-24 p-4 bg-gray-50/50 border-t border-gray-100">
                 {(() => {
-                    // El indicador principal compara contra el RITMO del año anterior
-                    // (su resultado completo prorrateado al tiempo transcurrido). Si no
-                    // hay con qué comparar, se declara así en vez de inventar un número.
-                    const growthOk = growthVsPrevYtd === null || growthVsPrevYtd >= 0;
+                    // La tercera columna ya no es una proyección: es lo que YA existe del año siguiente
+                    // (cuotas que vencen ese año en préstamos vigentes + lo cobrado por adelantado, y el NU
+                    // solo si el administrador guardó su cierre). Lo que no se puede saber de antemano
+                    // —los recargos por mora— se dice «no se conoce», no se inventa un número.
+                    const peso = pesos;
+                    // Una columna por año futuro con algo registrado (hoy 2027 y 2028); sin datos, una sola
+                    // columna para el año siguiente que lo dice.
+                    const colsFuturas = sigsValidos.length ? sigsValidos : [{ anio: anioSig, vacio: true }];
+                    const sinSig = (x) => ({ vacio: `Sin datos de ${x.anio}` });
+                    const filas = [
+                        {
+                            clave: 'intereses', corto: 'Intereses', titulo: 'Intereses de préstamos', sub: 'Lo que pagan los socios por sus préstamos',
+                            prev: baselineIntereses, actual: interesesActualYtd, color: 'text-gray-900', marca: COLOR_FUENTE_GANANCIA.intereses,
+                            badge: badgeRitmo(interesesActualYtd, baselineIntereses),
+                            futuro: (x) => (x.vacio ? sinSig(x) : { valor: x.intereses.total, detalle: `${peso(x.intereses.agendado)} por cobrar · ${peso(x.intereses.cobrado)} ya cobrados` }),
+                        },
+                        {
+                            clave: 'nu', corto: 'Cuenta NU', titulo: 'Rendimiento cuenta NU', sub: 'Intereses que genera el dinero guardado en NU',
+                            prev: baselineNU, actual: stats.rentabilidadCajaNU || 0, color: 'text-gray-900', marca: COLOR_FUENTE_GANANCIA.nu,
+                            badge: badgeRitmo(stats.rentabilidadCajaNU || 0, baselineNU),
+                            futuro: (x) => (x.vacio ? sinSig(x)
+                                : x.nu !== null ? { valor: x.nu, detalle: 'Con el cierre que ya guardó el administrador' }
+                                    : { vacio: 'Sin cierre guardado todavía' }),
+                        },
+                        {
+                            clave: 'mora', corto: 'Recargos', titulo: 'Cobros por pagos tardíos', sub: 'Recargo aplicado a socios con cuotas vencidas',
+                            prev: baselineMora, actual: moraActualYtd, color: 'text-gray-900', marca: COLOR_FUENTE_GANANCIA.mora,
+                            badge: badgeRitmo(moraActualYtd, baselineMora, false), futuro: () => ({ vacio: 'No se conoce de antemano' }),
+                        },
+                        {
+                            clave: 'total', corto: 'Ganancia total', total: true, titulo: 'Ganancia total del fondo',
+                            prev: gananciaReal2025, actual: rentabilidadActual, color: 'text-emerald-700',
+                            badge: badgeRitmo(rentabilidadActual, gananciaReal2025),
+                            futuro: (x) => (x.vacio ? sinSig(x) : {
+                                valor: Number(x.intereses.total) + (x.nu !== null ? Number(x.nu) : 0),
+                                detalle: `Solo lo ya registrado: sin recargos por mora${x.nu === null ? ' ni NU' : ''}`,
+                            }),
+                        },
+                    ];
+                    // Recuadro de la izquierda: compara la fuente elegida (por defecto la ganancia total) contra el año
+                    // anterior completo. Para la ganancia total usa exactamente las cifras de siempre; para una fuente
+                    // aplica la misma cuenta con su propia fila de la tabla, así nunca dicen cosas distintas.
+                    const sel = filas.find((f) => f.clave === fuenteGanancia) || filas[filas.length - 1];
+                    const esTotal = !!sel.total;
+                    const prevSel = Number(sel.prev) || 0;
+                    const actSel = Number(sel.actual) || 0;
+                    const masEsMejorSel = sel.clave !== 'mora';
+                    const crec = esTotal ? crecimientoVsAnioCompleto : (prevSel > 0 ? ((actSel / prevSel) - 1) * 100 : null);
+                    const dif = esTotal ? diferenciaVsAnioCompleto : (prevSel > 0 ? actSel - prevSel : null);
+                    const avance = esTotal ? avanceSobreAnioCompleto : (prevSel > 0 ? (actSel / prevSel) * 100 : null);
+                    const ritmoBase = esTotal ? gananciaPrevRitmo : ((prevSel > 0 && fraccionAnio !== null) ? prevSel * fraccionAnio : null);
+                    const ritmoPct = esTotal ? growthVsPrevYtd
+                        : ((ritmoBase > 0 && !comparacionPrematura) ? (actSel / ritmoBase) * 100 - 100 : null);
+                    const growthOk = ritmoPct === null || (masEsMejorSel ? ritmoPct >= 0 : ritmoPct < 0);
+                    // En recargos por mora crecer no es un logro (son cuotas pagadas tarde): el recuadro queda neutro.
+                    const tonoCaja = crec === null ? 'gris' : (crec >= 0 && masEsMejorSel) ? 'verde' : 'azul';
+                    const CAJA = {
+                        gris: { caja: 'bg-gray-50 border-gray-200', rotulo: 'text-gray-500', cifra: 'text-gray-900', dif: 'text-gray-700', nota: 'text-gray-500' },
+                        verde: { caja: 'bg-emerald-50 border-emerald-100', rotulo: 'text-emerald-600/70', cifra: 'text-emerald-700', dif: 'text-emerald-700/90', nota: 'text-emerald-700/80' },
+                        azul: { caja: 'bg-blue-50 border-blue-100', rotulo: 'text-blue-700/70', cifra: 'text-blue-800', dif: 'text-blue-800/90', nota: 'text-blue-800/80' },
+                    }[tonoCaja];
+                    const fraseCaja = crec === null
+                        ? `Sin datos de ${baselineAnio} para comparar`
+                        : !masEsMejorSel
+                            ? (dif >= 0 ? `Ya hay más recargos que en todo ${baselineAnio}: más cuotas pagadas tarde` : `Menos recargos que en todo ${baselineAnio} hasta hoy`)
+                            : dif >= 0
+                                ? `Ya superamos ${esTotal ? 'toda la ganancia' : `todo lo de ${sel.corto.toLowerCase()}`} de ${baselineAnio}`
+                                : `Vamos construyendo hacia igualar todo ${baselineAnio}`;
+                    const elegir = (clave) => setFuenteGanancia(clave);
+                    const alTeclado = (clave) => (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegir(clave); }
+                    };
 
                     return (
                         <div className="flex flex-col md:flex-row items-start justify-between gap-4">
@@ -866,54 +939,67 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     mientras el año esté en curso, ir por debajo del total del año
                                     anterior es lo normal (se compara un acumulado parcial contra 12
                                     meses enteros) — no es una señal de que algo va mal. */}
-                                <div className={`mt-3 border rounded-xl p-4 flex flex-col items-center justify-center shadow-sm transition-all duration-500 ${crecimientoVsAnioCompleto === null ? 'bg-gray-50 border-gray-200' : crecimientoVsAnioCompleto >= 0 ? 'bg-emerald-50 border-emerald-100' : 'bg-blue-50 border-blue-100'}`}>
-                                    <span className={`text-[10px] font-black uppercase tracking-widest mb-1 ${crecimientoVsAnioCompleto === null ? 'text-gray-500' : crecimientoVsAnioCompleto >= 0 ? 'text-emerald-600/70' : 'text-blue-700/70'}`}>Resultado total</span>
-                                    <span className={`text-3xl font-black font-mono ${crecimientoVsAnioCompleto === null ? 'text-gray-900' : crecimientoVsAnioCompleto >= 0 ? 'text-emerald-700' : 'text-blue-800'}`}>
-                                        {crecimientoVsAnioCompleto === null ? '—' : `${crecimientoVsAnioCompleto >= 0 ? '▲' : '▼'} ${fmtVariacion(crecimientoVsAnioCompleto)}`}
+                                {/* Selector de fuente: elige qué se compara en el recuadro de abajo. Las filas de la
+                                    tabla (o las tarjetas en el teléfono) hacen lo mismo al tocarlas. */}
+                                <div role="radiogroup" aria-label="Fuente a comparar con el año pasado" className="mt-3 flex flex-wrap gap-1.5">
+                                    {filas.map((f) => {
+                                        const activa = f.clave === sel.clave;
+                                        return (
+                                            <button key={f.clave} type="button" role="radio" aria-checked={activa}
+                                                onClick={() => elegir(f.clave)}
+                                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${activa ? 'border-brand-primary bg-brand-primary text-white' : 'border-gray-200 bg-white text-gray-600 hover:border-brand-primary/40 hover:text-gray-900'}`}>
+                                                <span className="h-2 w-2 rounded-full ring-1 ring-white/70" style={{ backgroundColor: f.marca || '#111827' }} aria-hidden="true" />
+                                                {f.corto}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* "Resultado total" — el dato PRINCIPAL es la comparación contra el año anterior
+                                    COMPLETO (12 meses): las dos cifras crudas, el delta en pesos y el % de
+                                    crecimiento. Con la ganancia total elegida son las cifras de siempre; con una
+                                    fuente, las de su fila. Nunca se pinta en rojo cuando el % es negativo: mientras
+                                    el año esté en curso, ir por debajo del total del año anterior es lo normal. */}
+                                <div aria-live="polite" className={`mt-3 border rounded-xl p-4 flex flex-col items-center justify-center shadow-sm transition-all duration-500 ${CAJA.caja}`}>
+                                    <span className={`text-[10px] font-black uppercase tracking-widest mb-1 ${CAJA.rotulo}`}>{esTotal ? 'Resultado total' : sel.titulo}</span>
+                                    <span className={`text-3xl font-black font-mono ${CAJA.cifra}`}>
+                                        {crec === null ? '—' : `${crec >= 0 ? '▲' : '▼'} ${fmtVariacion(crec)}`}
                                     </span>
-                                    {diferenciaVsAnioCompleto !== null && (
-                                        <span className={`text-sm font-black font-mono mt-0.5 ${diferenciaVsAnioCompleto >= 0 ? 'text-emerald-700/90' : 'text-blue-800/90'}`}>
-                                            {diferenciaVsAnioCompleto >= 0 ? '+' : '−'}{pesos(Math.abs(diferenciaVsAnioCompleto))}
+                                    {dif !== null && (
+                                        <span className={`text-sm font-black font-mono mt-0.5 ${CAJA.dif}`}>
+                                            {dif >= 0 ? '+' : '−'}{pesos(Math.abs(dif))}
                                         </span>
                                     )}
-                                    <span className={`text-[10px] mt-1 font-semibold text-center leading-snug ${crecimientoVsAnioCompleto === null ? 'text-gray-500' : crecimientoVsAnioCompleto >= 0 ? 'text-emerald-700/80' : 'text-blue-800/80'}`}>
-                                        {crecimientoVsAnioCompleto === null
-                                            ? `Sin datos de ${baselineAnio} para comparar`
-                                            : diferenciaVsAnioCompleto >= 0
-                                                ? `Ya superamos toda la ganancia de ${baselineAnio}`
-                                                : `Vamos construyendo hacia igualar todo ${baselineAnio}`}
-                                    </span>
+                                    <span className={`text-[10px] mt-1 font-semibold text-center leading-snug ${CAJA.nota}`}>{fraseCaja}</span>
 
                                     {/* Las dos cifras crudas, siempre a la vista — nada implícito. */}
-                                    {gananciaReal2025 > 0 && (
+                                    {prevSel > 0 && (
                                         <div className="mt-2.5 w-full flex items-center justify-between gap-2 text-[11px] border-t border-black/5 pt-2.5">
                                             <div className="text-left">
                                                 <p className="text-gray-400 font-bold uppercase tracking-wide text-[9px]">{baselineAnio} completo</p>
-                                                <p className="font-black font-mono text-gray-700">{pesos(gananciaReal2025)}</p>
+                                                <p className="font-black font-mono text-gray-700">{pesos(prevSel)}</p>
                                             </div>
                                             <span className="text-gray-300">→</span>
                                             <div className="text-right">
                                                 <p className="text-gray-400 font-bold uppercase tracking-wide text-[9px]">{baselineAnio + 1} a hoy</p>
-                                                <p className="font-black font-mono text-gray-900">{pesos(rentabilidadActual)}</p>
+                                                <p className="font-black font-mono text-gray-900">{pesos(actSel)}</p>
                                             </div>
                                         </div>
                                     )}
-                                    {avanceSobreAnioCompleto !== null && (
+                                    {avance !== null && (
                                         <div className="mt-2 w-full h-2 bg-white/60 rounded-full overflow-hidden">
-                                            <div className={`h-full rounded-full transition-all duration-700 ${avanceSobreAnioCompleto >= 100 ? 'bg-emerald-500' : 'bg-blue-400'}`}
-                                                style={{ width: `${Math.min(avanceSobreAnioCompleto, 100)}%` }} />
+                                            <div className={`h-full rounded-full transition-all duration-700 ${avance >= 100 && masEsMejorSel ? 'bg-emerald-500' : 'bg-blue-400'}`}
+                                                style={{ width: `${Math.min(avance, 100)}%` }} />
                                         </div>
                                     )}
 
-                                    {/* Ritmo: contexto secundario, no el titular. Responde una pregunta
-                                        distinta ("¿vamos a tiempo respecto a como cerró el año pasado?")
-                                        de la que responde el dato principal de arriba ("¿ya generamos
-                                        más que todo el año pasado?"). */}
-                                    {gananciaPrevRitmo !== null && (
+                                    {/* Ritmo: contexto secundario ("¿vamos a tiempo respecto a como cerró el año
+                                        pasado?"), no el titular. */}
+                                    {ritmoBase !== null && (
                                         <p className="mt-2.5 w-full text-[10px] text-gray-500 font-semibold text-center leading-snug border-t border-black/5 pt-2">
                                             Ajustado al {fraccionAnio !== null ? `${(fraccionAnio * 100).toFixed(0)}% del año transcurrido` : 'ritmo'} (comparación vs. el ritmo de {baselineAnio}):{' '}
                                             <span className={`font-black ${growthOk ? 'text-emerald-700' : 'text-amber-700'}`}>
-                                                {growthVsPrevYtd === null ? '—' : fmtVariacion(growthVsPrevYtd)}
+                                                {ritmoPct === null ? '—' : fmtVariacion(ritmoPct)}
                                             </span>
                                         </p>
                                     )}
@@ -922,45 +1008,6 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
 
                             <div className="w-full md:w-3/4 bg-white rounded-xl p-1 border border-gray-200 shadow-sm">
                                 {(() => {
-                                    // La tercera columna ya no es una proyección: es lo que YA existe del año siguiente
-                                    // (cuotas que vencen ese año en préstamos vigentes + lo cobrado por adelantado, y el NU
-                                    // solo si el administrador guardó su cierre). Lo que no se puede saber de antemano
-                                    // —los recargos por mora— se dice «no se conoce», no se inventa un número.
-                                    const peso = pesos;
-                                    // Una columna por año futuro con algo registrado (hoy 2027 y 2028); sin datos, una sola
-                                    // columna para el año siguiente que lo dice.
-                                    const colsFuturas = sigsValidos.length ? sigsValidos : [{ anio: anioSig, vacio: true }];
-                                    const sinSig = (x) => ({ vacio: `Sin datos de ${x.anio}` });
-                                    const filas = [
-                                        {
-                                            clave: 'intereses', titulo: 'Intereses de préstamos', sub: 'Lo que pagan los socios por sus préstamos',
-                                            prev: baselineIntereses, actual: interesesActualYtd, color: 'text-gray-900', marca: COLOR_FUENTE_GANANCIA.intereses,
-                                            badge: badgeRitmo(interesesActualYtd, baselineIntereses),
-                                            futuro: (x) => (x.vacio ? sinSig(x) : { valor: x.intereses.total, detalle: `${peso(x.intereses.agendado)} por cobrar · ${peso(x.intereses.cobrado)} ya cobrados` }),
-                                        },
-                                        {
-                                            clave: 'nu', titulo: 'Rendimiento cuenta NU', sub: 'Intereses que genera el dinero guardado en NU',
-                                            prev: baselineNU, actual: stats.rentabilidadCajaNU || 0, color: 'text-gray-900', marca: COLOR_FUENTE_GANANCIA.nu,
-                                            badge: badgeRitmo(stats.rentabilidadCajaNU || 0, baselineNU),
-                                            futuro: (x) => (x.vacio ? sinSig(x)
-                                                : x.nu !== null ? { valor: x.nu, detalle: 'Con el cierre que ya guardó el administrador' }
-                                                    : { vacio: 'Sin cierre guardado todavía' }),
-                                        },
-                                        {
-                                            clave: 'mora', titulo: 'Cobros por pagos tardíos', sub: 'Recargo aplicado a socios con cuotas vencidas',
-                                            prev: baselineMora, actual: moraActualYtd, color: 'text-gray-900', marca: COLOR_FUENTE_GANANCIA.mora,
-                                            badge: badgeRitmo(moraActualYtd, baselineMora, false), futuro: () => ({ vacio: 'No se conoce de antemano' }),
-                                        },
-                                        {
-                                            clave: 'total', total: true, titulo: 'Ganancia total del fondo',
-                                            prev: gananciaReal2025, actual: rentabilidadActual, color: 'text-emerald-700',
-                                            badge: badgeRitmo(rentabilidadActual, gananciaReal2025),
-                                            futuro: (x) => (x.vacio ? sinSig(x) : {
-                                                valor: Number(x.intereses.total) + (x.nu !== null ? Number(x.nu) : 0),
-                                                detalle: `Solo lo ya registrado: sin recargos por mora${x.nu === null ? ' ni NU' : ''}`,
-                                            }),
-                                        },
-                                    ];
                                     // Lo registrado del año siguiente va en gris pizarra, el mismo color de su barra en las tarjetas
                                     // de «Resultados del Año»: todavía no es un resultado.
                                     const celdaFuturo = (f, grande) => (f.vacio
@@ -986,7 +1033,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                     </thead>
                                                     <tbody className="divide-y divide-gray-100">
                                                         {filas.map((f) => f.total ? (
-                                                            <tr key={f.clave} className="bg-emerald-50 border-t-2 border-emerald-300">
+                                                            <tr key={f.clave} tabIndex={0} aria-selected={sel.clave === f.clave}
+                                                                onClick={() => elegir(f.clave)} onKeyDown={alTeclado(f.clave)}
+                                                                className={`bg-emerald-50 border-t-2 border-emerald-300 cursor-pointer transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/50 ${sel.clave === f.clave ? 'shadow-[inset_4px_0_0_#166534]' : ''}`}>
                                                                 <td className="p-3 text-emerald-900 font-black text-base uppercase tracking-wider">{f.titulo}</td>
                                                                 <td className="p-3 text-right text-gray-500 font-bold text-base">{peso(f.prev)}</td>
                                                                 <td className={`p-3 text-right font-black text-lg border-l ${f.color}`}>{peso(f.actual)}{f.badge}</td>
@@ -995,7 +1044,10 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                                 ))}
                                                             </tr>
                                                         ) : (
-                                                            <tr key={f.clave} className="hover:bg-gray-50 transition-colors">
+                                                            <tr key={f.clave} tabIndex={0} aria-selected={sel.clave === f.clave}
+                                                                onClick={() => elegir(f.clave)} onKeyDown={alTeclado(f.clave)}
+                                                                style={sel.clave === f.clave ? { boxShadow: `inset 4px 0 0 ${f.marca}` } : undefined}
+                                                                className={`cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/50 ${sel.clave === f.clave ? 'bg-emerald-50/60' : 'hover:bg-gray-50'} ${sel.clave !== 'total' && sel.clave !== f.clave ? 'opacity-60 hover:opacity-100' : ''}`}>
                                                                 <td className="p-3 text-gray-900 font-bold"><span className="inline-flex items-center gap-1.5">{f.marca && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: f.marca }} aria-hidden="true" />}{f.titulo}</span><p className="text-[10px] text-emerald-700 font-semibold">{f.sub}</p></td>
                                                                 <td className="p-3 text-right text-gray-500 font-bold bg-gray-50/50">{peso(f.prev)}</td>
                                                                 <td className={`p-3 text-right font-black border-l ${f.color}`}>{peso(f.actual)}{f.badge}</td>
@@ -1011,7 +1063,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                 arrastrarla de lado, justo para llegar a la columna que se quería leer. */}
                                             <div className="sm:hidden flex flex-col gap-2 p-1">
                                                 {filas.map((f) => (
-                                                    <div key={f.clave} className={`rounded-lg border p-3 ${f.total ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-gray-200'}`}>
+                                                    <div key={f.clave} role="button" tabIndex={0} aria-pressed={sel.clave === f.clave}
+                                                        onClick={() => elegir(f.clave)} onKeyDown={alTeclado(f.clave)}
+                                                        className={`rounded-lg border p-3 cursor-pointer transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${f.total ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-gray-200'} ${sel.clave === f.clave ? 'ring-2 ring-brand-primary/60' : ''}`}>
                                                         <p className={`font-black ${f.total ? 'text-emerald-900 uppercase tracking-wider text-sm' : 'text-gray-900 text-sm'}`}>{f.titulo}</p>
                                                         {f.sub && <p className="text-[10px] text-emerald-700 font-semibold">{f.sub}</p>}
                                                         <dl className="mt-2 flex flex-col gap-1.5 text-xs">
@@ -1028,6 +1082,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     );
                                 })()}
                                 <p className="text-[11px] text-gray-500 font-semibold px-3 py-2 leading-snug">
+                                    Toca una fila para ver esa fuente en el recuadro de la izquierda.{' '}
                                     La columna de {baselineAnio} es el año <strong>completo</strong> (12 meses); la del año
                                     en curso es lo acumulado hasta hoy, así que aún le faltan meses. El porcentaje bajo cada
                                     fila de <strong>"lo que llevamos"</strong> compara contra el <strong>ritmo</strong> de
@@ -1083,8 +1138,60 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     </div>
                 </div>
 
+                {/* Resumen interactivo: cómo va cada indicador frente a {baselineAnio}, con el mismo veredicto que su
+                    tarjeta. Tocar uno destaca su tarjeta y atenúa las demás; tocarlo otra vez lo suelta. */}
+                {(() => {
+                    const items = [
+                        { clave: 'ahorro', corto: 'Ahorro', totalPrev: ahorroPrevTotal, actual: ahorroActualTotal },
+                        { clave: 'prestamos', corto: 'Préstamos', totalPrev: baselinePrestamos, actual: colocacionActualYtd },
+                        { clave: 'patrimonio', corto: 'Patrimonio', totalPrev: baselinePatrimonio, actual: total, tipo: 'saldo' },
+                        { clave: 'intereses', corto: 'Intereses', totalPrev: baselineIntereses, actual: interesesActualYtd },
+                        { clave: 'nu', corto: 'Cuenta NU', totalPrev: baselineNU, actual: stats.rentabilidadCajaNU || 0 },
+                        { clave: 'mora', corto: 'Recargos por mora', totalPrev: baselineMora, actual: moraActualYtd, masEsMejor: false },
+                    ].filter((it) => verInd(it.clave))
+                        .map((it) => ({ ...it, v: calcularVeredicto({ ...it, fraccionAnio }) }));
+                    if (items.length < 2) return null;
+                    const bien = items.filter((it) => it.v.bueno === true).length;
+                    const conDato = items.filter((it) => it.v.bueno !== null).length;
+                    return (
+                        <div className="mb-5 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm">
+                            <p className="text-xs font-bold text-gray-700">
+                                {conDato
+                                    ? <><span className="font-black text-gray-900">{bien} de {conDato}</span> indicadores van mejor que {baselineAnio}. Toca uno para destacar su tarjeta.</>
+                                    : `Toca un indicador para destacar su tarjeta.`}
+                            </p>
+                            <div role="radiogroup" aria-label="Destacar un indicador" className="mt-2 flex flex-wrap gap-1.5">
+                                {items.map((it) => {
+                                    const activo = focoResultado === it.clave;
+                                    const tono = it.v.bueno === null ? 'text-gray-500' : it.v.bueno ? 'text-emerald-700' : 'text-red-700';
+                                    const IconoV = it.v.bueno === null ? null : it.v.bueno ? TrendingUp : TrendingDown;
+                                    return (
+                                        <button key={it.clave} type="button" role="radio" aria-checked={activo}
+                                            onClick={() => setFocoResultado((f) => (f === it.clave ? null : it.clave))}
+                                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 ${activo ? 'border-brand-primary bg-emerald-50 shadow-sm' : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50'}`}>
+                                            <span className="text-gray-800">{it.corto}</span>
+                                            <span className={`inline-flex items-center gap-0.5 font-black ${tono}`}>
+                                                {IconoV && <IconoV className="h-3.5 w-3.5" aria-hidden="true" />}
+                                                {it.v.cambio === null ? 'sin dato' : fmtVariacion(it.v.cambio)}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                                {focoResultado && (
+                                    <button type="button" onClick={() => setFocoResultado(null)}
+                                        className="rounded-full px-3 py-1.5 text-xs font-bold text-gray-500 hover:text-gray-800 underline-offset-2 hover:underline">
+                                        Ver todas
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })()}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                     {verInd('ahorro') && <YearProgressCard
+                        destacada={focoResultado === 'ahorro'}
+                        atenuada={focoResultado !== null && focoResultado !== 'ahorro'}
                         title="Ahorro de los Socios"
                         subtitle="Ahorro mensual + aportes iniciales, por año"
                         anioPrev={baselineAnio}
@@ -1097,6 +1204,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         onExpand={() => setExpandComp('ahorro')}
                     />}
                     {verInd('prestamos') && <YearProgressCard
+                        destacada={focoResultado === 'prestamos'}
+                        atenuada={focoResultado !== null && focoResultado !== 'prestamos'}
                         title="Préstamos Entregados"
                         subtitle="Dinero colocado en créditos a los socios"
                         anioPrev={baselineAnio}
@@ -1111,6 +1220,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         período: comparar la foto de hoy con la del cierre anterior sí
                         es válido, y la noción de "ritmo" no aplica. */}
                     {verInd('patrimonio') && <YearProgressCard
+                        destacada={focoResultado === 'patrimonio'}
+                        atenuada={focoResultado !== null && focoResultado !== 'patrimonio'}
                         title="Patrimonio del Fondo"
                         subtitle="Cuánto vale el fondo hoy"
                         tipo="saldo"
@@ -1122,6 +1233,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         onExpand={() => setExpandComp('patrimonio')}
                     />}
                     {verInd('intereses') && <YearProgressCard
+                        destacada={focoResultado === 'intereses'}
+                        atenuada={focoResultado !== null && focoResultado !== 'intereses'}
                         title="Ganancias por Intereses"
                         subtitle="Lo que pagan los socios por sus préstamos"
                         anioPrev={baselineAnio}
@@ -1136,6 +1249,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     {/* NU no tiene serie mensual (el admin edita un único saldo), pero
                         sí un cierre anual guardado — se compara igual que Intereses. */}
                     {verInd('nu') && <YearProgressCard
+                        destacada={focoResultado === 'nu'}
+                        atenuada={focoResultado !== null && focoResultado !== 'nu'}
                         title="Rendimiento Cuenta NU"
                         subtitle="Interés que genera el dinero guardado en NU"
                         anioPrev={baselineAnio}
@@ -1149,6 +1264,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     />}
                     {/* Mora: tono rojo y masEsMejor=false — aquí crecer es una mala señal. */}
                     {verInd('mora') && <YearProgressCard
+                        destacada={focoResultado === 'mora'}
+                        atenuada={focoResultado !== null && focoResultado !== 'mora'}
                         title="Cobros por Pagos Tardíos"
                         subtitle="Recargo aplicado a socios con cuotas vencidas"
                         tono="rojo"

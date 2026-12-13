@@ -1,8 +1,9 @@
-import React, { useMemo, useId } from 'react';
+import React, { useMemo, useId, useState } from 'react';
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Cell, LabelList } from 'recharts';
 import { Maximize2, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
 import { EtiquetaBarraPesos } from '../charts/ChartKit';
+import { calcularVeredicto } from '../../utils/veredictoIndicador';
 
 /**
  * Tarjeta de avance anual de un indicador del fondo.
@@ -94,7 +95,14 @@ const YearProgressCard = ({
     // propio panel de análisis debajo; si aquí se renderiza la tarjeta completa,
     // el contenido se sale de esos 300px y queda debajo del panel).
     compact = false,
+    // Resumen de «Resultados del año»: la tarjeta elegida se destaca y las demás se atenúan.
+    destacada = false,
+    atenuada = false,
 }) => {
+    // Interacción (pedido de Vladi, 13 dic 2026): pasar por una barra o por su fila de la lista resalta las dos;
+    // en los indicadores de flujo, el veredicto se puede ver contra el ritmo o contra el año anterior completo.
+    const [barraActiva, setBarraActiva] = useState(null);
+    const [vista, setVista] = useState('ritmo');
     const colores = TONOS[tono] || TONOS.verde;
     const reactId = useId();
     const siguientes = useMemo(
@@ -103,27 +111,12 @@ const YearProgressCard = ({
     );
 
     const m = useMemo(() => {
-        const prev = Number(totalPrev) || 0;
-        const act = Number(actual) || 0;
+        const { prev, act, esperadoAhora, cambio, bueno } = calcularVeredicto({ totalPrev, actual, fraccionAnio, tipo, masEsMejor });
 
         // Avance sobre el año anterior completo. Es un porcentaje de PROGRESO
         // ("llevamos el 136% de lo del año pasado"), nunca una caída: que falten
         // meses no significa que el fondo vaya mal.
         const avancePct = prev > 0 ? (act / prev) * 100 : null;
-
-        // Ritmo: el resultado del año anterior prorrateado al tiempo transcurrido.
-        // Base estable, nunca cerca de cero — a diferencia del tramo medido, que en
-        // un año de arranque lento puede ser casi nulo y disparar el cociente.
-        const esperadoAhora = (tipo === 'flujo' && prev > 0 && fraccionAnio > 0)
-            ? prev * fraccionAnio
-            : null;
-        const ritmoPct = esperadoAhora > 0 ? (act / esperadoAhora) * 100 - 100 : null;
-
-        // Para un saldo, la comparación válida es directa contra el cierre anterior.
-        const saldoPct = (tipo === 'saldo' && prev > 0) ? (act / prev) * 100 - 100 : null;
-
-        const cambio = tipo === 'saldo' ? saldoPct : ritmoPct;
-        const bueno = cambio === null ? null : (masEsMejor ? cambio >= 0 : cambio <= 0);
 
         // `eje` es la etiqueta corta del eje X: debe distinguir las barras del mismo
         // año (lo que llevamos vs el estimado), que si no quedarían rotuladas igual.
@@ -143,12 +136,25 @@ const YearProgressCard = ({
         return { prev, act, avancePct, esperadoAhora, cambio, bueno, barras };
     }, [totalPrev, actual, fraccionAnio, tipo, masEsMejor, anioPrev, anioActual, siguientes]);
 
-    const Icono = m.cambio === null ? Minus : (m.bueno ? TrendingUp : TrendingDown);
-    const colorVeredicto = m.cambio === null
+    // «vs año completo» compara lo que llevamos con los 12 meses del año anterior. Mientras el año esté en curso
+    // casi siempre queda por debajo, y eso es aritmética de calendario, no un mal resultado: por eso esa vista no
+    // se pinta en rojo, va en azul neutro.
+    const puedeCambiarVista = tipo === 'flujo' && m.prev > 0;
+    const enCompleto = puedeCambiarVista && vista === 'completo';
+    const cambioVista = enCompleto ? m.avancePct - 100 : m.cambio;
+    const VERDE = { texto: 'text-emerald-700', fondo: 'bg-emerald-50', borde: 'border-emerald-100' };
+    const ROJO = { texto: 'text-red-700', fondo: 'bg-red-50', borde: 'border-red-100' };
+    const AZUL = { texto: 'text-blue-800', fondo: 'bg-blue-50', borde: 'border-blue-100' };
+    const Icono = cambioVista === null ? Minus
+        : enCompleto ? (cambioVista >= 0 ? TrendingUp : TrendingDown)
+            : (m.bueno ? TrendingUp : TrendingDown);
+    const colorVeredicto = cambioVista === null
         ? { texto: 'text-gray-600', fondo: 'bg-gray-50', borde: 'border-gray-200' }
-        : m.bueno
-            ? { texto: 'text-emerald-700', fondo: 'bg-emerald-50', borde: 'border-emerald-100' }
-            : { texto: 'text-red-700', fondo: 'bg-red-50', borde: 'border-red-100' };
+        : enCompleto
+            // Superar el año completo es un logro, salvo en la mora, donde es una alerta.
+            ? (cambioVista >= 0 ? (masEsMejor ? VERDE : ROJO) : AZUL)
+            : (m.bueno ? VERDE : ROJO);
+    const opacidadBarra = (i) => (barraActiva === null || barraActiva === i ? 1 : 0.35);
 
     // Frase en lenguaje llano: es lo que realmente lee un socio.
     const frase = (() => {
@@ -188,8 +194,9 @@ const YearProgressCard = ({
                 <YAxis tickFormatter={fmtEje} tick={{ fontSize: 10, fontWeight: 700, fill: '#9ca3af' }}
                     axisLine={false} tickLine={false} width={80} domain={[0, 'auto']} />
                 <Tooltip content={<TooltipBarra />} cursor={{ fill: '#f8fafc' }} />
-                <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={44}>
-                    {m.barras.map((b, i) => <Cell key={i} fill={colores[b.rol]} />)}
+                <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={44}
+                    onMouseEnter={(_, i) => setBarraActiva(i)} onMouseLeave={() => setBarraActiva(null)}>
+                    {m.barras.map((b, i) => <Cell key={i} fill={colores[b.rol]} fillOpacity={opacidadBarra(i)} style={{ transition: 'fill-opacity 150ms' }} />)}
                     {/* Etiqueta directa en la cima: son dos o tres barras, así que
                         rotularlas todas sigue siendo legible (con una serie larga
                         habría que ser selectivo). Va en gris de texto, no en el
@@ -214,7 +221,7 @@ const YearProgressCard = ({
     if (compact) return chart;
 
     return (
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 flex flex-col gap-4">
+        <div className={`bg-white rounded-2xl border shadow-sm p-5 flex flex-col gap-4 transition-all duration-300 ${destacada ? 'border-brand-primary ring-2 ring-brand-primary/30' : 'border-gray-200'} ${atenuada ? 'opacity-50 hover:opacity-100' : ''}`}>
             <div className="flex items-start justify-between gap-3">
                 <div>
                     <h4 className="text-sm font-black text-gray-900 uppercase tracking-wide leading-tight">{title}</h4>
@@ -241,9 +248,9 @@ const YearProgressCard = ({
                 <Icono className={`h-5 w-5 shrink-0 ${colorVeredicto.texto}`} />
                 <div className="min-w-0">
                     <p className={`text-base font-black leading-none ${colorVeredicto.texto}`}>
-                        {fmtCambio(m.cambio)}
+                        {fmtCambio(cambioVista)}
                         <span className="text-[11px] font-bold ml-1.5 opacity-80">
-                            {tipo === 'saldo' ? `vs cierre ${anioPrev}` : `vs ritmo ${anioPrev}`}
+                            {tipo === 'saldo' ? `vs cierre ${anioPrev}` : enCompleto ? `vs ${anioPrev} completo` : `vs ritmo ${anioPrev}`}
                         </span>
                     </p>
                     {/* Segunda línea con la referencia contra la que se compara. Un
@@ -257,6 +264,10 @@ const YearProgressCard = ({
                                 Al cierre de {anioPrev} el fondo valía {fmtCOP(m.prev)}
                             </p>
                         )
+                    ) : enCompleto ? (
+                        <p className="text-[11px] text-gray-600 font-semibold mt-1 leading-snug">
+                            En todo {anioPrev} se logró {fmtCOP(m.prev)}; el año en curso aún no termina
+                        </p>
                     ) : m.esperadoAhora !== null && (
                         <p className="text-[11px] text-gray-600 font-semibold mt-1 leading-snug">
                             A esta altura de {anioPrev} se llevaba {fmtCOP(m.esperadoAhora)}
@@ -264,6 +275,16 @@ const YearProgressCard = ({
                     )}
                 </div>
             </div>
+            {puedeCambiarVista && (
+                <div role="radiogroup" aria-label={`Comparar ${title}`} className="-mt-2 flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-[11px] font-bold">
+                    {[['ritmo', `vs ritmo ${anioPrev}`], ['completo', `vs ${anioPrev} completo`]].map(([clave, rotulo]) => (
+                        <button key={clave} type="button" role="radio" aria-checked={vista === clave} onClick={() => setVista(clave)}
+                            className={`flex-1 rounded-md px-2 py-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${vista === clave ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}>
+                            {rotulo}
+                        </button>
+                    ))}
+                </div>
+            )}
 
             {/* Avance sobre el año anterior — barra de progreso, no un porcentaje de caída.
                 Se pinta también para los saldos: antes era exclusiva de 'flujo', y sin
@@ -294,7 +315,8 @@ const YearProgressCard = ({
             {/* Vista de texto: los mismos valores sin depender del color ni del hover */}
             <dl className="text-[11px] border-t border-gray-100 pt-3 space-y-1">
                 {m.barras.map((b, i) => (
-                    <div key={i} className="flex items-center justify-between gap-3">
+                    <div key={i} onMouseEnter={() => setBarraActiva(i)} onMouseLeave={() => setBarraActiva(null)}
+                        className={`flex items-center justify-between gap-3 rounded px-1 -mx-1 transition-colors ${barraActiva === i ? 'bg-gray-100' : ''}`}>
                         <dt className="flex items-center gap-1.5 text-gray-600 font-semibold">
                             <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: colores[b.rol] }} />
                             {b.name}
