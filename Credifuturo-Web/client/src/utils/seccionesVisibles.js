@@ -145,6 +145,15 @@ export const SECCIONES = [
         ruta: '/dashboard/mis-creditos',
     },
     {
+        id: 'miCuenta.kpis',
+        titulo: 'Tarjetas principales de Mi Cuenta',
+        ubicacion: 'Mi Cuenta de Ahorros (vista del socio)',
+        detalle: 'Patrimonio neto · Ahorro del año · Estado de mi ahorro · Puntualidad, las cuatro tarjetas de arriba (la primera en verde).',
+        motivo: 'Contestan lo que el socio busca primero (cuánto tiene, cuánto lleva este año, si está al día y qué tan puntual es). Ocultarlas deja la página con los indicadores, las gráficas y el extracto, donde siguen esas cifras.',
+        visiblePorDefecto: true,
+        ruta: '/dashboard/cuenta',
+    },
+    {
         id: 'capacidad.coachScore',
         titulo: 'Tarjeta "Cómo subir tu score"',
         ubicacion: 'Solicitud de Préstamos',

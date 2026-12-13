@@ -79,9 +79,9 @@ export const PAGINAS_INFO = {
         titulo: 'Mi Cuenta de Ahorros',
         descripcion: 'El detalle de tu ahorro en el fondo, mes a mes, desde que entraste.',
         encontraras: [
-            'Cada abono registrado con el mes que cubre',
-            'Tu saldo acreditado y los recargos aplicados',
-            'La evolución de tu ahorro a lo largo del tiempo',
+            'Cuánto tienes, cuánto llevas este año y si estás al día',
+            'Cómo creció tu saldo y tu puntualidad mes a mes',
+            'Cada movimiento con su saldo y su soporte',
         ],
     },
     '/dashboard/savings-evolution': {
