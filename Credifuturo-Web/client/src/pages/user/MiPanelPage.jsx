@@ -662,10 +662,10 @@ const MiPanelPage = () => {
                     </div>
                 )}
                 
-                {/* Lleva a Inteligencia Financiera, la página del fondo que ven los socios
-                    desde que se le unió el Panel Ejecutivo (13 dic 2026). */}
+                {/* Lleva a «Nuestro Fondo», la página del fondo que ven los socios
+                    (antes Inteligencia Financiera, con el Panel Ejecutivo unido). */}
                 <Link
-                    to="/dashboard/inteligencia-financiera"
+                    to="/dashboard/fondo"
                     className="inline-flex items-center gap-1.5 mt-4 border border-brand-primary text-brand-primary hover:bg-brand-primary/5 text-xs font-bold px-4 py-2 rounded-lg transition-colors min-h-[38px]"
                 >
                     <ChevronRight className="h-3.5 w-3.5" />

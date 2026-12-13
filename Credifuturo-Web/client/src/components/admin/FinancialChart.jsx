@@ -18,7 +18,7 @@ import YearProgressCard from './YearProgressCard';
 import { pesos } from '../../utils/pesos';
 import { seVe } from '../../utils/inteligenciaFiltros';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
-import { COLOR_CONCEPTO } from '../../utils/graficos';
+import { COLOR_FUENTE_GANANCIA } from '../../utils/graficos';
 import VeredictoFondo from './VeredictoFondo';
 
 // `slotRiesgo` se pinta justo bajo el veredicto ejecutivo: es el detalle que
@@ -32,12 +32,14 @@ import VeredictoFondo from './VeredictoFondo';
 // `unificado` (13 dic 2026): la página «Inteligencia financiera» unificada pinta el veredicto, la liquidez y
 // la mora una sola vez arriba (VeredictoFondo y «El fondo hoy») y usa este componente por temas. Con
 // `unificado` se omiten aquí esas tres piezas para no repetirlas; el Panel Principal no lo pasa y queda igual.
-const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selectedYears = [], onEditMeta, slotRiesgo = null, secciones = [], indicadores = [], unificado = false }) => {
+const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selectedYears = [], onEditMeta, slotRiesgo = null, secciones = [], indicadores = [], unificado = false, ind = null }) => {
     const ver = (clave) => seVe(secciones, clave);
     const verInd = (clave) => seVe(indicadores, clave);
     // Etiqueta del período que cubren las cifras (regla de gobernanza: declarar el período)
     const periodoLabel = selectedYears.length > 0 ? selectedYears.join(' – ') : 'todos los años';
     const [expandDonut, setExpandDonut] = useState(false);
+    // Fuente de la ganancia señalada (dona y tarjetas van sincronizadas): null = todas.
+    const [fuenteActiva, setFuenteActiva] = useState(null);
     const [expandComp, setExpandComp] = useState(null);
 
     if (!stats) return null;
@@ -339,7 +341,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     const proyeccionPenalidad = proyeccionFondo?.penalidad?.conservador ?? 0;
     const proyeccionTotal = proyeccionFondo?.total?.conservador ?? 0;
 
-    const indFondo = computeFondoIndicadores({ stats, execStats, yearCmp });
+    // `ind` (13 dic 2026): la página «Nuestro Fondo» pasa los indicadores con que pinta su veredicto, para que el
+    // diagnóstico lea exactamente las mismas cifras. Sin él (Panel Principal) se calculan aquí, como antes.
+    const indFondo = ind || computeFondoIndicadores({ stats, execStats, yearCmp });
 
 
     return (
@@ -361,7 +365,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
             {ver('kpis') && (
             <div id="fi-kpis" className={`scroll-mt-24 grid border-b border-gray-100 ${unificado ? 'grid-cols-1 sm:grid-cols-3' : slotRiesgo ? 'grid-cols-2 xl:grid-cols-4' : 'grid-cols-2 md:grid-cols-3 xl:grid-cols-5'}`}>
                 {/* KPI 1: Capital Total */}
-                <div className="bg-gradient-to-br from-emerald-50 to-white p-5 flex flex-col gap-3 border-b md:border-b-0 border-r border-gray-100">
+                <div className="bg-gradient-to-br from-emerald-50 to-white relative p-5 flex transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:z-10 flex-col gap-3 border-b md:border-b-0 border-r border-gray-100">
                     <div className="flex items-center justify-between">
                         <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Capital Total</p>
                         <div className="bg-emerald-100 p-1.5 rounded-xl"><DollarSign className="h-3.5 w-3.5 text-emerald-600" /></div>
@@ -394,7 +398,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 {/* KPI 2: Liquidez — paleta semántica: verde = salud financiera, ámbar = atención.
                     En la página unificada la liquidez ya está en el veredicto y en «El fondo hoy». */}
                 {!unificado && (
-                <div className={`p-5 flex flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 ${parseFloat(liquidity) >= 30 ? 'bg-gradient-to-br from-emerald-50 to-white' : 'bg-gradient-to-br from-amber-50 to-white'}`}>
+                <div className={`relative p-5 flex transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:z-10 flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 ${parseFloat(liquidity) >= 30 ? 'bg-gradient-to-br from-emerald-50 to-white' : 'bg-gradient-to-br from-amber-50 to-white'}`}>
                     <div className="flex items-center justify-between">
                         <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Liquidez</p>
                         <div className={`p-1.5 rounded-xl ${parseFloat(liquidity) >= 30 ? 'bg-emerald-100' : 'bg-amber-100'}`}>
@@ -420,7 +424,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 {/* KPI 3: Mora en Cartera — se omite cuando el detalle de mora ya
                     está pintado justo arriba (ver el comentario de la rejilla). */}
                 {!slotRiesgo && !unificado && (
-                <div className={`p-5 flex flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 ${parseFloat(riskIndex) > 5 ? 'bg-gradient-to-br from-red-50 to-white' : 'bg-gradient-to-br from-blue-50 to-white'}`}>
+                <div className={`relative p-5 flex transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:z-10 flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 ${parseFloat(riskIndex) > 5 ? 'bg-gradient-to-br from-red-50 to-white' : 'bg-gradient-to-br from-blue-50 to-white'}`}>
                     <div className="flex items-center justify-between">
                         <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Mora Cartera</p>
                         <div className={`p-1.5 rounded-xl ${parseFloat(riskIndex) > 5 ? 'bg-red-100' : 'bg-blue-100'}`}>
@@ -446,7 +450,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 )}
 
                 {/* KPI 4: Ganancia YTD */}
-                <div className={`p-5 flex flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 bg-gradient-to-br ${achievement >= 100 ? 'from-emerald-50' : achievement >= 80 ? 'from-amber-50' : 'from-red-50'} to-white`}>
+                <div className={`relative p-5 flex transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:z-10 flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 bg-gradient-to-br ${achievement >= 100 ? 'from-emerald-50' : achievement >= 80 ? 'from-amber-50' : 'from-red-50'} to-white`}>
                     <div className="flex items-center justify-between">
                         <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Ganancia {new Date().getFullYear()}</p>
                         <div className={`p-1.5 rounded-xl ${achievement >= 80 ? 'bg-emerald-100' : 'bg-amber-100'}`}>
@@ -497,7 +501,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     "¿cuánto vamos a ganar?" — "¿y qué tan bien está rindiendo el capital
                     de los socios?". Mismo cálculo que RiskReturnIndicators.jsx, así que no
                     puede mostrar un número distinto al que ya vio el socio más abajo. */}
-                <div className={`p-5 flex flex-col gap-3 bg-gradient-to-br ${retornoCapital >= 5 ? 'from-emerald-50' : retornoCapital >= 2 ? 'from-amber-50' : 'from-gray-50'} to-white`}>
+                <div className={`relative p-5 flex transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:z-10 flex-col gap-3 bg-gradient-to-br ${retornoCapital >= 5 ? 'from-emerald-50' : retornoCapital >= 2 ? 'from-amber-50' : 'from-gray-50'} to-white`}>
                     <div className="flex items-center justify-between">
                         <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Retorno del Capital</p>
                         <div className={`p-1.5 rounded-xl ${retornoCapital >= 5 ? 'bg-emerald-100' : retornoCapital >= 2 ? 'bg-amber-100' : 'bg-gray-100'}`}>
@@ -612,12 +616,17 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         const interesesDona = proyeccionFondo?.intCobradosAnio ?? (stats.totalInteresesPagados || 0);
                         const moraDona = proyeccionFondo?.moraYtdReal ?? (stats.totalPenaltyValue || 0);
                         const nuDona = stats.rentabilidadCajaNU || 0;
+                        // Colores corporativos de Credifuturo (utils/graficos.js · COLOR_FUENTE_GANANCIA), validados para
+                        // daltonismo; el texto va siempre en tinta gris y el color solo lo lleva la marca de la serie.
                         const rentSources = [
-                            { label: 'Intereses de préstamos', value: interesesDona, hex: COLOR_CONCEPTO.prestamo.hex, bg: 'bg-blue-50', border: 'border-blue-100', text: 'text-blue-700', bar: 'bg-blue-500' },
-                            { label: 'Rendimiento cuenta NU',  value: nuDona,        hex: COLOR_CONCEPTO.nu.hex,       bg: 'bg-purple-50', border: 'border-purple-100', text: 'text-purple-700', bar: 'bg-purple-600' },
-                            { label: 'Cobros por mora',        value: moraDona,      hex: COLOR_CONCEPTO.mora.hex,     bg: 'bg-red-50',    border: 'border-red-100',    text: 'text-red-600',    bar: 'bg-red-500' },
+                            { clave: 'intereses', label: 'Intereses de préstamos', corto: 'Intereses', value: interesesDona, hex: COLOR_FUENTE_GANANCIA.intereses },
+                            { clave: 'nu',        label: 'Rendimiento cuenta NU',  corto: 'Cta. NU',   value: nuDona,        hex: COLOR_FUENTE_GANANCIA.nu },
+                            { clave: 'mora',      label: 'Cobros por mora',        corto: 'Mora',      value: moraDona,      hex: COLOR_FUENTE_GANANCIA.mora },
                         ];
                         const totalRent = rentSources.reduce((s, x) => s + x.value, 0);
+                        const activa = rentSources.find((x) => x.clave === fuenteActiva) || null;
+                        const alternar = (clave) => setFuenteActiva((a) => (a === clave ? null : clave));
+                        const opacidad = (clave) => (fuenteActiva == null || fuenteActiva === clave ? 1 : 0.3);
                         const sorted = [...rentSources].sort((a, b) => b.value - a.value);
                         const topPct = totalRent > 0 ? ((sorted[0].value / totalRent) * 100).toFixed(0) : 0;
                         const secondPct = totalRent > 0 ? ((sorted[1].value / totalRent) * 100).toFixed(0) : 0;
@@ -671,17 +680,20 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                     innerRadius="44%" outerRadius="70%"
                                                     dataKey="value" nameKey="label"
                                                     startAngle={90} endAngle={-270} paddingAngle={3}
+                                                    onMouseEnter={(_, i) => setFuenteActiva(rentSources[i]?.clave ?? null)}
+                                                    onMouseLeave={() => setFuenteActiva(null)}
+                                                    onClick={(_, i) => alternar(rentSources[i]?.clave)}
+                                                    cursor="pointer"
                                                     label={({ cx, cy, midAngle, outerRadius, payload, percent }) => {
                                                         const RADIAN = Math.PI / 180;
                                                         const r = outerRadius + 18;
                                                         const x = cx + r * Math.cos(-midAngle * RADIAN);
                                                         const y = cy + r * Math.sin(-midAngle * RADIAN);
                                                         const anchor = x > cx ? 'start' : 'end';
-                                                        const shortNames = { 'Intereses de préstamos': 'Intereses', 'Rendimiento cuenta NU': 'Cta. NU', 'Cobros por mora': 'Mora' };
                                                         if (percent < 0.04) return null;
                                                         return (
-                                                            <g>
-                                                                <text x={x} y={y - 12} textAnchor={anchor} fill={payload.hex} fontSize={12} fontWeight="800">{shortNames[payload.label]}</text>
+                                                            <g opacity={opacidad(payload.clave)}>
+                                                                <text x={x} y={y - 12} textAnchor={anchor} fill="#1f2937" fontSize={12} fontWeight="800">{payload.corto}</text>
                                                                 <text x={x} y={y + 2} textAnchor={anchor} fill="#6b7280" fontSize={11} fontWeight="700">{(percent * 100).toFixed(0)}%</text>
                                                                 <text x={x} y={y + 15} textAnchor={anchor} fill="#9ca3af" fontSize={10} fontWeight="600">{pesos(payload.value)}</text>
                                                             </g>
@@ -689,8 +701,14 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                     }}
                                                     labelLine={{ stroke: '#d1d5db', strokeWidth: 1.5 }}
                                                 >
-                                                    {rentSources.map((s, i) => (
-                                                        <Cell key={i} fill={s.hex} strokeWidth={0} />
+                                                    {rentSources.map((s) => (
+                                                        <Cell
+                                                            key={s.clave}
+                                                            fill={s.hex}
+                                                            fillOpacity={opacidad(s.clave)}
+                                                            stroke="#ffffff"
+                                                            strokeWidth={fuenteActiva === s.clave ? 3 : 0}
+                                                        />
                                                     ))}
                                                 </Pie>
                                                 <Tooltip content={({ active, payload }) => {
@@ -700,7 +718,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                         return (
                                                             <div className="bg-white p-2 border border-gray-100 shadow-lg rounded-lg text-xs">
                                                                 <p className="font-bold text-gray-700">{d.payload.label}</p>
-                                                                <p className="font-mono font-black" style={{ color: d.payload.hex }}>{pesos(d.value)}</p>
+                                                                <p className="flex items-center gap-1.5 font-mono font-black text-gray-900"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: d.payload.hex }} aria-hidden="true" />{pesos(d.value)}</p>
                                                                 <p className="text-gray-400">{pct}% del total</p>
                                                             </div>
                                                         );
@@ -709,10 +727,13 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                 }} />
                                             </PieChart>
                                         </ResponsiveContainer>
-                                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                            <span className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Total</span>
-                                            <span className="text-[17px] font-black text-gray-900 font-mono leading-tight">{pesos(totalRent)}</span>
-                                            <span className="text-[11px] text-gray-400 font-bold">{new Date().getFullYear()}</span>
+                                        {/* El centro dice la fuente señalada; sin ninguna, el total del año. */}
+                                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" aria-live="polite">
+                                            <span className="text-[11px] font-black text-gray-500 uppercase tracking-widest">{activa ? activa.corto : 'Total'}</span>
+                                            <span className="text-[17px] font-black text-gray-900 font-mono leading-tight">{pesos(activa ? activa.value : totalRent)}</span>
+                                            <span className="text-[11px] text-gray-400 font-bold">
+                                                {activa ? (totalRent > 0 ? `${((activa.value / totalRent) * 100).toFixed(0)}% del total` : '—') : new Date().getFullYear()}
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
@@ -725,23 +746,38 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     <div className="space-y-2">
                                         {sorted.map((item, idx) => {
                                             const pct = totalRent > 0 ? (item.value / totalRent) * 100 : 0;
+                                            const sel = fuenteActiva === item.clave;
                                             return (
-                                                <div key={item.label} className={`rounded-xl p-2.5 ${item.bg}`}
-                                                    style={{ border: `${idx === 0 ? 2 : 1}px solid ${item.hex}${idx === 0 ? '50' : '25'}` }}>
+                                                <button
+                                                    type="button"
+                                                    key={item.clave}
+                                                    onMouseEnter={() => setFuenteActiva(item.clave)}
+                                                    onMouseLeave={() => setFuenteActiva(null)}
+                                                    onFocus={() => setFuenteActiva(item.clave)}
+                                                    onBlur={() => setFuenteActiva(null)}
+                                                    onClick={() => alternar(item.clave)}
+                                                    aria-pressed={sel}
+                                                    className={`w-full text-left rounded-xl p-2.5 bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${sel ? 'shadow-md' : ''}`}
+                                                    style={{
+                                                        border: `${sel || idx === 0 ? 2 : 1}px solid ${item.hex}${sel ? '' : idx === 0 ? '60' : '30'}`,
+                                                        opacity: opacidad(item.clave) === 1 ? 1 : 0.6,
+                                                    }}
+                                                >
                                                     <div className="flex items-center justify-between mb-1">
                                                         <div className="flex items-center gap-1.5">
-                                                            {idx === 0 && <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full text-white" style={{ backgroundColor: item.hex }}>#1</span>}
-                                                            <span className={`text-[11px] font-black ${item.text} uppercase tracking-wide`}>{item.label}</span>
+                                                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.hex }} aria-hidden="true" />
+                                                            {idx === 0 && <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-gray-900 text-white">#1</span>}
+                                                            <span className="text-[11px] font-black text-gray-800 uppercase tracking-wide">{item.label}</span>
                                                         </div>
                                                         <div className="flex items-center gap-2">
-                                                            <span className={`text-[10px] font-bold ${item.text} opacity-70`}>{pct.toFixed(0)}%</span>
-                                                            <span className={`text-[11px] font-black ${item.text} font-mono`}>{pesos(item.value)}</span>
+                                                            <span className="text-[10px] font-bold text-gray-500">{pct.toFixed(0)}%</span>
+                                                            <span className="text-[11px] font-black text-gray-900 font-mono">{pesos(item.value)}</span>
                                                         </div>
                                                     </div>
-                                                    <div className="h-1 bg-white/60 rounded-full overflow-hidden">
-                                                        <div className={`h-full rounded-full ${item.bar}`} style={{ width: `${pct}%` }} />
+                                                    <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                                                        <div className="h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${pct}%`, backgroundColor: item.hex }} />
                                                     </div>
-                                                </div>
+                                                </button>
                                             );
                                         })}
                                     </div>
@@ -771,17 +807,16 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                 const x = cx + r * Math.cos(-midAngle * RADIAN);
                                                 const y = cy + r * Math.sin(-midAngle * RADIAN);
                                                 const anchor = x > cx ? 'start' : 'end';
-                                                const shortNames = { 'Intereses de préstamos': 'Intereses', 'Rendimiento cuenta NU': 'Cta. NU', 'Cobros por mora': 'Mora' };
                                                 return (
                                                     <g>
-                                                        <text x={x} y={y - 7} textAnchor={anchor} fill={payload.hex} fontSize={13} fontWeight="800">{shortNames[payload.label]}</text>
+                                                        <text x={x} y={y - 7} textAnchor={anchor} fill="#1f2937" fontSize={13} fontWeight="800">{payload.corto}</text>
                                                         <text x={x} y={y + 9} textAnchor={anchor} fill="#6b7280" fontSize={12} fontWeight="700">{(percent * 100).toFixed(0)}%</text>
                                                     </g>
                                                 );
                                             }}
                                             labelLine={{ stroke: '#d1d5db', strokeWidth: 1.5 }}
                                         >
-                                            {rentSources.map((s, i) => <Cell key={i} fill={s.hex} strokeWidth={0} />)}
+                                            {rentSources.map((s) => <Cell key={s.clave} fill={s.hex} strokeWidth={0} />)}
                                         </Pie>
                                         <Tooltip formatter={(value) => `${pesos(value)}`} contentStyle={{ fontSize: '11px', borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
                                     </PieChart>
@@ -894,13 +929,13 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     const filas = [
                                         {
                                             clave: 'intereses', titulo: 'Intereses de préstamos', sub: 'Lo que pagan los socios por sus préstamos',
-                                            prev: baselineIntereses, actual: interesesActualYtd, color: 'text-blue-700',
+                                            prev: baselineIntereses, actual: interesesActualYtd, color: 'text-gray-900', marca: COLOR_FUENTE_GANANCIA.intereses,
                                             badge: badgeRitmo(interesesActualYtd, baselineIntereses),
                                             futuro: (x) => (x.vacio ? sinSig(x) : { valor: x.intereses.total, detalle: `${peso(x.intereses.agendado)} por cobrar · ${peso(x.intereses.cobrado)} ya cobrados` }),
                                         },
                                         {
                                             clave: 'nu', titulo: 'Rendimiento cuenta NU', sub: 'Intereses que genera el dinero guardado en NU',
-                                            prev: baselineNU, actual: stats.rentabilidadCajaNU || 0, color: 'text-purple-700',
+                                            prev: baselineNU, actual: stats.rentabilidadCajaNU || 0, color: 'text-gray-900', marca: COLOR_FUENTE_GANANCIA.nu,
                                             badge: badgeRitmo(stats.rentabilidadCajaNU || 0, baselineNU),
                                             futuro: (x) => (x.vacio ? sinSig(x)
                                                 : x.nu !== null ? { valor: x.nu, detalle: 'Con el cierre que ya guardó el administrador' }
@@ -908,7 +943,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         },
                                         {
                                             clave: 'mora', titulo: 'Cobros por pagos tardíos', sub: 'Recargo aplicado a socios con cuotas vencidas',
-                                            prev: baselineMora, actual: moraActualYtd, color: 'text-red-600',
+                                            prev: baselineMora, actual: moraActualYtd, color: 'text-gray-900', marca: COLOR_FUENTE_GANANCIA.mora,
                                             badge: badgeRitmo(moraActualYtd, baselineMora, false), futuro: () => ({ vacio: 'No se conoce de antemano' }),
                                         },
                                         {
@@ -956,7 +991,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                             </tr>
                                                         ) : (
                                                             <tr key={f.clave} className="hover:bg-gray-50 transition-colors">
-                                                                <td className="p-3 text-gray-900 font-bold">{f.titulo}<p className="text-[10px] text-emerald-700 font-semibold">{f.sub}</p></td>
+                                                                <td className="p-3 text-gray-900 font-bold"><span className="inline-flex items-center gap-1.5">{f.marca && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: f.marca }} aria-hidden="true" />}{f.titulo}</span><p className="text-[10px] text-emerald-700 font-semibold">{f.sub}</p></td>
                                                                 <td className="p-3 text-right text-gray-500 font-bold bg-gray-50/50">{peso(f.prev)}</td>
                                                                 <td className={`p-3 text-right font-black border-l ${f.color}`}>{peso(f.actual)}{f.badge}</td>
                                                                 {colsFuturas.map((x) => (
@@ -1157,31 +1192,43 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
 
                 {/* ── Diagnóstico Financiero — 3 Insight Cards ─────────────────── */}
                 {ver('diagnostico') && (() => {
-                    const ahorroArr = stats.ahorroPorAnio || [];
-                    const ahorroLast = ahorroArr[ahorroArr.length - 1];
-                    const ahorroPrev = ahorroArr[ahorroArr.length - 2];
-                    const ahorroYearActual = ahorroLast ? ahorroLast.anio : new Date().getFullYear();
-                    const ahorroYearPrev = ahorroPrev ? ahorroPrev.anio : ahorroYearActual - 1;
-                    const ahorroMeta = ahorroPrev ? ahorroPrev.total : 0;
-                    const ahorroActual = ahorroLast ? ahorroLast.total : 0;
-                    const ahorroPct = ahorroMeta > 0 ? ((ahorroActual / ahorroMeta) * 100).toFixed(1) : '0.0';
+                    // Revisión del 13 dic 2026 («¿todo coincide?»): el diagnóstico usa ahora las mismas reglas y cifras
+                    // que el veredicto de arriba (utils/fondoIndicadores.js), para que nunca digan cosas distintas.
+                    //  - Ahorro: año en curso frente al año base (`baselineAnio`), verde desde el 85%. Antes tomaba
+                    //    las dos últimas filas de ahorroPorAnio (que pueden ser el año siguiente, recién empezado) y
+                    //    pedía 95%, así que podía decir «REVISAR» con el veredicto en verde.
+                    //  - Préstamos e intereses: lo del año en curso frente al RITMO del año base (su total prorrateado
+                    //    al corte del calendario). Antes comparaba el acumulado de los años del filtro contra un año
+                    //    completo y decía «nivel 2025» fijo.
+                    // Dentro del diagnóstico mandan las cifras del veredicto (mismos nombres, a propósito).
+                    const riskIndex = Number(indFondo.riskIndex || 0).toFixed(1);
+                    const liquidity = Number(indFondo.liquidity || 0).toFixed(1);
+                    const mora = indFondo.mora;
+                    const disponible = indFondo.disponible;
+                    const rentabilidadActual = indFondo.gananciaYtd;
+                    const achievement = rentabilidad2025 > 0 ? (rentabilidadActual / rentabilidad2025) * 100 : 0;
+                    const { baselineAnio, baselinePrestamos, baselineIntereses, colocacionActualYtd, interesesActualYtd, fraccionAnio, comparacionPrematura, ritmoPrev } = indFondo;
+                    const ahorroYearPrev = indFondo.baselineAnio;
+                    const ahorroMeta = indFondo.ahorroPrevTotal;
+                    const ahorroActual = indFondo.ahorroActualTotal;
+                    const ahorroPct = ahorroMeta > 0 ? ((ahorroActual / ahorroMeta) * 100).toFixed(1) : null;
                     const ahorroDiff = ahorroActual - ahorroMeta;
-                    const ahorroHealthy = parseFloat(ahorroPct) >= 95;
+                    const ahorroHealthy = indFondo.senalesDetalle?.[0]?.ok ?? (ahorroMeta > 0 ? ahorroActual / ahorroMeta >= 0.85 : true);
 
-                    const prestamoMeta = baselinePrestamos;
-                    const prestamoActual = stats.totalPrestamos || 0;
-                    const prestamoPct = ((prestamoActual / (prestamoMeta || 1)) * 100).toFixed(1);
-
-                    const interesesMeta = baselineIntereses;
-                    const interesesActual = stats.totalInteresesPagados || 0;
+                    const prestamoActual = colocacionActualYtd;
+                    const prestamoRitmo = ritmoPrev(baselinePrestamos);
+                    const prestamoPct = !comparacionPrematura && prestamoRitmo > 0 ? ((prestamoActual / prestamoRitmo) * 100).toFixed(0) : null;
 
                     const today = new Date();
                     const dayOfYear = Math.ceil((today - new Date(today.getFullYear(), 0, 1)) / (1000 * 60 * 60 * 24));
-                    const pctYearElapsed = ((dayOfYear / 365) * 100).toFixed(0);
+                    const pctYearElapsed = (fraccionAnio !== null ? fraccionAnio * 100 : (dayOfYear / 365) * 100).toFixed(0);
 
-                    const interesesPaceTarget = interesesMeta * (dayOfYear / 365);
-                    const interesesAheadOfPace = interesesActual >= interesesPaceTarget;
-                    const interesesPacePct = interesesPaceTarget > 0 ? ((interesesActual / interesesPaceTarget) * 100).toFixed(1) : '0.0';
+                    const interesesPaceTarget = ritmoPrev(baselineIntereses);
+                    const interesesComparable = !comparacionPrematura && interesesPaceTarget > 0;
+                    const interesesAheadOfPace = interesesComparable && interesesActualYtd >= interesesPaceTarget;
+                    const interesesPacePct = interesesComparable ? ((interesesActualYtd / interesesPaceTarget) * 100).toFixed(0) : null;
+                    // Lo que la meta pediría a esta altura del año si la ganancia entrara pareja mes a mes.
+                    const metaAlRitmo = achievement / (Number(pctYearElapsed) || 100) * 100;
 
                     return (
                         <div id="fi-diagnostico" className="scroll-mt-24 mt-6 bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden" data-pdf-section="true">
@@ -1214,7 +1261,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         </span>
                                     </div>
                                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                                        En {ahorroYearPrev} los socios ahorraron <strong>{pesos(ahorroMeta)}</strong>. Este año llevan <strong className={ahorroHealthy ? 'text-emerald-700' : 'text-amber-700'}>{pesos(ahorroActual)}</strong> ({ahorroPct}% del año anterior).
+                                        En {ahorroYearPrev} los socios ahorraron <strong>{pesos(ahorroMeta)}</strong>. En {ahorroYearPrev + 1} llevan <strong className={ahorroHealthy ? 'text-emerald-700' : 'text-amber-700'}>{pesos(ahorroActual)}</strong>{ahorroPct !== null ? ` (${ahorroPct}% del año anterior; en verde desde el 85%)` : ''}.
                                         {ahorroDiff >= 0 ? ` Hay ${pesos(ahorroDiff)} más que el año pasado.` : ` Hay ${pesos(Math.abs(ahorroDiff))} menos que el año pasado.`}
                                     </p>
                                     <div className={`rounded-lg p-3 mt-auto border ${ahorroHealthy ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
@@ -1242,8 +1289,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         </span>
                                     </div>
                                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                                        Préstamos entregados: <strong className="text-blue-700">{pesos(prestamoActual)}</strong> ({prestamoPct}% del nivel 2025).
-                                        Mora actual: <strong className={parseFloat(riskIndex) > 5 ? 'text-red-700' : 'text-blue-700'}>{riskIndex}%</strong> del capital (<strong>{pesos(mora)}</strong> en cuotas vencidas).
+                                        Préstamos entregados en {baselineAnio + 1}: <strong className="text-gray-900">{pesos(prestamoActual)}</strong>{prestamoPct !== null ? ` (${prestamoPct}% del ritmo de ${baselineAnio})` : ''}.
+                                        Mora actual: <strong className={parseFloat(riskIndex) > 5 ? 'text-red-700' : 'text-gray-900'}>{riskIndex}%</strong> del capital del fondo (<strong>{pesos(mora)}</strong> en cuotas vencidas).
                                     </p>
                                     <div className={`rounded-lg p-3 mt-auto border ${parseFloat(riskIndex) <= 5 ? 'bg-blue-50 border-blue-100' : 'bg-red-50 border-red-100'}`}>
                                         <p className="text-[11px] font-black uppercase tracking-wider mb-1 text-gray-500">Recomendación</p>
@@ -1272,10 +1319,12 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         </span>
                                     </div>
                                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                                        Ganancia acumulada: <strong className={achievement >= 80 ? 'text-emerald-700' : 'text-amber-700'}>{pesos(rentabilidadActual)}</strong> ({achievement.toFixed(0)}% de meta).
-                                        {interesesAheadOfPace
-                                            ? ` Ritmo de intereses positivo (${interesesPacePct}% del esperado).`
-                                            : ` Ritmo de intereses por debajo de lo esperado.`}
+                                        Ganancia acumulada: <strong className={achievement >= 80 ? 'text-emerald-700' : 'text-amber-700'}>{pesos(rentabilidadActual)}</strong> ({achievement.toFixed(0)}% de la meta, con el {pctYearElapsed}% del año corrido).
+                                        {!interesesComparable
+                                            ? ` Aún es pronto para comparar los intereses con ${baselineAnio}.`
+                                            : interesesAheadOfPace
+                                                ? ` Los intereses van al ${interesesPacePct}% del ritmo de ${baselineAnio}.`
+                                                : ` Los intereses van al ${interesesPacePct}% del ritmo de ${baselineAnio}: por debajo.`}
                                     </p>
                                     <div className={`rounded-lg p-3 mt-auto border ${achievement >= 100 ? 'bg-emerald-50 border-emerald-100' : achievement >= 80 ? 'bg-amber-50 border-amber-100' : 'bg-red-50 border-red-100'}`}>
                                         <p className="text-[11px] font-black uppercase tracking-wider mb-1 text-gray-500">Recomendación</p>
@@ -1283,7 +1332,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                             {achievement >= 100
                                                 ? 'Meta superada. Evaluar distribución del excedente o incremento del fondo de reserva.'
                                                 : achievement >= 80
-                                                ? `Ritmo adecuado para el ${pctYearElapsed}% del año. Mantener colocación y controlar mora.`
+                                                ? (metaAlRitmo >= 100
+                                                    ? `Va por delante del calendario (${metaAlRitmo.toFixed(0)}% de lo esperado a hoy). Mantener colocación y controlar mora.`
+                                                    : `Va al ${metaAlRitmo.toFixed(0)}% de lo esperado a hoy. Sostener la colocación para no quedarse corto en diciembre.`)
                                                 : 'Revisar cuotas atrasadas y nivel de colocación para recuperar el ritmo de ingresos.'}
                                         </p>
                                     </div>
@@ -1311,7 +1362,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                             icon: '💰',
                                             title: 'Gestión de Liquidez',
                                             action: parseFloat(liquidity) >= 50
-                                                ? `Liquidez óptima (${liquidity}%). ${pesos(disponible)} disponibles — evaluar nuevos préstamos.`
+                                                ? `Liquidez alta (${liquidity}%). ${pesos(disponible)} disponibles: es plata que rinde menos en caja que prestada, así que conviene promover nuevos préstamos.`
                                                 : parseFloat(liquidity) >= 30
                                                 ? `Liquidez saludable (${liquidity}%). Continuar aprobando préstamos con normalidad.`
                                                 : `Liquidez ajustada (${liquidity}%). Priorizar cobro antes de aprobar nuevos créditos.`
@@ -1348,7 +1399,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                 </div>
                                 <p className="text-[11px] text-gray-700 leading-relaxed font-medium">
                                     {ahorroHealthy && parseFloat(riskIndex) <= 5 && achievement >= 80
-                                        ? <>El fondo <strong className="text-brand-primary">Credifuturo</strong> está operando bien al {today.toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}. Los socios ahorran, la mora es controlada y los ingresos van en la dirección correcta. La recomendación es mantener el ritmo de colocación y hacer seguimiento a socios con cuotas atrasadas para cerrar 2026 mejor que 2025.</>
+                                        ? <>El fondo <strong className="text-brand-primary">Credifuturo</strong> está operando bien al {today.toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}. Los socios ahorran, la mora es controlada y los ingresos van en la dirección correcta. La recomendación es mantener el ritmo de colocación y hacer seguimiento a socios con cuotas atrasadas para cerrar {baselineAnio + 1} mejor que {baselineAnio}.</>
                                         : <>El fondo <strong className="text-brand-primary">Credifuturo</strong> tiene señales que requieren atención al {today.toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}. Revisar los indicadores marcados y ejecutar las acciones prioritarias listadas arriba para retomar el ritmo esperado y cerrar el año en positivo.</>
                                     }
                                 </p>

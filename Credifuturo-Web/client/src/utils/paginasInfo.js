@@ -44,26 +44,26 @@ export const PAGINAS_INFO = {
     '/dashboard/fondo': {
         icono: Landmark,
         titulo: 'Nuestro Fondo',
-        descripcion: 'El panel completo del fondo: cómo se compone el patrimonio de todos los socios y en qué está puesto el dinero.',
-        encontraras: [
-            'Un resumen con el patrimonio, la caja, la cartera vencida y la ganancia del año',
-            'Los indicadores por tema: socios y ahorro, liquidez, cartera, calidad de la cartera y rentabilidad',
-            'Un índice para ir directo a cada tema',
-        ],
-    },
-    '/dashboard/inteligencia-financiera': {
-        icono: BarChart3,
-        titulo: 'Inteligencia Financiera',
         descripcion: 'Cómo está el fondo hoy y cómo va el año, en una sola página ordenada por temas.',
-        // Desde el 13 dic 2026 reúne también lo que los socios veían en el Panel Ejecutivo.
+        // Antes «Inteligencia Financiera»; desde el 13 dic 2026 reúne también el Panel Ejecutivo.
         encontraras: [
-            'El veredicto del fondo y sus saldos de hoy',
+            'El veredicto del fondo, sus saldos de hoy y tarjetas que avisan si cada cifra está sana',
             'Ahorro, crédito y cartera: lo prestado, los vencimientos y qué tan repartida está la cartera',
-            'Rentabilidad, el comparador interanual y los resultados del año',
+            'Rentabilidad: de dónde sale la ganancia, el comparador interanual y los resultados del año',
             // No menciona "movimiento mensual": ese gráfico está oculto por
             // defecto (inteligencia.movimientoMensual en Cambios) y la
             // presentación no debe prometer algo que no está en la página.
             'Diagnóstico financiero y alertas del fondo',
+        ],
+    },
+    '/dashboard/panel-principal': {
+        icono: BarChart3,
+        titulo: 'Panel Principal',
+        descripcion: 'El panel operativo del fondo, el mismo que usa la administración, en solo lectura.',
+        encontraras: [
+            'Un resumen con el patrimonio, la caja, la cartera vencida y la ganancia del año',
+            'Los indicadores por tema: socios y ahorro, liquidez, cartera, calidad de la cartera y rentabilidad',
+            'Un índice para ir directo a cada tema',
         ],
     },
     '/dashboard/cuenta': {

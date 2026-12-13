@@ -1,16 +1,17 @@
-import React, { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
     ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, PieChart, Pie, Cell,
 } from 'recharts';
-import { HandCoins, CalendarClock, ShieldCheck, Users, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { HandCoins, CalendarClock, ShieldCheck, Users, AlertTriangle, CheckCircle2, DollarSign, TrendingUp, CheckCircle } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
-import { textoPct } from '../../utils/nuestroFondo';
+import { indicadoresFondo, semaforoAlto, textoPct } from '../../utils/nuestroFondo';
 import { actividadCredito } from '../../utils/inteligenciaFiltros';
-import { COLOR_CONCEPTO } from '../../utils/graficos';
+import { COLOR_CONCEPTO, COLOR_MARCA } from '../../utils/graficos';
 import {
     EtiquetaBarraPesos, TooltipGrafico, TablaDeDatos, PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA,
 } from '../charts/ChartKit';
 import { TerminoAyuda } from './GlosarioFondo';
+import TarjetaInteligente from './TarjetaInteligente';
 
 /**
  * «Crédito y cartera» de la página unificada de Inteligencia financiera (pedido de Vladi, 13 dic 2026: unir el
@@ -23,6 +24,10 @@ import { TerminoAyuda } from './GlosarioFondo';
  *
  * La diversificación es solo el agregado anónimo (los 3 mayores saldos frente al total), para cualquier rol: el
  * detalle con nombre y cédula de cada deudor sigue solo en el Panel ejecutivo del administrador.
+ *
+ * «Nuestro Fondo» (13 dic 2026): las cifras de arriba son ahora las tarjetas inteligentes del Panel Principal
+ * (préstamos, cartera activa con su parte al día, cuotas recaudadas y mora), y la gráfica va con los colores de
+ * Credifuturo. Los intereses cobrados y por cobrar pasaron a «Rentabilidad», para no mostrarlos dos veces.
  */
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -37,23 +42,24 @@ const SelloFijo = ({ children }) => (
     </span>
 );
 
-const Cifra = ({ titulo, valor, detalle, ayuda }) => (
-    <div className="rounded-xl border border-gray-100 bg-gray-50/70 px-4 py-3">
-        <p className="flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-gray-500">{titulo}{ayuda}</p>
-        <p className="mt-1 text-xl font-black text-gray-900 tabular-nums">{valor}</p>
-        {detalle && <p className="mt-0.5 text-xs font-semibold text-gray-500 leading-snug">{detalle}</p>}
-    </div>
-);
-
 // Umbrales de la concentración de los 3 mayores saldos, los mismos del Panel ejecutivo.
 const nivelConcentracion = (pct) => {
     if (pct > 60) return { texto: 'Alto', color: '#dc2626', clase: 'text-red-700', Icono: AlertTriangle };
-    if (pct > 40) return { texto: 'Vigilar', color: '#d97706', clase: 'text-amber-700', Icono: AlertTriangle };
-    return { texto: 'Saludable', color: '#059669', clase: 'text-emerald-700', Icono: CheckCircle2 };
+    if (pct > 40) return { texto: 'Vigilar', color: COLOR_MARCA.oro, clase: 'text-amber-700', Icono: AlertTriangle };
+    return { texto: 'Saludable', color: COLOR_MARCA.primario, clase: 'text-emerald-700', Icono: CheckCircle2 };
 };
 
-const CreditoFondo = ({ exec, selectedYears = [] }) => {
+const CreditoFondo = ({ exec, stats = null, selectedYears = [], loading = false }) => {
     const act = useMemo(() => actividadCredito(exec, selectedYears), [exec, selectedYears]);
+    const ind = useMemo(() => indicadoresFondo(stats), [stats]);
+    // Barra señalada en la gráfica de vencimientos: el resto se atenúa para leer un mes a la vez.
+    const [mesActivo, setMesActivo] = useState(null);
+    // Cuotas vencidas ÷ cartera activa: el dato que el glosario llama PAR.
+    const mora = Number(stats?.moraCarteraEPFiltro) || 0;
+    const parPct = ind.carteraActiva > 0 ? (mora / ind.carteraActiva) * 100 : null;
+    // El semáforo sigue la regla del veredicto (mora frente al capital del fondo, ver fondoIndicadores.js) para
+    // que la tarjeta y el diagnóstico no se contradigan; el porcentaje sobre la cartera se muestra como dato.
+    const estadoPar = stats ? (mora > 0 ? 'atencion' : 'ok') : undefined;
     if (!exec) {
         return <p className="py-6 text-center text-sm text-gray-400">No se pudo cargar la información de crédito.</p>;
     }
@@ -75,21 +81,43 @@ const CreditoFondo = ({ exec, selectedYears = [] }) => {
                 <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-gray-500">
                     <HandCoins className="h-3.5 w-3.5" aria-hidden="true" /> Préstamos de {periodo} · sigue el filtro de años
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <Cifra
-                        titulo="Préstamos entregados"
-                        valor={pesos(act.prestado)}
-                        detalle={`${act.creditos} ${act.creditos === 1 ? 'crédito' : 'créditos'}`}
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+                    <TarjetaInteligente
+                        title="Préstamos entregados"
+                        value={pesos(act.prestado)}
+                        description={`${act.creditos} ${act.creditos === 1 ? 'crédito' : 'créditos'} · ${periodo}`}
+                        icon={DollarSign}
+                        color={COLOR_CONCEPTO.prestamo.texto}
                     />
-                    <Cifra
-                        titulo="Intereses ya cobrados"
-                        valor={pesos(act.interesesCobrados)}
-                        detalle="Cuotas pagadas o abonadas"
+                    <TarjetaInteligente
+                        title="Cartera activa"
+                        value={loading && !stats ? '...' : pesos(ind.carteraActiva)}
+                        description={ind.carteraDiaPct == null
+                            ? 'Por cobrar (capital + intereses)'
+                            : `Por cobrar (capital + intereses) · ${pesos(ind.carteraDia)} al día (${textoPct(ind.carteraDiaPct, 0)})`}
+                        icon={TrendingUp}
+                        color="text-brand-primary"
+                        progreso={ind.carteraDiaPct == null ? null : ind.carteraDiaPct / 100}
+                        estado={ind.carteraDiaPct == null ? undefined : semaforoAlto(ind.carteraDiaPct, 95, 90)}
                     />
-                    <Cifra
-                        titulo="Intereses por cobrar"
-                        valor={pesos(act.interesesAgendados)}
-                        detalle="Cuotas agendadas que aún no se pagan"
+                    <TarjetaInteligente
+                        title="Cuotas recaudadas"
+                        value={loading && !stats ? '...' : pesos(stats?.totalCuotasPagadas || 0)}
+                        description={`${stats?.recaudoCuotasCount || 0} pagos completados · ${periodo}`}
+                        icon={CheckCircle}
+                        color="text-brand-primary"
+                    />
+                    <TarjetaInteligente
+                        title="Mora de cartera"
+                        value={loading && !stats ? '...' : pesos(mora)}
+                        description={parPct == null
+                            ? 'Cuotas vencidas en los años marcados'
+                            : `Cuotas vencidas · ${textoPct(parPct, 1)} de la cartera activa`}
+                        icon={AlertTriangle}
+                        color={COLOR_CONCEPTO.mora.texto}
+                        textColor={mora > 0 ? COLOR_CONCEPTO.mora.texto : 'text-gray-900'}
+                        estado={estadoPar}
+                        ayuda={<TerminoAyuda termino="par" />}
                     />
                 </div>
                 {varios && (
@@ -136,16 +164,32 @@ const CreditoFondo = ({ exec, selectedYears = [] }) => {
                                     <XAxis dataKey="mes" tickFormatter={mesLabel} {...PROPS_EJE_X} />
                                     <YAxis tickFormatter={pesos} {...PROPS_EJE_Y} domain={[0, 'auto']} />
                                     <Tooltip
-                                        cursor={{ fill: 'rgba(37,99,235,0.06)' }}
+                                        cursor={{ fill: 'rgba(22,101,52,0.06)' }}
                                         content={({ active, payload, label }) => (active && payload?.length ? (
                                             <TooltipGrafico
                                                 titulo={mesLabel(label)}
-                                                filas={[{ color: COLOR_CONCEPTO.prestamo, etiqueta: 'Por recaudar', valor: pesos(payload[0].value) }]}
+                                                filas={[{ color: COLOR_MARCA.primario, etiqueta: 'Por recaudar', valor: pesos(payload[0].value) }]}
                                                 pie={{ etiqueta: 'Cuotas', valor: payload[0].payload.cuotas }}
                                             />
                                         ) : null)}
                                     />
-                                    <Bar dataKey="valor" fill={COLOR_CONCEPTO.prestamo} radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={false}>
+                                    <Bar
+                                        dataKey="valor"
+                                        radius={[4, 4, 0, 0]}
+                                        maxBarSize={40}
+                                        isAnimationActive={false}
+                                        onMouseEnter={(_, i) => setMesActivo(i)}
+                                        onMouseLeave={() => setMesActivo(null)}
+                                        onClick={(_, i) => setMesActivo((a) => (a === i ? null : i))}
+                                        cursor="pointer"
+                                    >
+                                        {vencimientos.map((v, i) => (
+                                            <Cell
+                                                key={v.mes}
+                                                fill={COLOR_MARCA.primario}
+                                                fillOpacity={mesActivo == null || mesActivo === i ? 1 : 0.35}
+                                            />
+                                        ))}
                                         <LabelList dataKey="valor" content={<EtiquetaBarraPesos cuantos={vencimientos.length} />} />
                                     </Bar>
                                 </BarChart>

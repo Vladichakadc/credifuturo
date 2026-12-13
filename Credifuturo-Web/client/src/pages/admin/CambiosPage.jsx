@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Save, RotateCcw, Info, CheckCircle2, MapPin, Landmark, TrendingUp } from 'lucide-react';
+import { Eye, EyeOff, Save, RotateCcw, Info, CheckCircle2, MapPin, TrendingUp, BarChart3 } from 'lucide-react';
 import { useUi } from '../../context/UiContext';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { SECCIONES, esSeccionVisible } from '../../utils/seccionesVisibles';
@@ -15,7 +15,7 @@ const MOCKS_ESTATICOS = {
         etiqueta: 'Así se vería en su menú lateral',
         Mock: () => (
             <div className="inline-flex items-center gap-2 bg-brand-dark text-white text-sm font-semibold px-3.5 py-2.5 rounded-lg w-fit">
-                <Landmark className="h-5 w-5 text-white/80" /> Nuestro Fondo
+                <BarChart3 className="h-5 w-5 text-white/80" /> Panel Principal
             </div>
         ),
     },

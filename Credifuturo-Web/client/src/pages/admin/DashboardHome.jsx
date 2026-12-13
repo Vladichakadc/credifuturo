@@ -23,6 +23,7 @@ import CarteraFondo from '../../components/admin/CarteraFondo';
 import CascadaGanancia from '../../components/admin/CascadaGanancia';
 import { COLOR_CONCEPTO } from '../../utils/graficos';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
+import TarjetaInteligente from '../../components/admin/TarjetaInteligente';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { notifyUpdate } from '../../utils/sync';
 import { pesos, miles } from '../../utils/pesos';
@@ -32,60 +33,9 @@ import { DIA_LIMITE_AHORRO } from '../../utils/miCuenta';
 import { TEMAS_FONDO, estadoAhorroMes, indicadoresFondo, pct, textoPct } from '../../utils/nuestroFondo';
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
-// Estado de un indicador con semáforo: ícono + palabra, nunca sólo el color.
-const ESTADO_TARJETA = {
-    ok: { texto: 'Sano', Icono: CheckCircle, clase: 'bg-emerald-100 text-emerald-700' },
-    atencion: { texto: 'En observación', Icono: AlertCircle, clase: 'bg-amber-100 text-amber-700' },
-    alerta: { texto: 'Alerta', Icono: AlertTriangle, clase: 'bg-red-100 text-red-700' },
-};
-
-// `estado` ('ok' | 'atencion' | 'alerta'; cualquier otro valor no pinta nada) y `progreso` (0 a 1: la parte de un
-// todo que la cifra es) se sumaron en la reordenación por temas del 13 dic 2026.
-const StatCard = ({ title, value, description, icon: Icon, color, onClick, customBg, isDark = false, textColor, estado, progreso = null }) => {
-    const chip = ESTADO_TARJETA[estado];
-    const isLoading = value === '...' || value === '…';
-    const strValue = String(value ?? '');
-    const valueFontClass = strValue.length > 12 ? 'text-base' : strValue.length > 9 ? 'text-xl' : 'text-2xl';
-    const valueColorClass = textColor || (isDark ? 'text-white' : 'text-gray-900');
-    return (
-        <Card
-            className={`transition-all duration-200 overflow-hidden relative ${onClick ? 'cursor-pointer hover:shadow-md hover:border-brand-primary/20 active:scale-[0.99]' : ''}`}
-            style={customBg ? { background: customBg, border: 'none' } : {}}
-            onClick={onClick}
-        >
-            {/* Icono flotante arriba a la derecha */}
-            <div className="absolute top-3 right-3 z-10 opacity-80">
-                {typeof Icon === 'string' ? (
-                    <img src={Icon} alt="" className="h-8 w-auto object-contain" />
-                ) : (
-                    <Icon className={`h-7 w-7 ${color}`} />
-                )}
-            </div>
-            {/* pr-10 garantiza zona libre para el ícono en columnas estrechas */}
-            <CardHeader className="pb-1 pt-5 relative z-10 text-center pr-10">
-                <CardTitle className={`text-sm font-medium leading-snug ${isDark ? 'text-white/90' : 'text-gray-500'}`}>{title}</CardTitle>
-            </CardHeader>
-            <CardContent className="relative z-10 text-center pb-5 pr-10">
-                {isLoading ? (
-                    <div className={`mx-auto h-7 w-24 rounded-md animate-pulse ${isDark ? 'bg-white/25' : 'bg-gray-200/80'}`} />
-                ) : (
-                    <div className={`${valueFontClass} font-bold leading-tight ${valueColorClass}`}>{value}</div>
-                )}
-                <p className={`text-xs mt-1 font-bold ${isDark ? 'text-white/80' : 'text-gray-500'}`}>{description}</p>
-                {!isLoading && progreso != null && Number.isFinite(progreso) && (
-                    <div className={`mt-2 h-1.5 rounded-full bg-gray-200/80 overflow-hidden ${color || ''}`} role="img" aria-label={`${Math.round(progreso * 100)} %`}>
-                        <div className="h-full rounded-full bg-current" style={{ width: `${Math.max(0, Math.min(1, progreso)) * 100}%` }} />
-                    </div>
-                )}
-                {!isLoading && chip && (
-                    <span className={`mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${chip.clase}`}>
-                        <chip.Icono className="h-3 w-3" aria-hidden="true" />{chip.texto}
-                    </span>
-                )}
-            </CardContent>
-        </Card>
-    );
-};
+// La tarjeta inteligente vive en components/admin/TarjetaInteligente.jsx desde el 13 dic 2026: la usan este panel y
+// la página «Nuestro Fondo» de los socios, así las dos pintan la misma tarjeta con el mismo semáforo.
+const StatCard = TarjetaInteligente;
 
 // ─── Tema de la pantalla ──────────────────────────────────────────────────────
 // Cada tema es una sección con su pregunta, sus tarjetas y su gráfico. Es hijo directo del contenedor del informe y
@@ -1249,7 +1199,7 @@ const DashboardHome = () => {
                 al final, en «Indicadores por área», y repetían la banda: Patrimonio y Caja salían dos veces, «Cartera
                 Total» era la suma de dos tarjetas vecinas y el «Índice de Mora» repetía la cartera vencida con otra
                 fórmula. Cada cifra sale ahora una sola vez (ver utils/nuestroFondo.js).
-                Es el mismo componente en /admin y en /dashboard/fondo: lo que cambia con `isAdmin` (filtro de
+                Es el mismo componente en /admin y en /dashboard/panel-principal: lo que cambia con `isAdmin` (filtro de
                 socios, clics a los detalles, editar NU y meta, «Dónde está el dinero») sigue igual. ── */}
             <section data-pdf-section="true" className="space-y-3" aria-label="Resumen del fondo">
                 <div className="flex items-center gap-3">
