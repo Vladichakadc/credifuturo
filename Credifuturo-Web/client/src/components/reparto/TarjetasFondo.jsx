@@ -21,7 +21,7 @@ const Valor = ({ children, color = 'text-gray-900' }) =>
 const Pie = ({ children, aviso = false }) =>
     <p className={`text-[10px] leading-snug tabular-nums ${aviso ? 'text-amber-600 font-bold' : 'text-gray-500'}`}>{children}</p>;
 
-const COLOR_FUENTE = { intereses: 'bg-brand-primary', nu: 'bg-brand-gold', mora: 'bg-gray-400' };
+const COLOR_FUENTE = { intereses: 'bg-brand-primary', nu: 'bg-[#8A05BE]', mora: 'bg-gray-400' };
 const NIVEL = {
     bajo: { texto: 'riesgo bajo', color: 'text-emerald-600' },
     aceptable: { texto: 'riesgo aceptable', color: 'text-blue-600' },

@@ -85,15 +85,16 @@ export const COLOR_MARCA = {
 };
 
 /**
- * Las tres fuentes de la ganancia del fondo con los colores corporativos (pedido de Vladi, 13 dic 2026: «mejora los
- * gráficos de rentabilidad manteniendo los colores corporativos»). Validado con el validador de paleta de dataviz
- * (modo claro, superficie blanca): pasa banda de luminosidad, croma, separación para daltonismo (peor par lima↔oro
- * ΔE 9,5) y visión normal. La lima queda bajo 3:1 de contraste, así que cada tajada lleva etiqueta y cifra visibles
- * y una tabla gemela: el color nunca es la única forma de leerla.
+ * Las tres fuentes de la ganancia del fondo (pedido de Vladi, 13 dic 2026: «mejora los gráficos de rentabilidad
+ * manteniendo los colores corporativos»). Lo de NU va en el morado de la cuenta NU, igual que COLOR_CONCEPTO.nu
+ * (pedido de Vladi, 13 dic 2026: «todo lo que corresponda a NU debe llevar color morado para distinguirlo»).
+ * Validado con el validador de paleta de dataviz (modo claro, superficie blanca): pasa banda de luminosidad, croma,
+ * separación para daltonismo (peor par morado↔verde ΔE 21,8), visión normal y contraste 3:1. Cada tajada sigue
+ * llevando etiqueta y cifra visibles y una tabla gemela: el color nunca es la única forma de leerla.
  */
 export const COLOR_FUENTE_GANANCIA = {
     intereses: COLOR_MARCA.primario,   // intereses de préstamos: el negocio principal, el verde de la marca
-    nu: COLOR_MARCA.lima,              // rendimiento de la cuenta NU
+    nu: COLOR_CONCEPTO.nu.hex,         // rendimiento de la cuenta NU: el morado de NU
     mora: COLOR_MARCA.oro,             // recargos por mora del ahorro
 };
 
