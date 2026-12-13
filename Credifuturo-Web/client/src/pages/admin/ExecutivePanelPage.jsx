@@ -24,6 +24,7 @@ import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
 import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import { pesos } from '../../utils/pesos';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
+import { disponibleTotal, retenidoReparto } from '../../utils/disponible';
 
 const fmt = pesos;
 const fmtCorto = pesos;
@@ -463,7 +464,8 @@ const ExecutivePanelPage = () => {
     }
 
     const { cartera, recaudoYtd, flujo30dias, penetracion, vencimientos } = exec;
-    const disponible = (stats?.saldoEnBanco || 0) + (stats?.rentabilidadCajaNU || 0);
+    const disponible = disponibleTotal(stats);
+    const retenido = retenidoReparto(stats);
     // Sigue en uso pese a retirarse la tarjeta hero: es el denominador del
     // retorno sobre capital en "Rentabilidad del Fondo".
     const patrimonio = stats?.totalAhorradoGeneral || 0;
@@ -687,7 +689,7 @@ const ExecutivePanelPage = () => {
                         label="Disponible total"
                         value={fmt(disponible)}
                         icon={Landmark}
-                        sub="Caja + rendimientos NU"
+                        sub={retenido > 0 ? `Caja + NU − ${fmtCorto(retenido)} retenido` : 'Caja + rendimientos NU'}
                         badge={null}
                         onClick={() => scrollToId('saldos-rendimientos')}
                     />
@@ -850,7 +852,7 @@ const ExecutivePanelPage = () => {
                                 }
                                 icon={Coins} tone="gold"
                                 customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)" />
-                            <DetailCard title="Disponible Total" value={fmt(disponible)} sub="Caja + rendimientos consolidados" icon={Wallet} tone="ok"
+                            <DetailCard title="Disponible Total" value={fmt(disponible)} sub={retenido > 0 ? `Caja + rendimientos, menos ${fmt(retenido)} retenidos del reparto` : 'Caja + rendimientos consolidados'} icon={Wallet} tone="ok"
                                 customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)" />
                         </div>
                     </Collapsible>

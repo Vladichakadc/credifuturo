@@ -1,3 +1,5 @@
+import { disponibleTotal, retenidoReparto } from './disponible.js';
+
 // Cifras de «Nuestro Fondo» (pages/admin/DashboardHome.jsx) sin React, para poder probarlas sin navegador
 // (server/tests/nuestroFondo.test.js).
 //
@@ -55,8 +57,6 @@ export const estadoAhorroMes = (pctAlDia, diaHoy, diaLimite = 10) => {
 export function indicadoresFondo(stats, { gananciaAnio = null } = {}) {
     const s = stats || {};
     const patrimonio = num(s.totalAhorradoGeneral);
-    const caja = num(s.saldoEnBanco);
-    const nu = num(s.rentabilidadCajaNU);
     const carteraActiva = num(s.carteraActiva);
     const carteraDia = num(s.carteraDia);
     const interesesProyectados = num(s.totalIntereses);
@@ -66,7 +66,8 @@ export function indicadoresFondo(stats, { gananciaAnio = null } = {}) {
 
     return {
         // Liquidez. El porcentaje líquido del patrimonio ya lo da la banda (caja ÷ patrimonio); aquí no se repite.
-        disponibleTotal: caja + nu,
+        disponibleTotal: disponibleTotal(s),
+        retenidoReparto: retenidoReparto(s),
         entradas30d: { monto: num(proximos.monto), cuotas: num(proximos.count), socios: num(proximos.socios) },
 
         // Cartera

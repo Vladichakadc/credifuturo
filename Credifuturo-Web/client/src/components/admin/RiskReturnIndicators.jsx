@@ -30,6 +30,7 @@
 import React from 'react';
 import { AlertTriangle, Users, ShieldCheck } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
+import { disponibleTotal } from '../../utils/disponible';
 
 const TONOS = {
     ok: { texto: 'text-emerald-700', fondo: 'from-emerald-50', badge: 'bg-emerald-100 text-emerald-700' },
@@ -114,7 +115,7 @@ const Tarjeta = ({
 // cartera» pone su propio título. Mostrar aquí otro «Índice de Mora», con otro denominador, daría dos porcentajes
 // para la misma pregunta. «Inteligencia Financiera» los usa sin esos props, como siempre.
 const RiskReturnIndicators = ({ stats, loading = false, onSociosMoraClick, className = 'mb-8', sinIndiceMora = false, sinEncabezado = false }) => {
-    const disponible = (stats?.saldoEnBanco || 0) + (stats?.rentabilidadCajaNU || 0);
+    const disponible = disponibleTotal(stats);
     const carteraTotal = (stats?.carteraDia || 0) + (stats?.moraCarteraEP || 0);
     const mora = stats?.moraCarteraEP || 0;
     const sociosMora = stats?.sociosMoraCount || 0;

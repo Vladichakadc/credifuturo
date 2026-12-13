@@ -16,6 +16,7 @@
 // resultado completo prorrateado a la fracción de calendario ya transcurrida.
 
 import { computeFundProjection } from './fundProjection.js';
+import { disponibleTotal } from './disponible.js';
 
 // Antes de que corra un mes, la fracción transcurrida es tan pequeña que
 // cualquier cociente se dispara. Por debajo de este umbral no se muestra
@@ -44,7 +45,7 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
     if (!stats) return null;
 
     // ── Capital y riesgo ──────────────────────────────────────────────────────
-    const disponible = (stats.saldoEnBanco || 0) + (stats.rentabilidadCajaNU || 0);
+    const disponible = disponibleTotal(stats);
     const mora = stats.moraCarteraEP || 0;
     const prestadoVigente = stats.carteraDia || 0;
     const total = disponible + prestadoVigente;

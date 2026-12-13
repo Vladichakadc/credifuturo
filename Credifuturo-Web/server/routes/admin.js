@@ -6529,9 +6529,25 @@ router.get('/dashboard-stats', async (req, res) => {
             console.error('[DASHBOARD] No se pudo calcular el capital ponderado:', err.message);
         }
 
+        // Lo retenido del reparto de utilidades (fondo de reserva, gastos, tributarios…), la misma suma de las
+        // tarjetas «una por destino»: todos los años registrados, solo lo vigente. Pedido de Vladi, 13 dic 2026:
+        // «a la tarjeta de disponible total réstale lo del fondo reserva gastos tributarios». La pantalla lo resta
+        // del disponible (utils/disponible.js); la caja (saldoEnBanco) queda como está. Son cifras del fondo, sin
+        // nombres, como GET /my/retenciones-destino. Si falla, 0: el disponible queda como antes, sin tumbar el panel.
+        let retenidoReparto = 0;
+        try {
+            const RetencionReparto = require('../models/RetencionReparto');
+            const { totalizar, porDestino } = require('../services/retenciones');
+            const filasRet = await RetencionReparto.findAll({ where: { vigente: true } });
+            retenidoReparto = porDestino(totalizar(filasRet.map(filaRetencionJson)).porAnio).totalRetenido;
+        } catch (err) {
+            console.error('[DASHBOARD] No se pudo leer lo retenido del reparto:', err.message);
+        }
+
 
         res.json({
             baselines,
+            retenidoReparto,
             clientsCount: totalClientsCount,
             activeClientsCount,
             inactiveClientsCount,
