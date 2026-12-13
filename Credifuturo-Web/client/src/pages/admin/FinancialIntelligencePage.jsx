@@ -3,9 +3,11 @@ import { useLocation } from 'react-router-dom';
 import api from '../../config/api';
 import {
     Activity, Printer, RefreshCw, LayoutGrid, BarChart3, CalendarDays, ArrowUpDown,
-    TrendingUp, TrendingDown, Scale, Trophy, X, Compass,
+    TrendingUp, TrendingDown, Scale, Trophy, X, Compass, Filter,
 } from 'lucide-react';
 import SectionHeader from '../../components/ui/SectionHeader';
+import Modal from '../../components/ui/Modal';
+import { textoPct } from '../../utils/nuestroFondo';
 import FinancialChart from '../../components/admin/FinancialChart';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
 import { useVisibilidad } from '../../context/VisibilidadContext';
@@ -17,7 +19,7 @@ import MultiSelect from '../../components/ui/MultiSelect';
 import { buildSerieMensual, fmt } from '../../utils/savingsSeries';
 import {
     SECCIONES, INDICADORES, OPCIONES_MESES, TIPOS_MOVIMIENTO, MESES_LARGOS,
-    seVe, filtrarMovimiento, resumenMovimiento, contarFiltrosPanel,
+    seVe, filtrarMovimiento, resumenMovimiento, contarFiltrosPanel, detalleResumen,
 } from '../../utils/inteligenciaFiltros';
 
 /**
@@ -47,7 +49,9 @@ const NOTA_FILTROS = 'Años: cambia la cartera, los préstamos y el recaudo (Cap
     + 'Secciones e Indicadores solo eligen qué se ve. No cambian con ningún filtro (se calculan sobre todo el fondo o el año '
     + 'en curso): la Ganancia del año, el patrimonio, la mora vencida, los socios en mora y «Resultados del año».';
 
-// Una tarjeta del «Resumen del período». Clicable cuando `onClick` existe: así la tarjeta también es un filtro.
+// Una tarjeta del «Resumen del período». Clicable cuando `onClick` existe: abre la ventana con su detalle
+// (pedido de Vladi, 13 dic 2026). El filtro que antes ponía el clic quedó como botón dentro de esa ventana;
+// `activa` marca la tarjeta mientras su filtro está puesto.
 const TarjetaResumen = ({ icono: Icono, titulo, valor, detalle, tono = 'emerald', activa = false, onClick, ayuda }) => {
     const tonos = {
         emerald: 'from-emerald-50 text-emerald-700 border-emerald-100',
@@ -60,7 +64,7 @@ const TarjetaResumen = ({ icono: Icono, titulo, valor, detalle, tono = 'emerald'
         <Comp
             type={onClick ? 'button' : undefined}
             onClick={onClick}
-            aria-pressed={onClick ? activa : undefined}
+            aria-haspopup={onClick ? 'dialog' : undefined}
             title={ayuda}
             className={`group w-full text-left rounded-2xl border bg-gradient-to-br to-white p-4 transition-all ${tonos[tono]} ${
                 onClick ? 'hover:-translate-y-0.5 hover:shadow-md cursor-pointer' : ''
@@ -74,10 +78,190 @@ const TarjetaResumen = ({ icono: Icono, titulo, valor, detalle, tono = 'emerald'
             {detalle && <p className="mt-1 text-xs font-semibold text-gray-500 leading-snug">{detalle}</p>}
             {onClick && (
                 <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 group-hover:text-brand-primary">
-                    {activa ? 'Toca para quitar el filtro' : 'Toca para filtrar'}
+                    {activa ? 'Filtrando el panel · toca para ver el detalle' : 'Toca para ver el detalle'}
                 </p>
             )}
         </Comp>
+    );
+};
+
+const TITULOS_DETALLE = {
+    abonos: { titulo: 'Abonos de los socios', icono: TrendingUp },
+    retiros: { titulo: 'Retiros y devoluciones', icono: TrendingDown },
+    neto: { titulo: 'Movimiento neto', icono: Scale },
+    mejorMes: { titulo: 'Meses con más abonos', icono: Trophy },
+};
+
+// Una cifra pequeña arriba de la tabla de la ventana.
+const DatoDetalle = ({ titulo, valor, nota }) => (
+    <div className="rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-2.5">
+        <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">{titulo}</p>
+        <p className="mt-0.5 text-base font-black text-gray-900 tabular-nums">{valor}</p>
+        {nota && <p className="text-[11px] font-semibold text-gray-500">{nota}</p>}
+    </div>
+);
+
+const signo = (n) => (n > 0 ? '▲ ' : n < 0 ? '▼ ' : '');
+const colorDif = (n) => (n > 0 ? 'text-emerald-700' : n < 0 ? 'text-red-700' : 'text-gray-500');
+
+/**
+ * La ventana que abre cada tarjeta del «Resumen del período». Sale de `detalleResumen`, la misma cuenta que la
+ * tarjeta: el total de la ventana es siempre la cifra que se tocó.
+ */
+const DetalleResumenModal = ({ clave, filas, serieCompleta, tipos, periodo, accion, onClose }) => {
+    const info = TITULOS_DETALLE[clave];
+    const d = useMemo(() => detalleResumen(clave, filas, { serieCompleta }), [clave, filas, serieCompleta]);
+    const tipoFuera = (clave === 'abonos' || clave === 'retiros') && !seVe(tipos, clave);
+    const th = 'px-3 py-2 text-[10px] font-black uppercase tracking-wider text-gray-500';
+    const td = 'px-3 py-2 tabular-nums';
+    const marcaAdelantado = (f) => (f.adelantado ? <span className="ml-1 text-[10px] font-bold text-blue-600">· por adelantado</span> : null);
+
+    let cifras = null;
+    let tabla = null;
+    if (!tipoFuera && clave === 'abonos') {
+        cifras = (
+            <>
+                <DatoDetalle titulo="Total abonado" valor={fmt(d.total.abonos)} nota={`${d.filas.length} ${d.filas.length === 1 ? 'mes' : 'meses'}`} />
+                <DatoDetalle titulo="Promedio por mes" valor={fmt(d.total.promedio)} />
+                <DatoDetalle
+                    titulo="Frente a un año antes"
+                    valor={d.total.diferencia === null ? '—' : `${signo(d.total.diferencia)}${fmt(Math.abs(d.total.diferencia))}`}
+                    nota={d.total.anterior === null ? 'Sin los mismos meses un año antes' : `Un año antes: ${fmt(d.total.anterior)}`}
+                />
+            </>
+        );
+        tabla = (
+            <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-left"><tr><th className={th}>Mes</th><th className={`${th} text-right`}>Abonos</th><th className={`${th} text-right`}>Mismo mes un año antes</th><th className={`${th} text-right`}>Diferencia</th></tr></thead>
+                <tbody className="divide-y divide-gray-100">
+                    {d.filas.map((f) => (
+                        <tr key={f.key}>
+                            <td className="px-3 py-2 font-semibold text-gray-700">{f.label}{marcaAdelantado(f)}</td>
+                            <td className={`${td} text-right font-bold text-gray-900`}>{fmt(f.abonos)}</td>
+                            <td className={`${td} text-right text-gray-500`}>{f.anterior === null ? '—' : fmt(f.anterior)}</td>
+                            <td className={`${td} text-right font-semibold ${f.diferencia === null ? 'text-gray-400' : colorDif(f.diferencia)}`}>
+                                {f.diferencia === null ? '—' : `${signo(f.diferencia)}${fmt(Math.abs(f.diferencia))}`}
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        );
+    } else if (!tipoFuera && clave === 'retiros') {
+        cifras = (
+            <>
+                <DatoDetalle titulo="Total retirado" valor={fmt(d.total.retiros)} />
+                <DatoDetalle titulo="Meses con retiros" valor={`${d.filas.length} de ${d.filas.length + d.mesesSin}`} />
+                <DatoDetalle titulo="Parte de lo abonado" valor={textoPct(d.total.pctDeAbonos)} nota="Lo retirado frente a lo abonado en el período" />
+            </>
+        );
+        tabla = d.filas.length === 0 ? (
+            <p className="py-6 text-center text-sm text-gray-400">Ningún mes con retiros en este período.</p>
+        ) : (
+            <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-left"><tr><th className={th}>Mes</th><th className={`${th} text-right`}>Retiros y devoluciones</th><th className={`${th} text-right`}>Abonos del mes</th><th className={`${th} text-right`}>Parte de lo abonado</th></tr></thead>
+                <tbody className="divide-y divide-gray-100">
+                    {d.filas.map((f) => (
+                        <tr key={f.key}>
+                            <td className="px-3 py-2 font-semibold text-gray-700">{f.label}{marcaAdelantado(f)}</td>
+                            <td className={`${td} text-right font-bold text-red-700`}>{fmt(f.retiros)}</td>
+                            <td className={`${td} text-right text-gray-500`}>{seVe(tipos, 'abonos') ? fmt(f.abonos) : '—'}</td>
+                            <td className={`${td} text-right text-gray-500`}>{seVe(tipos, 'abonos') ? textoPct(f.pctDeAbonos) : '—'}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        );
+    } else if (clave === 'neto') {
+        cifras = (
+            <>
+                <DatoDetalle titulo="Entró" valor={fmt(d.total.abonos)} />
+                <DatoDetalle titulo="Salió" valor={fmt(d.total.retiros)} />
+                <DatoDetalle titulo="Neto" valor={fmt(d.total.neto)} nota={`${fmt(d.total.promedio)} por mes en promedio`} />
+            </>
+        );
+        tabla = (
+            <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-left"><tr><th className={th}>Mes</th><th className={`${th} text-right`}>Abonos</th><th className={`${th} text-right`}>Retiros</th><th className={`${th} text-right`}>Neto del mes</th><th className={`${th} text-right`}>Acumulado</th></tr></thead>
+                <tbody className="divide-y divide-gray-100">
+                    {d.filas.map((f) => (
+                        <tr key={f.key}>
+                            <td className="px-3 py-2 font-semibold text-gray-700">{f.label}{marcaAdelantado(f)}</td>
+                            <td className={`${td} text-right text-emerald-700`}>{fmt(f.abonos)}</td>
+                            <td className={`${td} text-right text-red-700`}>{fmt(f.retiros)}</td>
+                            <td className={`${td} text-right font-bold text-gray-900`}>{fmt(f.neto)}</td>
+                            <td className={`${td} text-right text-gray-500`}>{fmt(f.acumulado)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        );
+    } else if (clave === 'mejorMes') {
+        const primero = d.filas[0];
+        cifras = (
+            <>
+                <DatoDetalle titulo="Mes con más abonos" valor={primero ? primero.label : '—'} nota={primero ? `${fmt(primero.abonos)} abonados` : undefined} />
+                <DatoDetalle titulo="Peso en el período" valor={primero ? textoPct(primero.pctDelPeriodo) : '—'} nota="De todo lo abonado en el período" />
+                <DatoDetalle titulo="Total del período" valor={fmt(d.total.abonos)} nota={`${d.total.meses} ${d.total.meses === 1 ? 'mes' : 'meses'}`} />
+            </>
+        );
+        tabla = d.filas.length === 0 ? (
+            <p className="py-6 text-center text-sm text-gray-400">Sin abonos en este período.</p>
+        ) : (
+            <table className="w-full text-sm">
+                <thead className="bg-gray-50 text-left"><tr><th className={th}>Puesto</th><th className={th}>Mes</th><th className={`${th} text-right`}>Abonos</th><th className={`${th} text-right`}>Parte del período</th></tr></thead>
+                <tbody className="divide-y divide-gray-100">
+                    {d.filas.map((f) => (
+                        <tr key={f.key} className={f.puesto === 1 ? 'bg-amber-50/60' : undefined}>
+                            <td className="px-3 py-2 font-black text-gray-500">{f.puesto}</td>
+                            <td className="px-3 py-2 font-semibold text-gray-700">{f.label}{marcaAdelantado(f)}</td>
+                            <td className={`${td} text-right font-bold text-gray-900`}>{fmt(f.abonos)}</td>
+                            <td className={`${td} text-right text-gray-500`}>{textoPct(f.pctDelPeriodo)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        );
+    }
+
+    return (
+        <Modal
+            onClose={onClose}
+            title={info.titulo}
+            subtitle={periodo}
+            icon={info.icono}
+            size="max-w-3xl"
+            footer={(
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                    {accion && (
+                        <button
+                            type="button"
+                            onClick={() => { accion.hacer(); onClose(); }}
+                            className="inline-flex h-9 items-center gap-2 rounded-xl border border-brand-primary/30 bg-brand-primary/10 px-4 text-xs font-bold text-brand-primary hover:bg-brand-primary/20"
+                        >
+                            <Filter className="h-4 w-4" aria-hidden="true" /> {accion.texto}
+                        </button>
+                    )}
+                    <button type="button" onClick={onClose} className="inline-flex h-9 items-center rounded-xl bg-brand-primary px-4 text-xs font-bold text-white hover:bg-brand-dark">
+                        Cerrar
+                    </button>
+                </div>
+            )}
+        >
+            {tipoFuera ? (
+                <p className="py-6 text-center text-sm text-gray-500">
+                    {clave === 'abonos' ? 'Los abonos' : 'Los retiros'} están fuera del filtro «Movimiento», así que no hay detalle que mostrar.
+                </p>
+            ) : (
+                <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">{cifras}</div>
+                    <div className="overflow-x-auto rounded-xl border border-gray-100">{tabla}</div>
+                    {d.filas.some((f) => f.adelantado) && (
+                        <p className="text-[11px] font-semibold text-gray-400">«Por adelantado»: cuotas de meses que aún no llegan y que los socios ya abonaron.</p>
+                    )}
+                </div>
+            )}
+        </Modal>
     );
 };
 
@@ -110,6 +294,8 @@ const FinancialIntelligencePage = () => {
     const [indicadores, setIndicadores] = useState([]);
     const [meses, setMeses] = useState([]);
     const [tipos, setTipos] = useState([]);
+    // Qué tarjeta del «Resumen del período» tiene abierta su ventana de detalle (null = ninguna).
+    const [detalle, setDetalle] = useState(null);
 
     // Mismo patrón de refresco real que el Panel Ejecutivo: un fallo transitorio
     // del refresco automático NO debe borrar un panel ya pintado con datos
@@ -192,6 +378,24 @@ const FinancialIntelligencePage = () => {
         return nuevo.length === TIPOS_MOVIMIENTO.length || nuevo.length === 0 ? [] : nuevo;
     });
     const soloTipo = (tipo) => setTipos((t) => (t.length === 1 && t[0] === tipo ? [] : [tipo]));
+    const periodoResumen = `${selectedYears.join(', ')}${meses.length ? ` · ${meses.map((m) => MESES_LARGOS[m - 1]).join(', ')}` : ' · todos los meses'}`;
+    const soloAbonos = tipos.length === 1 && tipos[0] === 'abonos';
+    const soloRetiros = tipos.length === 1 && tipos[0] === 'retiros';
+    const soloMejorMes = !!resumen.mejorMes && meses.length === 1 && meses[0] === resumen.mejorMes.mes;
+    // El filtro que antes ponía el clic en la tarjeta, ahora como botón de su ventana.
+    const accionDetalle = {
+        abonos: !seVe(tipos, 'abonos')
+            ? { texto: 'Volver a ver los abonos', hacer: () => setTipos([]) }
+            : { texto: soloAbonos ? 'Quitar el filtro de abonos' : 'Ver solo los abonos en el panel', hacer: () => soloTipo('abonos') },
+        retiros: !seVe(tipos, 'retiros')
+            ? { texto: 'Volver a ver los retiros', hacer: () => setTipos([]) }
+            : { texto: soloRetiros ? 'Quitar el filtro de retiros' : 'Ver solo los retiros en el panel', hacer: () => soloTipo('retiros') },
+        neto: null,
+        mejorMes: resumen.mejorMes ? {
+            texto: soloMejorMes ? 'Quitar el filtro del mes' : `Ver solo ${MESES_LARGOS[resumen.mejorMes.mes - 1].toLowerCase()} en el panel`,
+            hacer: () => setMeses((m) => (m.length === 1 && m[0] === resumen.mejorMes.mes ? [] : [resumen.mejorMes.mes])),
+        } : null,
+    };
 
     // Los atajos «Ir a»: solo a lo que está en pantalla.
     const atajos = opcionesSecciones.filter((o) => ver(o.value));
@@ -340,7 +544,7 @@ const FinancialIntelligencePage = () => {
                     <SectionHeader
                         icono={Scale}
                         titulo="Resumen del período"
-                        subtitulo={`Ahorro que entró y salió del fondo · ${selectedYears.join(', ')}${meses.length ? ` · ${meses.map((m) => MESES_LARGOS[m - 1]).join(', ')}` : ' · todos los meses'}`}
+                        subtitulo={`Ahorro que entró y salió del fondo · ${periodoResumen}`}
                         className="mb-4"
                     />
                     {resumen.meses === 0 ? (
@@ -356,9 +560,9 @@ const FinancialIntelligencePage = () => {
                                     : resumen.vsAnterior
                                         ? `${resumen.vsAnterior.diferencia >= 0 ? '▲' : '▼'} ${fmt(Math.abs(resumen.vsAnterior.diferencia))} frente a los mismos meses un año antes (${fmt(resumen.vsAnterior.anterior)})`
                                         : 'Sin los mismos meses un año antes para comparar.'}
-                                activa={tipos.length === 1 && tipos[0] === 'abonos'}
-                                onClick={() => soloTipo('abonos')}
-                                ayuda="Ver solo los abonos"
+                                activa={soloAbonos}
+                                onClick={() => setDetalle('abonos')}
+                                ayuda="Ver el detalle mes a mes de los abonos"
                             />
                             <TarjetaResumen
                                 icono={TrendingDown}
@@ -370,9 +574,9 @@ const FinancialIntelligencePage = () => {
                                     : resumen.mesesConRetiro > 0
                                         ? `En ${resumen.mesesConRetiro} de ${resumen.meses} ${resumen.meses === 1 ? 'mes' : 'meses'}`
                                         : 'Ningún mes con retiros en este período.'}
-                                activa={tipos.length === 1 && tipos[0] === 'retiros'}
-                                onClick={() => soloTipo('retiros')}
-                                ayuda="Ver solo los retiros y devoluciones"
+                                activa={soloRetiros}
+                                onClick={() => setDetalle('retiros')}
+                                ayuda="Ver el detalle de los meses con retiros"
                             />
                             <TarjetaResumen
                                 icono={Scale}
@@ -380,6 +584,8 @@ const FinancialIntelligencePage = () => {
                                 titulo="Movimiento neto"
                                 valor={fmt(resumen.neto)}
                                 detalle={`${fmt(resumen.promedioNeto)} por mes en promedio · ${resumen.meses} ${resumen.meses === 1 ? 'mes' : 'meses'}${resumen.mesesAdelantados ? ` (${resumen.mesesAdelantados} abonados por adelantado)` : ''}`}
+                                onClick={() => setDetalle('neto')}
+                                ayuda="Ver el movimiento neto mes a mes"
                             />
                             <TarjetaResumen
                                 icono={Trophy}
@@ -387,13 +593,25 @@ const FinancialIntelligencePage = () => {
                                 titulo="Mes con más abonos"
                                 valor={resumen.mejorMes ? resumen.mejorMes.label : '—'}
                                 detalle={resumen.mejorMes ? `${fmt(resumen.mejorMes.abonos)} abonados` : 'Sin abonos en este período.'}
-                                activa={!!resumen.mejorMes && meses.length === 1 && meses[0] === resumen.mejorMes.mes}
-                                onClick={resumen.mejorMes ? () => setMeses((m) => (m.length === 1 && m[0] === resumen.mejorMes.mes ? [] : [resumen.mejorMes.mes])) : undefined}
-                                ayuda="Ver solo ese mes"
+                                activa={soloMejorMes}
+                                onClick={resumen.mejorMes ? () => setDetalle('mejorMes') : undefined}
+                                ayuda="Ver los meses con más abonos"
                             />
                         </div>
                     )}
                 </section>
+            )}
+
+            {detalle && ver('resumen') && resumen.meses > 0 && (
+                <DetalleResumenModal
+                    clave={detalle}
+                    filas={filasMovimiento}
+                    serieCompleta={serieMovimiento?.serie}
+                    tipos={tipos}
+                    periodo={`Ahorro de todo el fondo · ${periodoResumen}`}
+                    accion={accionDetalle[detalle]}
+                    onClose={() => setDetalle(null)}
+                />
             )}
 
             {/* Mismo lenguaje que las secciones que contiene (comparador interanual,
