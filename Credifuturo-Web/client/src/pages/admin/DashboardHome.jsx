@@ -26,9 +26,23 @@ import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { notifyUpdate } from '../../utils/sync';
 import { pesos, miles } from '../../utils/pesos';
+import { computeFundProjection } from '../../utils/fundProjection';
+import { hoyISO } from '../../utils/fechas';
+import { DIA_LIMITE_AHORRO } from '../../utils/miCuenta';
+import { TEMAS_FONDO, estadoAhorroMes, indicadoresFondo, pct, textoPct } from '../../utils/nuestroFondo';
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
-const StatCard = ({ title, value, description, icon: Icon, color, onClick, customBg, isDark = false, textColor }) => {
+// Estado de un indicador con semáforo: ícono + palabra, nunca sólo el color.
+const ESTADO_TARJETA = {
+    ok: { texto: 'Sano', Icono: CheckCircle, clase: 'bg-emerald-100 text-emerald-700' },
+    atencion: { texto: 'En observación', Icono: AlertCircle, clase: 'bg-amber-100 text-amber-700' },
+    alerta: { texto: 'Alerta', Icono: AlertTriangle, clase: 'bg-red-100 text-red-700' },
+};
+
+// `estado` ('ok' | 'atencion' | 'alerta'; cualquier otro valor no pinta nada) y `progreso` (0 a 1: la parte de un
+// todo que la cifra es) se sumaron en la reordenación por temas del 13 dic 2026.
+const StatCard = ({ title, value, description, icon: Icon, color, onClick, customBg, isDark = false, textColor, estado, progreso = null }) => {
+    const chip = ESTADO_TARJETA[estado];
     const isLoading = value === '...' || value === '…';
     const strValue = String(value ?? '');
     const valueFontClass = strValue.length > 12 ? 'text-base' : strValue.length > 9 ? 'text-xl' : 'text-2xl';
@@ -58,10 +72,37 @@ const StatCard = ({ title, value, description, icon: Icon, color, onClick, custo
                     <div className={`${valueFontClass} font-bold leading-tight ${valueColorClass}`}>{value}</div>
                 )}
                 <p className={`text-xs mt-1 font-bold ${isDark ? 'text-white/80' : 'text-gray-500'}`}>{description}</p>
+                {!isLoading && progreso != null && Number.isFinite(progreso) && (
+                    <div className={`mt-2 h-1.5 rounded-full bg-gray-200/80 overflow-hidden ${color || ''}`} role="img" aria-label={`${Math.round(progreso * 100)} %`}>
+                        <div className="h-full rounded-full bg-current" style={{ width: `${Math.max(0, Math.min(1, progreso)) * 100}%` }} />
+                    </div>
+                )}
+                {!isLoading && chip && (
+                    <span className={`mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${chip.clase}`}>
+                        <chip.Icono className="h-3 w-3" aria-hidden="true" />{chip.texto}
+                    </span>
+                )}
             </CardContent>
         </Card>
     );
 };
+
+// ─── Tema de la pantalla ──────────────────────────────────────────────────────
+// Cada tema es una sección con su pregunta, sus tarjetas y su gráfico. Es hijo directo del contenedor del informe y
+// lleva data-pdf-section, así que el PDF corta entre temas y no por la mitad de uno.
+const TEMA = Object.fromEntries(TEMAS_FONDO.map((t) => [t.id.replace('tema-', ''), t]));
+
+const Tema = ({ id, titulo, pregunta, Icono, color, children }) => (
+    <section id={id} data-pdf-section="true" className="scroll-mt-24 space-y-4 pt-2" aria-labelledby={`${id}-titulo`}>
+        <div className="border-b border-gray-200 pb-2">
+            <h2 id={`${id}-titulo`} className="text-lg font-bold text-brand-primary flex items-center gap-2">
+                <Icono className={`w-5 h-5 ${color}`} aria-hidden="true" /> {titulo}
+            </h2>
+            <p className="text-xs text-gray-500 font-semibold mt-0.5">{pregunta}</p>
+        </div>
+        {children}
+    </section>
+);
 
 // ─── Validate DB Modal ────────────────────────────────────────────────────────
 // Cada paso de la revisión llega con su estado. Se muestran todos, también los
@@ -685,6 +726,17 @@ const DashboardHome = () => {
         aniosFondo.restablecer();
     };
 
+    // ── Indicadores de los temas (utils/nuestroFondo.js) ──────────────────────
+    // La ganancia del año es la MISMA de la banda y de la cascada (computeFundProjection); null mientras llega
+    // executive-stats, y entonces la rentabilidad del patrimonio se muestra «—», nunca 0 %.
+    const HOY = hoyISO();
+    const ANIO_ACTUAL = Number(HOY.slice(0, 4));
+    const MES_ACTUAL = new Date(`${HOY}T00:00:00`).toLocaleDateString('es-CO', { month: 'long' });
+    const proyeccion = computeFundProjection({ exec: execStats, stats, anioActual: ANIO_ACTUAL });
+    const gananciaAnio = proyeccion ? proyeccion.gananciaRealYtd : null;
+    const ind = indicadoresFondo(stats, { gananciaAnio });
+    const estadoAhorro = estadoAhorroMes(ind.sociosAlDia.pct, Number(HOY.slice(8, 10)), DIA_LIMITE_AHORRO);
+
     const handleCardClick = (path, params = {}) => {
         const queryParams = new URLSearchParams(params);
         if (statusFilter !== 'Todos') {
@@ -1190,28 +1242,251 @@ const DashboardHome = () => {
                 <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
             </BarraFiltros>
 
-            {/* ── Primera macro-zona: el estado general del fondo, primero. Antes esta
-                tarjeta vivía debajo de cuatro secciones de indicadores sueltos —
-                un visitante nuevo tenía que bajar toda la página para llegar al
-                veredicto ejecutivo. Ahora es lo primero que se ve. ── */}
-            <div className="flex items-center gap-3">
-                <span className="text-[11px] font-black uppercase tracking-widest text-gray-400">Estado general del fondo</span>
-                <div className="flex-1 h-px bg-gray-200" />
-            </div>
-            <BandaFondo stats={stats} execStats={execStats} />
-            {isAdmin && <CarteraFondo stats={stats} />}
-            <CascadaGanancia stats={stats} execStats={execStats} />
-            {/* Este bloque es EXACTAMENTE el mismo componente que pinta la página
-                "Inteligencia Financiera" — alerta operativa, banda de KPIs,
-                comparador interanual, "Resultados del Año" y diagnóstico. Estaba
-                duplicado en las dos pantallas.
-                Se oculta AQUÍ y no allá: aquel menú existe solo para este análisis
-                (quitarlo lo dejaría vacío), mientras que esta página ya mezcla las
-                tarjetas operativas por área con las acciones de administración, y
-                sin el bloque gana coherencia y carga menos. Reversible desde
-                "Cambios" (fondo.analisisFinanciero). */}
+            {/* ── Reordenación por temas (pedido del gerente, 13 dic 2026) ──────────────────────────────
+                La pantalla se lee como el informe de un fondo de inversión: primero el resumen (cuatro cifras), luego
+                un tema por pregunta — de dónde viene la plata, cuánta hay disponible, cuánto se prestó, cuánto está
+                atrasado y cuánto se gana —, cada uno con sus tarjetas Y su gráfico juntos. Antes las tarjetas vivían
+                al final, en «Indicadores por área», y repetían la banda: Patrimonio y Caja salían dos veces, «Cartera
+                Total» era la suma de dos tarjetas vecinas y el «Índice de Mora» repetía la cartera vencida con otra
+                fórmula. Cada cifra sale ahora una sola vez (ver utils/nuestroFondo.js).
+                Es el mismo componente en /admin y en /dashboard/fondo: lo que cambia con `isAdmin` (filtro de
+                socios, clics a los detalles, editar NU y meta, «Dónde está el dinero») sigue igual. ── */}
+            <section data-pdf-section="true" className="space-y-3" aria-label="Resumen del fondo">
+                <div className="flex items-center gap-3">
+                    <span className="text-[11px] font-black uppercase tracking-widest text-gray-400">Resumen del fondo</span>
+                    <div className="flex-1 h-px bg-gray-200" />
+                </div>
+                <BandaFondo stats={stats} execStats={execStats} />
+                {/* Índice: los temas quedan a un clic. No sale en el PDF (allí van todos, en orden). */}
+                <nav data-html2canvas-ignore="true" aria-label="Temas del fondo" className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="text-xs font-semibold text-gray-500">Ir a:</span>
+                    {TEMAS_FONDO.map((t) => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                            className="inline-flex h-8 items-center rounded-full border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-600 shadow-sm transition-colors hover:border-brand-primary/40 hover:text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
+                        >
+                            {t.titulo}
+                        </button>
+                    ))}
+                </nav>
+            </section>
+
+            {/* ── 1. Socios y ahorro: de dónde viene la plata. El patrimonio (ahorros + aportes) ya está en la banda;
+                aquí van sus partes y la disciplina de ahorro del mes. ── */}
+            <Tema {...TEMA.socios} Icono={PiggyBank} color={COLOR_CONCEPTO.ahorro.texto}>
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+                    <StatCard
+                        title="Socios del Fondo"
+                        value={loading ? '...' : (stats?.clientsCount || 0)}
+                        description={
+                            statusFilter === 'Todos'
+                                ? `${stats?.activeClientsCount || 0} activos · ${stats?.inactiveClientsCount || 0} inactivos`
+                                : `Socios ${statusFilter}`
+                        }
+                        icon={Users}
+                        color="text-gray-500"
+                        onClick={() => handleCardClick('/admin/clients/list')}
+                    />
+                    <StatCard
+                        title="Ahorros Mensuales"
+                        value={loading ? '...' : `${pesos(stats?.totalSavings || 0)}`}
+                        description={`${textoPct(pct(stats?.totalSavings, stats?.totalAhorradoGeneral), 0)} del patrimonio · ${etiquetaSociosAhorro} · todos los años`}
+                        icon={PiggyBank}
+                        color={COLOR_CONCEPTO.ahorro.texto}
+                        onClick={() => handleCardClick('/admin/savings/list', { type: 'Mensual' })}
+                    />
+                    <StatCard
+                        title="Base Patrimonial"
+                        value={loading ? '...' : `${pesos(stats?.totalInitialContributions || 0)}`}
+                        description={`Aportes iniciales · ${textoPct(pct(stats?.totalInitialContributions, stats?.totalAhorradoGeneral), 0)} del patrimonio · todos los años`}
+                        icon={Database}
+                        color={COLOR_CONCEPTO.aporte.texto}
+                        onClick={() => handleCardClick('/admin/contributions/initial-list')}
+                    />
+                    <StatCard
+                        title={`Al día con el ahorro de ${MES_ACTUAL}`}
+                        value={loading ? '...' : `${ind.sociosAlDia.count} de ${ind.sociosAlDia.total}`}
+                        description={estadoAhorro === 'plazo-abierto'
+                            ? `Socios activos que ya abonaron · el plazo vence el día ${DIA_LIMITE_AHORRO}`
+                            : `Socios activos que ya abonaron · ${textoPct(ind.sociosAlDia.pct, 0)}`}
+                        icon={CheckCircle}
+                        color={COLOR_CONCEPTO.ahorro.texto}
+                        estado={estadoAhorro}
+                        onClick={() => handleCardClick('/admin/savings/list', { type: 'Mensual' })}
+                    />
+                </div>
+            </Tema>
+
+            {/* ── 2. Liquidez: cuánto hay para devolver ahorros y prestar. La caja (y su % del patrimonio) ya está en la
+                banda; aquí va lo que se suma a ella y lo que va a entrar. ── */}
+            <Tema {...TEMA.liquidez} Icono={Landmark} color={COLOR_CONCEPTO.nu.texto}>
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
+                    <StatCard
+                        title="Disponible Total"
+                        value={loading ? '...' : pesos(ind.disponibleTotal)}
+                        description={`Caja ${pesos(stats?.saldoEnBanco || 0)} + rendimiento NU ${pesos(stats?.rentabilidadCajaNU || 0)}`}
+                        icon={nuLogo}
+                        customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
+                    />
+                    <StatCard
+                        title="Entradas en los Próximos 30 Días"
+                        value={loading ? '...' : pesos(ind.entradas30d.monto)}
+                        description={`${ind.entradas30d.cuotas} cuotas por vencer · ${ind.entradas30d.socios} socios activos`}
+                        icon={Calendar}
+                        color={COLOR_CONCEPTO.prestamo.texto}
+                        onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pendiente' })}
+                    />
+                </div>
+                {/* Caja frente a capital prestado y recaudo esperado: sólo admin (el endpoint responde 403 al socio). */}
+                {isAdmin && <CarteraFondo stats={stats} />}
+            </Tema>
+
+            {/* ── 3. Cartera de créditos: cuánto se prestó y cómo se está pagando. «Cartera Total» (capital + intereses)
+                era la suma de Capital Desembolsado e Intereses Proyectados; en su lugar va la cartera activa — lo que
+                falta por cobrar —, con la parte al día adentro (antes eran dos tarjetas). ── */}
+            <Tema {...TEMA.cartera} Icono={Activity} color={COLOR_CONCEPTO.prestamo.texto}>
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                    <StatCard
+                        title="Capital Desembolsado"
+                        value={loading ? '...' : `${pesos(stats?.totalPrestamos || 0)}`}
+                        description={`${stats?.totalPrestamosCount || 0} préstamos entregados · años marcados`}
+                        icon={DollarSign}
+                        color={COLOR_CONCEPTO.prestamo.texto}
+                        onClick={() => handleCardClick('/admin/disbursed-loans/list')}
+                    />
+                    <StatCard
+                        title="Cartera Activa"
+                        value={loading ? '...' : pesos(ind.carteraActiva)}
+                        description={`Por cobrar (capital + intereses) · ${pesos(ind.carteraDia)} al día (${textoPct(ind.carteraDiaPct, 0)})`}
+                        icon={TrendingUp}
+                        color={COLOR_CONCEPTO.prestamo.texto}
+                        progreso={ind.carteraDiaPct == null ? null : ind.carteraDiaPct / 100}
+                        onClick={() => handleCardClick('/admin/payments/list', { estadoPrestamo: 'Vigente' })}
+                    />
+                    <StatCard
+                        title="Cuotas Recaudadas"
+                        value={loading ? '...' : `${pesos(stats?.totalCuotasPagadas || 0)}`}
+                        description={`${stats?.recaudoCuotasCount || 0} pagos completados · años marcados`}
+                        icon={CheckCircle}
+                        color={COLOR_CONCEPTO.prestamo.texto}
+                        onClick={() => handleCardClick('/admin/payments/list')}
+                    />
+                </div>
+            </Tema>
+
+            {/* ── 4. Calidad de la cartera: cuánto está atrasado y qué tan cubierto está. El porcentaje de cartera
+                vencida va en la banda (con su semáforo); aquí, el detalle en pesos y quién debe. ──
+                Los modales de detalle (mora, socios en mora) listan nombre y cédula: sólo admin. Sin el onClick la
+                tarjeta no se pinta clicable para el socio — un clic que no abre nada se percibe como página rota. */}
+            <Tema {...TEMA.riesgo} Icono={ShieldCheck} color={COLOR_CONCEPTO.mora.texto}>
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
+                    <StatCard
+                        title="Mora de Cartera"
+                        value={loading ? '...' : `${pesos(stats?.moraCarteraEPFiltro || 0)}`}
+                        description={stats?.moraCarteraEPOtrosAnios > 0
+                            ? `Cuotas vencidas en los años marcados · ${pesos(stats.moraCarteraEPOtrosAnios)} más vencen en otros años`
+                            : 'Cuotas vencidas en los años marcados'}
+                        icon={AlertTriangle}
+                        color={COLOR_CONCEPTO.mora.texto}
+                        customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)"
+                        onClick={isAdmin ? () => setShowMoraEPModal(true) : undefined}
+                    />
+                    <StatCard
+                        title="Días en Retraso"
+                        value={loading ? '...' : (stats?.totalPenaltyDays || 0)}
+                        description="Mora en el pago del ahorro · año en curso"
+                        icon={AlertCircle}
+                        color={COLOR_CONCEPTO.mora.texto}
+                        textColor={stats?.totalPenaltyDays > 0 ? COLOR_CONCEPTO.mora.texto : 'text-gray-900'}
+                        onClick={() => handleCardClick('/admin/savings/list', { status: 'Penalizacion' })}
+                    />
+                </div>
+                <RiskReturnIndicators
+                    stats={stats}
+                    loading={loading}
+                    className=""
+                    sinEncabezado
+                    sinIndiceMora
+                    onSociosMoraClick={isAdmin ? () => setShowMoraModal(true) : undefined}
+                />
+            </Tema>
+
+            {/* ── 5. Rentabilidad: cuánto gana el fondo. La ganancia del año ya está en la banda y su desglose en la
+                cascada; las tarjetas dicen de dónde sale cada peso y cuánto rinde el patrimonio. ── */}
+            <Tema {...TEMA.rentabilidad} Icono={BarChart3} color={COLOR_CONCEPTO.ganancia.texto}>
+                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                    <StatCard
+                        title="Intereses Proyectados"
+                        value={loading ? '...' : `${pesos(stats?.totalIntereses || 0)}`}
+                        description="Intereses de las cuotas de los años marcados"
+                        icon={BarChart3}
+                        color={COLOR_CONCEPTO.ganancia.texto}
+                        onClick={() => handleCardClick('/admin/payments/list')}
+                    />
+                    <StatCard
+                        title="Intereses Cobrados"
+                        value={loading ? '...' : `${pesos(stats?.totalInteresesPagados || 0)}`}
+                        description={`${textoPct(ind.avanceInteresesPct, 0)} de los proyectados en los años marcados`}
+                        icon={TrendingUp}
+                        color={COLOR_CONCEPTO.ganancia.texto}
+                        progreso={ind.avanceInteresesPct == null ? null : ind.avanceInteresesPct / 100}
+                        onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pago' })}
+                    />
+                    <StatCard
+                        title="Intereses Pendientes"
+                        value={loading ? '...' : pesos(ind.interesesPendientes)}
+                        description="Proyectados que aún no se cobran · años marcados"
+                        icon={Clock}
+                        color={COLOR_CONCEPTO.ganancia.texto}
+                        customBg="linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%)"
+                        onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pendiente' })}
+                    />
+                    <StatCard
+                        title="Recargos por Mora"
+                        value={loading ? '...' : `${pesos(stats?.totalPenaltyValue || 0)}`}
+                        description="Cobros por pagar tarde el ahorro · año en curso"
+                        icon={DollarSign}
+                        color={COLOR_CONCEPTO.mora.texto}
+                        onClick={isAdmin ? () => setShowPenaltyModal(true) : undefined}
+                        customBg="linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)"
+                    />
+                    <div className="relative">
+                        <StatCard
+                            title="Rendimiento Cuenta NU"
+                            value={loading ? '...' : `${pesos(stats?.rentabilidadCajaNU || 0)}`}
+                            description={isAdmin ? 'Valor único del fondo · clic para actualizarlo' : 'Valor único del fondo · no cambia con los filtros'}
+                            icon={nuLogo}
+                            customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
+                            onClick={isAdmin ? () => {
+                                setNuInputRaw(String(stats?.rentabilidadCajaNU || ''));
+                                setShowNUModal(true);
+                            } : undefined}
+                        />
+                        {isAdmin && (
+                            <div className="absolute bottom-3 left-3 flex items-center gap-1 text-[10px] text-violet-400 font-medium pointer-events-none">
+                                <Edit2 className="w-3 h-3" /> Editar
+                            </div>
+                        )}
+                    </div>
+                    <StatCard
+                        title={`Rentabilidad del Patrimonio ${ANIO_ACTUAL}`}
+                        value={loading ? '...' : textoPct(ind.rentabilidadPatrimonioPct)}
+                        description={gananciaAnio == null
+                            ? 'Calculando la ganancia del año…'
+                            : `Ganancia del año ${pesos(gananciaAnio)} ÷ patrimonio · año corrido`}
+                        icon={TrendingUp}
+                        color={COLOR_CONCEPTO.ganancia.texto}
+                    />
+                </div>
+                <CascadaGanancia stats={stats} execStats={execStats} />
+            </Tema>
+
+            {/* Análisis financiero completo (el mismo de «Inteligencia Financiera»). Oculto por defecto; se prende
+                desde «Cambios» (fondo.analisisFinanciero). Va al final: repite cifras de los temas de arriba. */}
             {esVisible('fondo.analisisFinanciero') && (
-            <div id="fondo.analisisFinanciero" className="w-full">
+            <div id="fondo.analisisFinanciero" className="w-full" data-pdf-section="true">
                 <Card className="border-none shadow-md">
                     <CardHeader className="bg-gray-50 border-b border-gray-100 pb-3 rounded-t-xl">
                         <CardTitle className="text-brand-primary flex items-center gap-2 font-black text-lg">
@@ -1235,220 +1510,6 @@ const DashboardHome = () => {
                 </Card>
             </div>
             )}
-
-            {/* ── Segunda macro-zona: indicadores rápidos por área. El panel de
-                análisis de arriba responde "¿cómo va el fondo en general?"; esta
-                zona responde "¿cómo va CADA área?" — socios, préstamos, saldos,
-                riesgo — con acceso directo (clic) al detalle de cada una. ── */}
-            <div className="flex items-center gap-3 pt-2">
-                <span className="text-[11px] font-black uppercase tracking-widest text-gray-400">Indicadores por área</span>
-                <div className="flex-1 h-px bg-gray-200" />
-            </div>
-
-            {/* --- SECCIÓN 1: SOCIOS Y AHORROS --- */}
-            <div className="mb-8">
-                <h2 className="text-lg font-bold text-brand-primary mb-4 flex items-center gap-2">
-                    <PiggyBank className="w-5 h-5 text-emerald-600" /> Gestión de Socios y Ahorros
-                </h2>
-                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-                    <StatCard
-                        title="Socios del Fondo"
-                        value={loading ? '...' : (stats?.clientsCount || 0)}
-                        description={
-                            statusFilter === 'Todos'
-                                ? `${stats?.activeClientsCount || 0} activos · ${stats?.inactiveClientsCount || 0} inactivos`
-                                : `Socios ${statusFilter}`
-                        }
-                        icon={Users}
-                        color="text-gray-500"
-                        onClick={() => handleCardClick('/admin/clients/list')}
-                    />
-                    <StatCard
-                        title="Ahorros Mensuales"
-                        value={loading ? '...' : `${pesos(stats?.totalSavings || 0)}`}
-                        description={`Abonos acumulados · ${etiquetaSociosAhorro} · todos los años`}
-                        icon={PiggyBank}
-                        color={COLOR_CONCEPTO.ahorro.texto}
-                        onClick={() => handleCardClick('/admin/savings/list', { type: 'Mensual' })}
-                    />
-                    <StatCard
-                        title="Base Patrimonial"
-                        value={loading ? '...' : `${pesos(stats?.totalInitialContributions || 0)}`}
-                        description={`Capital inicial · ${etiquetaSociosAhorro} · todos los años`}
-                        icon={Database}
-                        color={COLOR_CONCEPTO.aporte.texto}
-                        onClick={() => handleCardClick('/admin/contributions/initial-list')}
-                    />
-                    <StatCard
-                        title="Patrimonio de Socios"
-                        value={loading ? '...' : `${pesos(stats?.totalAhorradoGeneral || 0)}`}
-                        description="Ahorros + aportes consolidados · todos los años"
-                        icon={PiggyBank}
-                        color={COLOR_CONCEPTO.ahorro.texto}
-                        onClick={() => handleCardClick('/admin/savings/list')}
-                    />
-                    <StatCard
-                        title="Días en Retraso"
-                        value={loading ? '...' : (stats?.totalPenaltyDays || 0)}
-                        description="Mora en ahorros · año en curso"
-                        icon={AlertCircle}
-                        color={COLOR_CONCEPTO.mora.texto}
-                        textColor={stats?.totalPenaltyDays > 0 ? COLOR_CONCEPTO.mora.texto : 'text-gray-900'}
-                        onClick={() => handleCardClick('/admin/savings/list', { status: 'Penalizacion' })}
-                    />
-                    {/* Los tres modales de detalle (recargos, mora EP, socios en mora)
-                        listan nombre y cédula socio por socio, así que el backend ya no
-                        manda esos arrays a quien no es admin — y los modales devuelven
-                        null con la lista vacía. Sin gatear el onClick, la tarjeta se
-                        pintaba clicable para el socio y el clic no abría nada:
-                        comprobado, "Mora de Cartera" era un clic muerto. Prometer un
-                        detalle que nunca llega hace que la página se perciba rota. */}
-                    <StatCard
-                        title="Recargos por Mora"
-                        value={loading ? '...' : `${pesos(stats?.totalPenaltyValue || 0)}`}
-                        description="Cobros por retraso · año actual"
-                        icon={DollarSign}
-                        color={COLOR_CONCEPTO.mora.texto}
-                        onClick={isAdmin ? () => setShowPenaltyModal(true) : undefined}
-                        customBg="linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)"
-                    />
-                </div>
-            </div>
-
-            {/* --- SECCIÓN 2: PRÉSTAMOS --- */}
-            <div className="mb-8">
-                <h2 className="text-lg font-bold text-brand-primary mb-4 flex items-center gap-2">
-                    <Activity className="w-5 h-5 text-blue-600" /> Préstamos y Cartera
-                </h2>
-                {/* Fila 1: flujo de capital */}
-                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 mb-4">
-                    <StatCard
-                        title="Capital Desembolsado"
-                        value={loading ? '...' : `${pesos(stats?.totalPrestamos || 0)}`}
-                        description={`${stats?.totalPrestamosCount || 0} préstamos entregados`}
-                        icon={DollarSign}
-                        color={COLOR_CONCEPTO.prestamo.texto}
-                        onClick={() => handleCardClick('/admin/disbursed-loans/list')}
-                    />
-                    <StatCard
-                        title="Cartera al Día"
-                        value={loading ? '...' : `${pesos(stats?.carteraDia || 0)}`}
-                        description={`${stats?.carteraDiaCount || 0} cuotas vigentes`}
-                        icon={TrendingUp}
-                        color={COLOR_CONCEPTO.prestamo.texto}
-                        onClick={() => handleCardClick('/admin/payments/list', { estadoPrestamo: 'Vigente' })}
-                    />
-                    <StatCard
-                        title="Cuotas Recaudadas"
-                        value={loading ? '...' : `${pesos(stats?.totalCuotasPagadas || 0)}`}
-                        description={`${stats?.recaudoCuotasCount || 0} pagos completados`}
-                        icon={CheckCircle}
-                        color={COLOR_CONCEPTO.prestamo.texto}
-                        onClick={() => handleCardClick('/admin/payments/list')}
-                    />
-                    <StatCard
-                        title="Mora de Cartera"
-                        value={loading ? '...' : `${pesos(stats?.moraCarteraEPFiltro || 0)}`}
-                        description={stats?.moraCarteraEPOtrosAnios > 0
-                            ? `Cuotas vencidas en los años marcados · ${pesos(stats.moraCarteraEPOtrosAnios)} más vencen en otros años`
-                            : 'Cuotas vencidas en los años marcados'}
-                        icon={AlertTriangle}
-                        color={COLOR_CONCEPTO.mora.texto}
-                        customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)"
-                        onClick={isAdmin ? () => setShowMoraEPModal(true) : undefined}
-                    />
-                </div>
-                {/* Fila 2: flujo de intereses */}
-                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-                    <StatCard
-                        title="Cartera Total"
-                        value={loading ? '...' : `${pesos(stats?.totalPrestamosMasIntereses || 0)}`}
-                        description="Capital + intereses del portafolio"
-                        icon={Activity}
-                        color={COLOR_CONCEPTO.prestamo.texto}
-                    />
-                    <StatCard
-                        title="Intereses Proyectados"
-                        value={loading ? '...' : `${pesos(stats?.totalIntereses || 0)}`}
-                        description="Intereses agendados del portafolio"
-                        icon={BarChart3}
-                        color={COLOR_CONCEPTO.ganancia.texto}
-                        onClick={() => handleCardClick('/admin/payments/list')}
-                    />
-                    <StatCard
-                        title="Intereses Cobrados"
-                        value={loading ? '...' : `${pesos(stats?.totalInteresesPagados || 0)}`}
-                        description="Ingreso por cartera crediticia"
-                        icon={TrendingUp}
-                        color={COLOR_CONCEPTO.ganancia.texto}
-                        onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pago' })}
-                    />
-                    <StatCard
-                        title="Intereses Pendientes"
-                        value={loading ? '...' : `${pesos(Math.max(0, (stats?.totalIntereses || 0) - (stats?.totalInteresesPagados || 0)))}`}
-                        description="Por recaudar en los años marcados"
-                        icon={Clock}
-                        color={COLOR_CONCEPTO.ganancia.texto}
-                        customBg="linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%)"
-                        onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pendiente' })}
-                    />
-                </div>
-            </div>
-
-            {/* --- SECCIÓN 3: SALDOS --- */}
-            <div className="mb-8">
-                <h2 className="text-lg font-bold text-brand-primary mb-4 flex items-center gap-2">
-                    <Database className="w-5 h-5 text-purple-600" /> Saldos y Rendimientos
-                </h2>
-                <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
-                    <StatCard
-                        title="Caja Disponible"
-                        value={loading ? '...' : `${pesos(stats?.saldoEnBanco || 0)}`}
-                        description="Patrimonio − Capital total + Cuotas históricas"
-                        icon={nuLogo}
-                        customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
-                        isDark={false}
-                    />
-                    <div className="relative">
-                        <StatCard
-                            title="Rendimiento Cuenta NU"
-                            value={loading ? '...' : `${pesos(stats?.rentabilidadCajaNU || 0)}`}
-                            description={isAdmin ? 'Valor único del fondo · clic para actualizarlo' : 'Valor único del fondo · no cambia con los filtros'}
-                            icon={nuLogo}
-                            customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
-                            isDark={false}
-                            onClick={isAdmin ? () => {
-                                setNuInputRaw(String(stats?.rentabilidadCajaNU || ''));
-                                setShowNUModal(true);
-                            } : undefined}
-                        />
-                        {isAdmin && (
-                            <div className="absolute bottom-3 left-3 flex items-center gap-1 text-[10px] text-violet-400 font-medium pointer-events-none">
-                                <Edit2 className="w-3 h-3" /> Editar
-                            </div>
-                        )}
-                    </div>
-                    <StatCard
-                        title="Disponible Total"
-                        value={loading ? '...' : `${pesos((stats?.saldoEnBanco || 0) + (stats?.rentabilidadCajaNU || 0))}`}
-                        description="Caja + rendimientos consolidados"
-                        icon={nuLogo}
-                        customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
-                        isDark={false}
-                    />
-                </div>
-            </div>
-
-            {/* --- SECCIÓN 4: INDICADORES DE RIESGO Y RENDIMIENTO ---
-                 Extraído a components/admin/RiskReturnIndicators.jsx: lo reutiliza
-                 también pages/admin/FinancialIntelligencePage.jsx. El clic sobre
-                 "Socios en Mora" sigue exclusivo del admin (abre MoraModal, que vive
-                 aquí, no en el componente extraído). --- */}
-            <RiskReturnIndicators
-                stats={stats}
-                loading={loading}
-                onSociosMoraClick={isAdmin ? () => setShowMoraModal(true) : undefined}
-            />
 
             {/* Modals */}
             {showModal && <ValidateModal result={validateResult} onClose={() => setShowModal(false)} />}

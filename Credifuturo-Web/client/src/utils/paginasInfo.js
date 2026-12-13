@@ -46,9 +46,9 @@ export const PAGINAS_INFO = {
         titulo: 'Nuestro Fondo',
         descripcion: 'El panel completo del fondo: cómo se compone el patrimonio de todos los socios y en qué está puesto el dinero.',
         encontraras: [
-            'Capital ahorrado, cartera colocada y caja disponible',
-            'Indicadores de la operación por área',
-            'Comparativos del año en curso frente a los anteriores',
+            'Un resumen con el patrimonio, la caja, la cartera vencida y la ganancia del año',
+            'Los indicadores por tema: socios y ahorro, liquidez, cartera, calidad de la cartera y rentabilidad',
+            'Un índice para ir directo a cada tema',
         ],
     },
     '/dashboard/panel-ejecutivo': {
@@ -231,8 +231,8 @@ export const PAGINAS_INFO = {
         titulo: 'Panel de Administración',
         descripcion: 'La vista operativa del fondo: el estado de cada área y los accesos a su gestión.',
         encontraras: [
-            'Indicadores de socios, ahorros, cartera y pagos',
-            'Análisis del año en curso frente a los anteriores',
+            'El resumen del fondo y sus indicadores por tema, igual que en «Nuestro Fondo»',
+            'El detalle de la mora, los recargos y los socios en mora',
             'Los accesos a cada módulo de gestión',
         ],
     },
