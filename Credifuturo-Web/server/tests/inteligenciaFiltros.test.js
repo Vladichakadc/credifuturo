@@ -116,3 +116,49 @@ test('contarFiltrosPanel: los años por defecto no cuentan', async () => {
     assert.equal(contarFiltrosPanel({ aniosPorDefecto: false }), 1);
     assert.equal(contarFiltrosPanel({ secciones: ['kpis'], meses: [1, 2], tipos: [] }), 2);
 });
+
+// ── Ventana de detalle de cada tarjeta del «Resumen del período» (13 dic 2026) ──
+
+test('detalleResumen abonos: mes a mes, con el mismo mes un año antes y el total de la tarjeta', async () => {
+    const { filtrarMovimiento, resumenMovimiento, detalleResumen } = await cargar();
+    const filas = filtrarMovimiento(SERIE, { anios: [2026] });
+    const d = detalleResumen('abonos', filas, { serieCompleta: SERIE });
+    const r = resumenMovimiento(filas, { serieCompleta: SERIE });
+    assert.deepEqual(d.filas.map((f) => f.label), ['Marzo 2026', 'Abril 2026', 'Mayo 2026']);
+    assert.equal(d.total.abonos, r.abonos, 'el total de la ventana es la cifra de la tarjeta');
+    assert.equal(d.filas[0].anterior, 100);
+    assert.equal(d.filas[0].diferencia, 50);
+    assert.equal(d.filas[2].anterior, null, 'mayo 2025 no está en la serie: sin comparación');
+    assert.equal(d.total.anterior, r.vsAnterior.anterior);
+    assert.equal(d.total.diferencia, r.vsAnterior.diferencia);
+});
+
+test('detalleResumen retiros: solo los meses con retiros, y cuántos no tuvieron', async () => {
+    const { filtrarMovimiento, detalleResumen } = await cargar();
+    const d = detalleResumen('retiros', filtrarMovimiento(SERIE, { anios: [2026] }));
+    assert.deepEqual(d.filas.map((f) => f.label), ['Abril 2026']);
+    assert.equal(d.total.retiros, -20);
+    assert.equal(d.mesesSin, 2);
+    assert.ok(Math.abs(d.filas[0].pctDeAbonos - (20 / 300) * 100) < 1e-9);
+});
+
+test('detalleResumen neto: acumulado mes a mes y el mes abonado por adelantado marcado', async () => {
+    const { filtrarMovimiento, resumenMovimiento, detalleResumen } = await cargar();
+    const filas = filtrarMovimiento(SERIE, { anios: [2026, 2027] });
+    const d = detalleResumen('neto', filas);
+    assert.equal(d.total.neto, resumenMovimiento(filas).neto);
+    assert.equal(d.filas[d.filas.length - 1].acumulado, d.total.neto);
+    assert.equal(d.filas.find((f) => f.label === 'Enero 2027').adelantado, true);
+    assert.equal(d.filas.find((f) => f.label === 'Mayo 2026').adelantado, false);
+});
+
+test('detalleResumen mejorMes: de más a menos abonos, sin meses en cero, respeta el filtro de meses', async () => {
+    const { filtrarMovimiento, resumenMovimiento, detalleResumen } = await cargar();
+    const filas = filtrarMovimiento(SERIE, { anios: [2025, 2026], meses: [3, 4, 5] });
+    const d = detalleResumen('mejorMes', filas);
+    assert.deepEqual(d.filas.map((f) => f.label), ['Abril 2026', 'Abril 2025', 'Marzo 2026', 'Marzo 2025']);
+    assert.equal(d.filas[0].puesto, 1);
+    assert.equal(d.filas[0].label, resumenMovimiento(filas).mejorMes.label, 'el primero es el mes de la tarjeta');
+    const soloMarzo = detalleResumen('mejorMes', filtrarMovimiento(SERIE, { anios: [2026], meses: [3] }));
+    assert.deepEqual(soloMarzo.filas.map((f) => f.label), ['Marzo 2026']);
+});
