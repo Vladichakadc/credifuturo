@@ -514,7 +514,7 @@ const ExecutivePanelPage = () => {
     // análisis experto (ChartExpandModal), para no duplicar la lógica de filtrado.
     const ingresosFondoData = [
         { name: 'Intereses de préstamos', value: Number(stats?.totalInteresesPagados || 0), color: '#166534' },
-        { name: 'Rendimientos NU', value: Number(stats?.rentabilidadCajaNU || 0), color: '#84cc16' },
+        { name: 'Rendimientos NU', value: Number(stats?.rentabilidadCajaNU || 0), color: '#8A05BE' },
         { name: 'Recargos por mora', value: Number(stats?.totalPenaltyValue || 0), color: '#f59e0b' },
     ].filter(d => d.value > 0);
 
@@ -928,7 +928,7 @@ const ExecutivePanelPage = () => {
             {stats && (() => {
                 const ingresos = [
                     { name: 'Intereses de préstamos', value: Number(stats.totalInteresesPagados || 0), color: '#166534' },
-                    { name: 'Rendimientos NU', value: Number(stats.rentabilidadCajaNU || 0), color: '#84cc16' },
+                    { name: 'Rendimientos NU', value: Number(stats.rentabilidadCajaNU || 0), color: '#8A05BE' },
                     { name: 'Recargos por mora', value: Number(stats.totalPenaltyValue || 0), color: '#f59e0b' },
                 ].filter(d => d.value > 0);
                 const totalIngresos = ingresos.reduce((s, d) => s + d.value, 0);
@@ -1011,7 +1011,7 @@ const ExecutivePanelPage = () => {
                                 const filasSig = [
                                     { label: 'Intereses de préstamos', color: '#166534', v: sig ? interesesSig : null,
                                         detalle: sig ? `${fmt(sig.intereses.agendado)} por cobrar · ${fmt(sig.intereses.cobrado)} ya cobrados` : null, vacio: `Sin datos de ${anioSig}` },
-                                    { label: 'Rendimiento cuenta NU', color: '#7e22ce', v: nuReg, detalle: nuReg !== null ? 'Con el cierre que ya guardó el administrador' : null, vacio: 'Sin cierre guardado todavía' },
+                                    { label: 'Rendimiento cuenta NU', color: '#8A05BE', v: nuReg, detalle: nuReg !== null ? 'Con el cierre que ya guardó el administrador' : null, vacio: 'Sin cierre guardado todavía' },
                                     { label: 'Recargos por mora', color: '#dc2626', v: null, detalle: null, vacio: 'No se conoce de antemano' },
                                 ];
                                 return (
