@@ -6,6 +6,8 @@ import { calcVerdict } from '../../utils/loanCapacity';
 import { useUi } from '../../context/UiContext';
 import MiIdentidad from '../../components/user/MiIdentidad';
 import MisUtilidades from '../../components/user/MisUtilidades';
+import MisGananciasPorAnio from '../../components/user/MisGananciasPorAnio';
+import { useMiParteUtilidades } from '../../utils/useMiParteUtilidades';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import CupoCredito from '../../components/user/CupoCredito';
 import DesgloseScore from '../../components/user/DesgloseScore';
@@ -63,6 +65,9 @@ const MiPanelPage = () => {
     const [payments, setPayments] = useState([]);
     const [capacity, setCapacity] = useState(null);
     const [fondo, setFondo] = useState(null);
+    // Tu parte del reparto del año: se pide una sola vez y la usan la tarjeta y la gráfica año a año.
+    const verParte = esVisible('miPanel.tuParteUtilidades');
+    const parte = useMiParteUtilidades(verParte);
 
     useEffect(() => {
         const fetchAll = async () => {
@@ -627,7 +632,10 @@ const MiPanelPage = () => {
 
             {/* 6b · Tu parte de las utilidades — estimación al cierre, solo lo del propio socio. El comité decide cuándo se muestra (Cambios);
                 mientras esté oculta, el servidor tampoco entrega los datos. */}
-            {esVisible('miPanel.tuParteUtilidades') && <MisUtilidades />}
+            {verParte && <MisUtilidades datos={parte} />}
+
+            {/* Tus ganancias del fondo año a año: lo que le corresponde a cada socio (se movió aquí desde Nuestro Fondo) */}
+            <MisGananciasPorAnio savings={savings} aportes={aportes} fondo={fondo} parte={verParte ? parte : null} />
 
             {/* 7 · Acceso al panel del fondo con mini-indicadores */}
             <div className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
