@@ -104,3 +104,12 @@ test('TEMAS_FONDO: los cinco temas en el orden de un informe de fondo, con ancla
     assert.equal(new Set(TEMAS_FONDO.map((t) => t.id)).size, TEMAS_FONDO.length);
     for (const t of TEMAS_FONDO) assert.match(t.id, /^tema-/);
 });
+
+test('indicadoresFondo: el disponible total descuenta lo retenido del reparto (pedido del 13 dic 2026)', async () => {
+    const { indicadoresFondo } = await cargar();
+    const ind = indicadoresFondo({ ...STATS, retenidoReparto: 800_000 });
+    assert.equal(ind.disponibleTotal, 12_000_000); // caja + NU − retenido
+    assert.equal(ind.retenidoReparto, 800_000);
+    // Sin el dato (servidor viejo) queda como antes, y un valor raro no suma.
+    assert.equal(indicadoresFondo({ ...STATS, retenidoReparto: -5 }).disponibleTotal, 12_800_000);
+});

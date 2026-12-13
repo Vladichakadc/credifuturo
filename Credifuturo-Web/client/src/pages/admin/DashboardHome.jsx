@@ -1277,7 +1277,7 @@ const DashboardHome = () => {
                     <StatCard
                         title="Disponible Total"
                         value={loading ? '...' : pesos(ind.disponibleTotal)}
-                        description={`Caja ${pesos(stats?.saldoEnBanco || 0)} + rendimiento NU ${pesos(stats?.rentabilidadCajaNU || 0)}`}
+                        description={`Caja ${pesos(stats?.saldoEnBanco || 0)} + rendimiento NU ${pesos(stats?.rentabilidadCajaNU || 0)}${ind.retenidoReparto > 0 ? ` − retenido del reparto ${pesos(ind.retenidoReparto)}` : ''}`}
                         icon={nuLogo}
                         customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
                     />

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Users, Landmark, Wallet, HandCoins, Droplets, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
+import { disponibleTotal, retenidoReparto } from '../../utils/disponible';
 import { textoPct } from '../../utils/nuestroFondo';
 import { TerminoAyuda } from './GlosarioFondo';
 
@@ -78,7 +79,8 @@ const TarjetaLiquidez = ({ ind }) => {
 
 const FondoHoy = ({ stats, exec, ind }) => {
     if (!stats) return null;
-    const disponible = (stats.saldoEnBanco || 0) + (stats.rentabilidadCajaNU || 0);
+    const disponible = disponibleTotal(stats);
+    const retenido = retenidoReparto(stats);
     const cartera = exec?.cartera;
     return (
         <section aria-labelledby="fi-fondo-hoy" className="space-y-2">
@@ -105,7 +107,9 @@ const FondoHoy = ({ stats, exec, ind }) => {
                     icono={Wallet}
                     titulo="Disponible total"
                     valor={pesos(disponible)}
-                    detalle="Caja más rendimientos de la cuenta NU"
+                    detalle={retenido > 0
+                        ? `Caja más rendimientos NU, menos ${pesos(retenido)} retenidos del reparto`
+                        : 'Caja más rendimientos de la cuenta NU'}
                     ayuda={<TerminoAyuda termino="disponible" />}
                 />
                 <Tarjeta

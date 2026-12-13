@@ -21,6 +21,7 @@ import { seVe } from '../../utils/inteligenciaFiltros';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
 import { COLOR_FUENTE_GANANCIA } from '../../utils/graficos';
 import VeredictoFondo from './VeredictoFondo';
+import { disponibleTotal } from '../../utils/disponible';
 
 // `slotRiesgo` se pinta justo bajo el veredicto ejecutivo: es el detalle que
 // explica esa franja de color ("Alerta Operativa" / "Fondo Saludable") antes
@@ -50,7 +51,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     if (!stats) return null;
 
     // Calcular valores principales
-    const disponible = (stats.saldoEnBanco || 0) + (stats.rentabilidadCajaNU || 0);
+    const disponible = disponibleTotal(stats);
     const mora = stats.moraCarteraEP || 0;
     // carteraDia viene del backend: cuotas Pendiente en el rango de años cuya fechaPagoMax >= hoy
     const prestadoVigente = stats.carteraDia || 0;
