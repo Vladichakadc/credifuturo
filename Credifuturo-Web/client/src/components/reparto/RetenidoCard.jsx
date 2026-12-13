@@ -74,8 +74,8 @@ export default function RetenidoCard({ anio, retenidoEnVivo = 0, gananciaEnVivo 
     const total = otrosAnios.reduce((s, f) => s + f.montoRetenido, 0) + (cifras ? cifras.montoRetenido : 0);
     const cuentaEsteAnio = Boolean(delAnio) || Boolean(vivo && vivo.montoRetenido > 0);
     const nAnios = otrosAnios.length + (cuentaEsteAnio ? 1 : 0);
-    // El registro (lo que se cita en un acta) se pone al día al volver a
-    // guardar el reparto; si ya no coincide con lo de hoy, se dice con sus cifras.
+    // El registro (lo que se cita en un acta) se pone al día solo cuando el
+    // gerente abre esta pantalla; si aún no coincide con lo de hoy, se dice con sus cifras.
     const difiere = vivo && delAnio && (vivo.ganancia !== delAnio.ganancia || vivo.montoRetenido !== delAnio.montoRetenido);
 
     return (
@@ -122,13 +122,13 @@ export default function RetenidoCard({ anio, retenidoEnVivo = 0, gananciaEnVivo 
                             <span className="text-gray-400"> · {reglaEnTexto(delAnio)} · registrado el {fechaCorta(delAnio.fechaRegistro)}</span>
                         </p>
                     ) : (
-                        <p className="text-[11px] text-gray-500 mt-2">Cifras de hoy. Aún no hay retención registrada para {anio}: se registra al guardar el reparto.</p>
+                        <p className="text-[11px] text-gray-500 mt-2">Cifras de hoy. Aún no hay retención registrada para {anio}: se registra sola cuando el gerente abre esta pantalla.</p>
                     )}
                     {difiere && (
                         <p className="text-[11px] text-slate-600 bg-slate-100 rounded-lg px-2 py-1 mt-2">
                             En el registro del {fechaCorta(delAnio.fechaRegistro)} quedó una ganancia de {fmt(delAnio.ganancia)} y
                             {' '}{fmt(delAnio.montoRetenido)} retenidos. Arriba van las cifras de hoy; el registro se pone al día
-                            cuando el gerente vuelve a guardar el reparto.
+                            solo cada vez que el gerente abre esta pantalla.
                         </p>
                     )}
                 </div>
