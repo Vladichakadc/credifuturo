@@ -7221,12 +7221,58 @@ router.get('/my/loans', verifyToken, requireFreshPassword, requireRole('user', '
     }
 });
 
+// ── Soporte de un movimiento en el extracto de «Mi cuenta» ───────────────
+// El soporte (comprobante) lo sube la administración en Ahorros (savingId) o en
+// Pagos (paymentId) y se guarda como BLOB en la tabla Soportes. Las rutas
+// /savings/:id/soporte son de admin; el socio baja el suyo por aquí, con su
+// sesión, y SOLO el de un movimiento que sea suyo.
+const SOPORTE_SIN_ARCHIVO = ['id', 'originalName', 'mimeType', 'uploadedAt'];
+const soporteResumen = (sop) => (sop ? { id: sop.id, name: sop.originalName || 'Soporte', mimeType: sop.mimeType || null } : null);
+
+// Cada descarga lee un BLOB de hasta 10 MB: límite holgado para el uso real
+// (un socio baja unos pocos) que acota un cliente en bucle o un token robado.
+const soporteSocioLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { ok: false, error: 'Demasiadas descargas seguidas. Espera unos minutos.' },
+});
+
+// GET /my/savings/:id/soporte — el socio descarga el soporte de UNO de sus movimientos
+// (ahorro o aporte inicial; los dos viven en Savings). Si el movimiento es de otro
+// socio la respuesta es la misma que si no existiera (404): no se confirma que exista.
+// Vale también para el admin, pero solo con SUS movimientos: es su propia cuenta de socio.
+router.get('/my/savings/:id/soporte', soporteSocioLimiter, verifyToken, requireFreshPassword, requireRole('user', 'admin'), async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ ok: false, error: 'Soporte no encontrado' });
+        const saving = await Saving.findOne({ where: { id, clientId: req.user.id }, attributes: ['id'] });
+        if (!saving) return res.status(404).json({ ok: false, error: 'Soporte no encontrado' });
+        const soporte = await Soporte.findOne({ where: { savingId: saving.id } });
+        if (!soporte) return res.status(404).json({ ok: false, error: 'Este movimiento no tiene soporte' });
+        res.setHeader('Content-Type', soporte.mimeType || 'application/octet-stream');
+        res.setHeader('Content-Disposition', `attachment; filename="${sanitizeFilename(soporte.originalName)}"`);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.send(soporte.data);
+    } catch (err) {
+        console.error('Error al descargar soporte del socio:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo descargar el soporte' });
+    }
+});
+
 router.get('/my/savings', verifyToken, requireFreshPassword, requireRole('user', 'admin'), async (req, res) => {
     try {
         const { Op } = require('sequelize');
         const savings = await Saving.findAll({
             where: { clientId: req.user.id, type: NO_ES_APORTE_INICIAL() },
-            include: [{ model: Client, attributes: ['customerId', 'name', 'surname1', 'surname2', 'cedula'] }],
+            include: [
+                { model: Client, attributes: ['customerId', 'name', 'surname1', 'surname2', 'cedula'] },
+                // Solo los datos del soporte, nunca el binario: el extracto de «Mi cuenta» muestra
+                // si cada movimiento tiene soporte y lo baja aparte con GET /my/savings/:id/soporte.
+                { model: Soporte, attributes: SOPORTE_SIN_ARCHIVO, required: false },
+            ],
             order: [['date', 'DESC']],
             limit: 1000 // tope defensivo: acota el costo de la consulta ante un dato anómalo, sin afectar el uso real
         });
@@ -7238,6 +7284,8 @@ router.get('/my/savings', verifyToken, requireFreshPassword, requireRole('user',
             normalized.clientName = c ? `${c.name || ''} ${c.surname1 || ''} ${c.surname2 || ''}`.trim() : '';
             normalized.clientCedula = c ? c.cedula : '';
             normalized.clientCustomerId = c ? c.customerId : '';
+            normalized.soporte = soporteResumen(raw.Soporte || raw.soporte);
+            delete normalized.Soporte;
             return normalized;
         });
 
@@ -7251,7 +7299,10 @@ router.get('/my/initial-contributions', verifyToken, requireFreshPassword, requi
     try {
         const contributions = await Saving.findAll({
             where: { clientId: req.user.id, type: 'Aporte Inicial' },
-            include: [{ model: Client, attributes: ['customerId', 'name', 'surname1', 'surname2', 'cedula'] }],
+            include: [
+                { model: Client, attributes: ['customerId', 'name', 'surname1', 'surname2', 'cedula'] },
+                { model: Soporte, attributes: SOPORTE_SIN_ARCHIVO, required: false },
+            ],
             order: [['date', 'DESC']],
             limit: 1000 // tope defensivo: acota el costo de la consulta ante un dato anómalo, sin afectar el uso real
         });
@@ -7263,6 +7314,8 @@ router.get('/my/initial-contributions', verifyToken, requireFreshPassword, requi
             normalized.clientName = c ? `${c.name || ''} ${c.surname1 || ''} ${c.surname2 || ''}`.trim() : '';
             normalized.clientCedula = c ? c.cedula : '';
             normalized.clientCustomerId = c ? c.customerId : '';
+            normalized.soporte = soporteResumen(raw.Soporte || raw.soporte);
+            delete normalized.Soporte;
             return normalized;
         });
 

@@ -51,6 +51,7 @@ No test framework is configured, but there are two kinds of check. `npm test` fr
 | `node server/pruebas_deuda.js` | the member's «Deuda vigente» (capital + interest) on both routes that show it (7) |
 | `node server/pruebas_cartera_fondo.js` | `GET /admin/fund/cartera` — capital en la calle and the 6-month expected collection, plus that a plain socio gets 403 (7) |
 | `node server/pruebas_utilidades_socio.js` | `GET /admin/my/utilidades` — each socio sees only their own share, the committee's hide/show decision is enforced server-side, and the share equals the Junta screen's to the peso (15) |
+| `node server/pruebas_soporte_socio.js` | the «Soporte» column of the member's extracto («Mi cuenta»): `/my/savings` and `/my/initial-contributions` say which movement has a proof file (name only, never the BLOB), `GET /my/savings/:id/soporte` serves only the member's **own** file, and another member's comes back 404, same as a missing one — real HTTP route |
 | `node server/pruebas_reparto.js` | the profit-distribution arithmetic — pure, no DB, runs in milliseconds (153) |
 | `node server/pruebas_reparto_http.js` | the same over the real HTTP route (81) |
 | `node server/pruebas_retenciones_http.js` | `POST/GET /admin/reparto/retenciones` — the retained amount is computed server-side, re-saving the same rule writes nothing, a new rule replaces the old row without deleting it, only the current year is accepted, and who may read/write (29) |
@@ -165,7 +166,7 @@ Both `routes/auth.js` (token issuance) and `middleware/authMiddleware.js` (token
 | `Loan` | loans | Loan applications (supplementary to DisbursedLoan; created atomically alongside it) |
 | `DisbursedLoan` | disbursed_loans | Actual disbursed loans; keyed by `idVm`; stores `valorPrestado`, `cuotas`, `interesMensual` |
 | `LoanPayment` | loan_payments | Individual quota rows per loan; `estado` is "Pendiente", "Pago", or "Mora"; `clientId` is denormalized for query performance; linked to `DisbursedLoan` via `idVm` (not a DB FK) |
-| `Soporte` | soportes | Payment proof files stored as **BLOBs in SQLite** (not on disk); accepted types: JPG, PNG, GIF, WEBP, PDF; 10 MB limit; validated by `services/fileValidator.js` beyond just mimetype |
+| `Soporte` | soportes | Payment proof files stored as **BLOBs in SQLite** (not on disk); accepted types: JPG, PNG, GIF, WEBP, PDF; 10 MB limit; validated by `services/fileValidator.js` beyond just mimetype. Uploaded by the admin in Ahorros (`savingId`) or Pagos (`paymentId`); `/savings/:id/soporte` and `/payments/:id/soporte` are admin-only. A member downloads their own from the «Mi cuenta» extracto via `GET /my/savings/:id/soporte` (own savings/aportes only, 404 for anyone else's — never 403, so it does not confirm the movement exists) |
 | `PasswordResetRequest` | PasswordResetRequests | Member-initiated password-reset requests; `status` is "pending", "resolved", or "rejected"; an admin resolves them from the admin UI |
 | `LoanRequest` | LoanRequests | Member loan applications pending Junta approval; stores the computed installment/interest projection, `scoreAtRequest`, `availableCapacityAtRequest`, `requiresVote`, and `status` ("pending"/"approved"/"rejected") |
 | `LoanBoardVote` | LoanBoardVotes | One `approved`/`rejected` vote (+ optional `note`) per Junta member per `LoanRequest` |

@@ -269,6 +269,28 @@ const PosicionCard = ({ icon: Icon, label, value, sub, to, accent = 'text-brand-
     return to ? <Link to={to} className="block h-full">{body}</Link> : body;
 };
 
+// Celda «Soporte» del extracto: botón de descarga si el movimiento tiene comprobante,
+// y «Sin soporte» (sin enlace) si no lo tiene.
+const BotonSoporte = ({ fila, descargando, onDescargar, compacto = false }) => {
+    if (!fila.soporte) return <span className="text-[11px] text-gray-300">Sin soporte</span>;
+    return (
+        <button
+            type="button"
+            onClick={() => onDescargar(fila)}
+            disabled={descargando}
+            title={`Descargar ${fila.soporte.name}`}
+            aria-label={`Descargar soporte ${fila.soporte.name}`}
+            className={cn(
+                'inline-flex items-center gap-1 rounded-md font-bold text-brand-primary hover:bg-brand-primary/10 transition-colors disabled:opacity-60',
+                compacto ? 'mt-1 text-[10px] px-1.5 py-1 min-h-[32px]' : 'text-xs px-2 py-1.5 min-h-[36px]'
+            )}
+        >
+            {descargando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            Descargar
+        </button>
+    );
+};
+
 const DetalleCuentaPage = () => {
     const { toast } = useUi();
     const [loading, setLoading] = useState(true);
@@ -363,6 +385,9 @@ const DetalleCuentaPage = () => {
                 externalId: s.externalId || '', estado: s.status || '',
                 banco: s.banco || '', observaciones: s.observaciones || '',
                 periodo: mesNum ? `${MESES_ABR[mesNum - 1]} ${s.anioAbonado || ''}`.trim() : '',
+                // Comprobante que la administración adjuntó al registro (solo nombre; el
+                // archivo se baja aparte, con la sesión del socio).
+                savingId: s.id, soporte: s.soporte || null,
             });
         });
         aportes.forEach(a => {
@@ -376,6 +401,7 @@ const DetalleCuentaPage = () => {
                 concepto: clasif ? clasif.concepto : 'Aporte inicial', bruto: v, recargo: 0, dias: 0, neto: v,
                 externalId: a.externalId || '', estado: a.status || '',
                 banco: a.banco || '', observaciones: a.observaciones || '', periodo: '',
+                savingId: a.id, soporte: a.soporte || null,
             });
         });
         rows.sort((x, y) => (x.fecha?.getTime() || 0) - (y.fecha?.getTime() || 0));
@@ -593,6 +619,31 @@ const DetalleCuentaPage = () => {
 
     // Exportación a Excel: los movimientos que pasan los filtros (sin filtros, el libro completo),
     // con columnas crudas. El saldo acumulado es el del historial completo, como en pantalla.
+    // Descarga el soporte de un movimiento propio. Pasa por la API con el token del socio
+    // (no es un enlace público): el servidor solo entrega soportes de movimientos suyos.
+    const [descargando, setDescargando] = useState(null);
+    const descargarSoporte = async (r) => {
+        if (!r.soporte || !r.savingId || descargando) return;
+        setDescargando(r.id);
+        try {
+            const res = await api.get(`/admin/my/savings/${r.savingId}/soporte`, { responseType: 'blob' });
+            const url = window.URL.createObjectURL(new Blob([res.data], { type: r.soporte.mimeType || undefined }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', r.soporte.name || 'soporte');
+            document.body.appendChild(link);
+            link.click();
+            link.parentNode.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            toast.error(err?.response?.status === 404
+                ? 'Este soporte ya no está disponible. Consulta con la administración.'
+                : 'No se pudo descargar el soporte. Intenta de nuevo.');
+        } finally {
+            setDescargando(null);
+        }
+    };
+
     const exportarExcel = () => {
         if (visibles.length === 0) { toast.error('No hay movimientos para exportar.'); return; }
         const cronologico = [...visibles].reverse(); // más antiguo primero, como un libro contable
@@ -610,6 +661,7 @@ const DetalleCuentaPage = () => {
             'Saldo Acumulado': r.saldo,
             'Banco': r.banco,
             'Observaciones': r.observaciones,
+            'Soporte': r.soporte ? 'Sí' : 'No',
         }));
         const ws = XLSX.utils.json_to_sheet(data);
         darFormatoPesos(ws, ['Valor Bruto', 'Recargo', 'Valor Neto', 'Saldo Acumulado']);
@@ -1082,7 +1134,8 @@ const DetalleCuentaPage = () => {
                                         <th className="px-3 py-3 text-right">Pagado (bruto)</th>
                                         <th className="px-3 py-3 text-right">Penalizaciones</th>
                                         <th className="px-3 py-3 text-right">Acreditado (neto)</th>
-                                        <th className="px-5 py-3 text-right">Saldo</th>
+                                        <th className="px-3 py-3 text-right">Saldo</th>
+                                        <th className="px-5 py-3 text-center">Soporte</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1104,7 +1157,10 @@ const DetalleCuentaPage = () => {
                                                     {r.recargo > 0 && r.dias > 0 && <span className="block text-[10px] font-normal text-red-400">{r.dias} día(s) tarde</span>}
                                                 </td>
                                                 <td className={`px-3 py-2.5 text-right font-bold tabular-nums ${r.neto < 0 ? 'text-red-600' : 'text-gray-800'}`}>{fmtSigned(r.neto)}</td>
-                                                <td className="px-5 py-2.5 text-right font-black text-brand-primary tabular-nums">{fmt(r.saldo)}</td>
+                                                <td className="px-3 py-2.5 text-right font-black text-brand-primary tabular-nums">{fmt(r.saldo)}</td>
+                                                <td className="px-5 py-2.5 text-center">
+                                                    <BotonSoporte fila={r} descargando={descargando === r.id} onDescargar={descargarSoporte} />
+                                                </td>
                                             </tr>
                                         );
                                     })}
@@ -1132,6 +1188,9 @@ const DetalleCuentaPage = () => {
                                         <div className="text-right shrink-0">
                                             <p className={`text-sm font-black tabular-nums ${r.neto < 0 ? 'text-red-600' : 'text-gray-800'}`}>{fmtSigned(r.neto)}</p>
                                             <p className="text-[10px] text-gray-400 tabular-nums">Saldo {fmt(r.saldo)}</p>
+                                            {r.soporte && (
+                                                <BotonSoporte fila={r} descargando={descargando === r.id} onDescargar={descargarSoporte} compacto />
+                                            )}
                                         </div>
                                     </div>
                                 );
@@ -1164,6 +1223,7 @@ const DetalleCuentaPage = () => {
                     Un <b>descuento</b> es lo contrario: dinero que se te resta por pagar tarde. Su pestaña reúne el descuento anual y las penalizaciones de cada abono, que es todo lo que te ha costado pagar fuera de plazo.
                     El saldo corrido se calcula sobre tu historial completo; los filtros de año y de movimiento cambian qué movimientos, cifras y gráficos ves (no el saldo de cada fila).
                     La tendencia mensual usa el <b>mes abonado</b> (el período que cubre cada pago), no la fecha de consignación.
+                    El <b>soporte</b> es el comprobante que la administración adjuntó al registro; si un movimiento no lo tiene, la columna dice «Sin soporte».
                 </p>
             </div>
         </div>
