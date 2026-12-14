@@ -55,6 +55,7 @@ No test framework is configured, but there are two kinds of check. `npm test` fr
 | `node server/pruebas_reparto.js` | the profit-distribution arithmetic — pure, no DB, runs in milliseconds (153) |
 | `node server/pruebas_reparto_http.js` | the same over the real HTTP route (81) |
 | `node server/pruebas_retenciones_http.js` | `POST/GET /admin/reparto/retenciones` — the retained amount is computed server-side, re-saving the same rule writes nothing, a new rule replaces the old row without deleting it, only the current year is accepted, and who may read/write (29) |
+| `node server/pruebas_mora_prestamos.js` | the loan-quota late penalty over the real `PUT /payments/:id`: on time costs nothing, the penalty is stored apart (`RecargosMoraCuota`) and never reaches the abono engine, a pending penalty can be collected later, unmarking the quota deletes it, and it counts in dashboard-stats. Moves `VIGENCIA_MORA_PRESTAMO` back 30 days in its own process, because before 1 Jan 2027 no payment of today falls in force |
 
 **A fresh container has no `node_modules`.** Run `npm install` in `server/` first or the DB-backed benches die on `Cannot find module 'bcryptjs'`. `pruebas_reparto.js` is the exception — pure arithmetic, zero dependencies — so it is the one that always runs and the right first thing to reach for.
 
@@ -574,6 +575,16 @@ The cards, the chart and the table are three views of one filter set, and four r
 - **Known and left alone:** `handleOpenModal` deliberately loads `fechaPagoMax = today` when editing a quota ("so the admin records the payment on today's date"), and `handleSubmit` sends that field. Saving an edit therefore overwrites the quota's real due date unless the admin changes it. It predates the redesign and mora is computed from that date, so it deserves a decision of its own.
 
 Loans (`LoansListPage`) follows the same two rules: the donut ignores the status filter and the bars ignore the year filter, and clicking either toggles that filter.
+
+### Loan-quota late penalty (`services/moraPrestamo.js` + `client/src/utils/moraPrestamo.js` + `RecargosMoraCuota`)
+
+Approved in the Tercer informe 2026 (15 to 0, rate $1.500 by 10 to 6). Vladi's rule, 12 Dec 2026: $1.500 for each day **after** each quota's fecha máxima de pago, **in force from 1 Jan 2027** (`VIGENCIA_MORA_PRESTAMO` = `VIGENCIA_MORA_1500`). Paying on the due date costs nothing; only days from the vigencia count, so a 2026 delay pays nothing and a quota due 31 Dec paid 3 Jan pays 3 days.
+
+- **Never inside the quota.** If the penalty were added to `valorCuotaPago`, `abonoCapital.js` would read it as overpayment and abono it to capital. It lives in `RecargosMoraCuota` (one row per quota). From what the socio paid: the quota first, then the penalty, then whatever is left goes to the abono engine (`repartirPagoConRecargo`). Paying only the quota leaves the penalty pending (`POST /payments/recargos-mora/:id/cobro`). Unmarking or deleting the quota deletes its penalty.
+- **Computed only when a quota passes to «Pago»** in `PUT /payments/:id`, against the due date read from the DB **before** the update (the edit form overwrites `fechaPagoMax` with the payment date). The payment date is the form's date, never a future one.
+- **The form shows it**: a read-only «Penalización por mora» money field in Pagos, from the same rule in `client/src/utils/moraPrestamo.js` (`tests/moraPrestamo.test.js` checks client and server give the same figure). The excess box, the footer summary and `saldoFinal` all leave the penalty out.
+- **It is fund income**: collected penalty adds to `totalPenaltyValue` (dashboard-stats, so the ganancia and the reparto) and to the previous-year mora baseline.
+- **Statutes**: the founding text of article VII is not edited; `UserStatutesPage` adds a note under it and a «Reformas» section.
 
 ### Centro de Alertas — an alert that cannot explain its own figure is noise
 "Cartera vencida por $1.979.713" was raised while the real arrears were $746.113. The alert was summing every `Pendiente` quota whose stored date had passed, which swept in three populations that nobody is going to collect:
