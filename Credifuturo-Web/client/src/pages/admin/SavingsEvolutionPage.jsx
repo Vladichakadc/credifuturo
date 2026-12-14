@@ -37,7 +37,7 @@ const SavingsEvolutionPage = ({ user }) => {
 
         api.get('/admin/clients')
             .then(res => setClients((res.data || [])
-                .filter(c => c.role === 'user')
+                .filter(c => c.role === 'user' || c.role === 'admin')   // los administradores también ahorran
                 .sort((a, b) => (a.name || '').localeCompare(b.name || ''))))
             .catch(() => {});
     }, [user]);

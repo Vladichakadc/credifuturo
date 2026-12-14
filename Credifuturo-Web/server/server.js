@@ -661,6 +661,9 @@ sequelize.sync().then(async () => {
         setTimeout(runTasasSocio, 70000);
         // Una sola vez: retira los avisos de tasa que se contradijeron el 2-dic-2026 (con copia). Después de la pasada de tasas.
         setTimeout(() => require('./services/limpiezaAvisosTasa').limpiarAvisosDeTasa(), 100000);
+        // Una sola vez: la subgerente y la tesorera pasan a administradoras (pedido de Vladi, 14-dic-2026).
+        // Va antes de la semilla de score (20 s) para que su foto del mes ya las encuentre.
+        setTimeout(() => require('./services/promocionAdministradores').promoverAdministradores(require('./routes/admin').JUNTA_CEDULAS), 5000);
         console.log('[CRON] 🏷️ Tasa por retiro de ahorros: al registrar devoluciones, a las 8:50 PM (hora Colombia) y al arranque.');
         // Semilla al arrancar (20s después, para no competir con el arranque):
         // garantiza que el mes en curso siempre tenga snapshot aunque el server
