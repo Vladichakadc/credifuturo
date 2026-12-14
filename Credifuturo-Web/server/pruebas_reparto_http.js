@@ -66,10 +66,10 @@ const CUOTA = 200000;
         return socios[nombre];
     };
     const gerente = await crear('Gerente', '14297227', 1, { role: 'admin' });
-    // Leonardo Rojas: Junta que no es admin, y además está en el grupo beta.
+    // Leonardo Rojas: Junta que no es admin (está en JUNTA_CEDULAS).
     const junta = await crear('Leonardo', '79863805', 2);
-    // Lady Torres: está en el grupo beta pero NO en la Junta — el único perfil
-    // que puede abrir la pantalla sin poder ver el detalle de los demás.
+    // Un socio corriente, fuera de la Junta: desde el 13 dic 2026 (#166) no abre
+    // el reparto de todos, sino solo lo suyo en GET /admin/my/reparto.
     const enero = await crear('Enero', '36304875', 3);
     const tarde = await crear('Tarde', '52001002', 4);
     const conservo = await crear('Conservo', '52001003', 5);
@@ -124,15 +124,11 @@ const CUOTA = 200000;
     // Un aporte inicial: no cuenta salvo que la Junta lo active.
     await abono(gerente, `${ANIO}-01-05`, 1, 1000000, { type: 'Aporte Inicial' });
 
-    // El acceso beta a esta pantalla cuelga del ajuste `propuestas_enabled`
-    // (ver requireAdminOrBetaTester): sin él, ni siquiera las cédulas del grupo
-    // beta entran. En producción está puesto; aquí hay que ponerlo para poder
-    // probar lo que ve un socio beta.
     // AppSetting no está cableado en models/index.js, así que el sync() de
-    // arriba no crea su tabla: hay que pedírselo al propio modelo.
+    // arriba no crea su tabla: hay que pedírselo al propio modelo. Los
+    // parámetros del reparto (factor, retención, descuentos) viven ahí.
     const AppSetting = require('./models/AppSetting');
     await AppSetting.sync();
-    await AppSetting.upsert({ key: 'propuestas_enabled', value: 'true' });
 
     require('./server.js');
     await new Promise(r => setTimeout(r, 4500));
@@ -362,24 +358,27 @@ const CUOTA = 200000;
     // ───────────────────────────────────────────────────────────────
     console.log('\n6. El detalle solo llega a quien puede verlo');
     {
-        const dSocio = await pedir(HSocio);
-        comprobar('el socio recibe su propio detalle', !!de(dSocio, 'Enero').movimientos?.length);
-        comprobar('pero no el de los demás', de(dSocio, 'Conservo').movimientos === null);
-        comprobar('y sí los agregados de todos, que es lo que pinta la pantalla',
-            de(dSocio, 'Conservo').capitalPonderado > 0);
-        comprobar('el socio no ve el panel de parámetros', dSocio.puedeVerTodo === false);
+        // El reparto de todos es de la Junta desde el 13 dic 2026 (#166): el
+        // socio corriente recibe 403 en esta ruta y lee lo suyo en /my/reparto.
+        const rSocio = await fetch(`${BASE}/admin/savings/ranking?anio=${ANIO}`, { headers: HSocio });
+        comprobar('un socio fuera de la Junta no abre el reparto de todos', rSocio.status === 403, `HTTP ${rSocio.status}`);
+        const HOtro = await entrar('52001004');
+        const rOtro = await fetch(`${BASE}/admin/savings/ranking?anio=${ANIO}`, { headers: HOtro });
+        comprobar('ningún otro socio corriente tampoco', rOtro.status === 403, `HTTP ${rOtro.status}`);
+
+        const mio = await fetch(`${BASE}/admin/my/reparto?anio=${ANIO}`, { headers: HSocio }).then(r => r.json());
+        comprobar('el socio recibe su propio detalle en /my/reparto', mio.ok === true && mio.yo?.id === socios.Enero.id
+            && !!mio.yo?.movimientos?.length, JSON.stringify(mio).slice(0, 160));
+        comprobar('con la misma cifra que ve la Junta', mio.yo?.capitalPonderado === de(d, 'Enero').capitalPonderado,
+            `dio ${money(mio.yo?.capitalPonderado)} y la Junta ve ${money(de(d, 'Enero').capitalPonderado)}`);
+        comprobar('pero no la fila de nadie más', mio.socios === undefined
+            && !JSON.stringify(mio).includes(socios.Conservo.cedula));
+        comprobar('y sí los agregados del fondo', mio.fondo?.totalCapitalPonderado > 0 && mio.fondo?.socios > 1);
 
         const dJunta = await pedir(HJunta);
         comprobar('la Junta ve el detalle de todos', !!de(dJunta, 'Conservo').movimientos?.length);
         comprobar('y puede abrir el panel de parámetros', dJunta.puedeVerTodo === true);
         comprobar('el gerente también', d.puedeVerTodo === true);
-
-        // La pantalla sigue restringida al grupo beta: muestra el reparto de
-        // todos los socios, así que abrirla a cualquiera no es cosa de esconder
-        // el enlace del menú.
-        const HAjeno = await entrar('52001004');
-        const r = await fetch(`${BASE}/admin/savings/ranking?anio=${ANIO}`, { headers: HAjeno });
-        comprobar('un socio fuera del grupo beta recibe 403', r.status === 403, `HTTP ${r.status}`);
     }
 
     // ───────────────────────────────────────────────────────────────
