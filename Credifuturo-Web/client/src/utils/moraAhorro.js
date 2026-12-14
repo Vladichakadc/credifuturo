@@ -25,7 +25,7 @@ const MS_DIA = 24 * 60 * 60 * 1000;
 // Número de día del calendario, sin zona horaria. Un Date se lee por sus
 // componentes locales (así los construyen los cálculos de mora); un texto
 // 'YYYY-MM-DD' se lee tal cual.
-const numeroDeDia = (fecha) => {
+export const numeroDeDia = (fecha) => {
     if (fecha instanceof Date) {
         return Math.floor(Date.UTC(fecha.getFullYear(), fecha.getMonth(), fecha.getDate()) / MS_DIA);
     }

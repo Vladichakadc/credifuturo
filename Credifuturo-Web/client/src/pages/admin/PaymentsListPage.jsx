@@ -83,6 +83,7 @@ import PillSingleSelect from '../../components/admin/PillSingleSelect';
 import { notifyUpdate } from '../../utils/sync';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { hoyISO } from '../../utils/fechas';
+import { recargoCuota, repartirPagoConRecargo, RECARGO_DIARIO_PRESTAMO } from '../../utils/moraPrestamo';
 import { cn } from '../../utils/cn';
 import KpiCard from '../../components/ui/KpiCard';
 import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
@@ -91,7 +92,7 @@ import Modal from '../../components/ui/Modal';
 import FormSection from '../../components/ui/FormSection';
 import { Select } from '../../components/ui/Select';
 import PagosPanel from '../../components/admin/PagosPanel';
-import VistaPreviaPago from '../../components/admin/VistaPreviaPago';
+import VistaPreviaPago, { textoRecargoMora } from '../../components/admin/VistaPreviaPago';
 import { avisoValorEscrito } from '../../utils/valorCuota';
 import { clavesConPago, situacionDeCuota, diasDeMora, diasParaVencer } from '../../utils/pagosAnalitica';
 import { pesos, pesosOGuion, miles } from '../../utils/pesos';
@@ -178,15 +179,22 @@ const CampoDinero = ({ id, label, destacado = false, required, value, onChange, 
 // o abonado a capital —la vista previa del formulario dice cuál—; un faltante con la
 // cuota marcada «Pago» es lo que el servidor se niega a reamortizar. Verlo mientras
 // se escribe evita enterarse al guardar.
-const ResumenDelPago = ({ cuota, pagado, estado }) => {
+const ResumenDelPago = ({ cuota, pagado, estado, penalizacion = 0 }) => {
     const c = parseFloat(cuota) || 0;
     const v = parseFloat(pagado) || 0;
     if (c <= 0 && v <= 0) return <span className="text-xs text-gray-400">Completa el valor de la cuota y lo pagado para ver la diferencia.</span>;
 
-    const dif = v - c;
+    // La penalización por mora va después de la cuota y antes de cualquier excedente.
+    const pen = repartirPagoConRecargo(v, c, penalizacion);
+    const dif = v - c - pen.recargoCobrado;
     let chip;
     if (v <= 0) chip = null;
     else if (dif > 1) chip = <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Excedente {formatCurrency(dif)}</span>;
+    else if (dif >= -1 && pen.recargoPendiente > 1) chip = (
+        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
+            Cuota completa · penalización pendiente {formatCurrency(pen.recargoPendiente)}
+        </span>
+    );
     else if (dif < -1) chip = (
         <span className={cn('rounded-full px-2.5 py-1 text-xs font-bold', estado === 'Pago' ? 'bg-rose-100 text-rose-700' : 'bg-gray-100 text-gray-600')}>
             Faltan {formatCurrency(-dif)}{estado === 'Pago' ? ' con la cuota en «Pago»' : ''}
@@ -197,6 +205,7 @@ const ResumenDelPago = ({ cuota, pagado, estado }) => {
     return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
             <span>Cuota <strong className="tabular-nums text-gray-800">{formatCurrency(c)}</strong></span>
+            {penalizacion > 0 && <span>Penalización <strong className="tabular-nums text-gray-800">{formatCurrency(penalizacion)}</strong></span>}
             <span>Pagado <strong className="tabular-nums text-gray-800">{formatCurrency(v)}</strong></span>
             {chip}
         </div>
@@ -1034,6 +1043,11 @@ const PaymentsListPage = () => {
             setPaymentForm({
                 ...payment,
                 fechaPagoMax: today,
+                // El vencimiento real y el estado de antes: fechaPagoMax pasa a ser la
+                // fecha del pago, y la penalización por mora se mide contra este.
+                // No viajan en el cuerpo del guardado.
+                vencimientoCuota: payment.fechaPagoMax,
+                estadoAnterior: payment.estado,
                 // El total de cuotas del PLAN, no el número de esta cuota. Estaban
                 // invertidos: al editar se cargaba itemQuantity aquí y al guardar se
                 // persistía, así que cada edición reescribía el plan del préstamo
@@ -1104,10 +1118,26 @@ const PaymentsListPage = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [paymentForm.clientId, editingId]);
 
+    // ── Penalización por mora de la cuota ($1.500 por día) ─────────────────
+    // Solo cuando una cuota del cronograma pasa a «Pago», igual que en el servidor
+    // (PUT /payments/:id): días entre su fecha máxima real y la fecha del pago que
+    // queda en el formulario (nunca una fecha futura). Se muestra en su propio
+    // campo y no se guarda dentro de la cuota.
+    const penalizacionMora = (() => {
+        if (!isEditing || !editingId || paymentForm.estado !== 'Pago' || paymentForm.estadoAnterior === 'Pago') {
+            return { dias: 0, diasCobrados: 0, valor: 0 };
+        }
+        const hoy = hoyISO();
+        const pedida = /^\d{4}-\d{2}-\d{2}/.test(String(paymentForm.fechaPagoMax || '')) ? String(paymentForm.fechaPagoMax).slice(0, 10) : hoy;
+        return recargoCuota(paymentForm.vencimientoCuota, pedida > hoy ? hoy : pedida);
+    })();
+    const repartoPenalizacion = repartirPagoConRecargo(paymentForm.valorCuotaPago, paymentForm.valorCuotaVariable, penalizacionMora.valor);
+
     // ── Recalcular saldoFinal reactivamente ────────────────────────────────
+    // Lo que paga la penalización no amortiza capital: se resta solo lo que va a la cuota.
     useEffect(() => {
         const saldoInicial = parseFloat(paymentForm.saldoInicial) || 0;
-        const valorPago = parseFloat(paymentForm.valorCuotaPago) || 0;
+        const valorPago = repartoPenalizacion.pagoCuota;
         const intereses = parseFloat(paymentForm.valorInteresesAmortizados) || 0;
         const saldoFinal = saldoInicial + intereses - valorPago;
 
@@ -1116,14 +1146,16 @@ const PaymentsListPage = () => {
             saldoFinal: saldoFinal > 0 ? saldoFinal.toFixed(0) : '0'
         }));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [paymentForm.saldoInicial, paymentForm.valorInteresesAmortizados, paymentForm.valorCuotaPago]);
+    }, [paymentForm.saldoInicial, paymentForm.valorInteresesAmortizados, paymentForm.valorCuotaPago, repartoPenalizacion.pagoCuota]);
 
     // ── Abono extraordinario: cuánto se paga por encima de la cuota ──────────
     // Se calcula en vivo mientras el administrador escribe, porque de ese valor
     // depende que al guardar se reescriba o no el cronograma del préstamo.
+    // Lo que cubre la penalización por mora no es excedente.
     const excedenteAbono = Math.max(
         0,
         (parseFloat(paymentForm.valorCuotaPago) || 0) - (parseFloat(paymentForm.valorCuotaVariable) || 0)
+            - repartoPenalizacion.recargoCobrado
     );
 
     // ── «Valor de la cuota» tocado a mano ────────────────────────────────────
@@ -1245,6 +1277,9 @@ const PaymentsListPage = () => {
                 // provocar (o no) una reescritura del cronograma del préstamo.
                 const abono = res.data?.abonoExtraordinario;
                 const revertido = res.data?.abonoRevertido;
+                // El recargo por mora va aparte de la cuota: se cuenta en su propio aviso.
+                const recargo = textoRecargoMora(res.data?.recargoMora);
+                if (recargo) toast.warning(recargo, 12000);
                 if (revertido && !abono) {
                     toast.success(
                         `Registro actualizado. Se revirtió el abono a capital de ${revertido.idVm}: ` +
@@ -2443,7 +2478,7 @@ const PaymentsListPage = () => {
                         </div>
                     ) : (
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <ResumenDelPago cuota={paymentForm.valorCuotaVariable} pagado={paymentForm.valorCuotaPago} estado={paymentForm.estado} />
+                            <ResumenDelPago cuota={paymentForm.valorCuotaVariable} pagado={paymentForm.valorCuotaPago} estado={paymentForm.estado} penalizacion={penalizacionMora.valor} />
                             <div className="flex gap-3">
                                 <Button type="button" variant="outline" onClick={handleCloseModal}>Cancelar</Button>
                                 <Button type="submit" form="form-pago" disabled={isSaving}>
@@ -2786,6 +2821,26 @@ const PaymentsListPage = () => {
                                     value={paymentForm.valorCuotaPago}
                                     onChange={e => setPaymentForm({ ...paymentForm, valorCuotaPago: e.target.value })}
                                 />
+                                <CampoDinero
+                                    id="pg-penalizacion" label="Penalización por mora"
+                                    value={String(penalizacionMora.valor)}
+                                    onChange={() => {}}
+                                    readOnly
+                                    tabIndex={-1}
+                                    aria-describedby="pg-penalizacion-nota"
+                                    className={cn('tabular-nums bg-gray-50 cursor-not-allowed', penalizacionMora.valor > 0 ? 'font-bold text-rose-700' : 'text-gray-500')}
+                                />
+                                <p id="pg-penalizacion-nota" className="col-span-full -mt-2 text-xs text-gray-500">
+                                    {penalizacionMora.valor > 0
+                                        ? <>
+                                            {penalizacionMora.diasCobrados} {penalizacionMora.diasCobrados === 1 ? 'día' : 'días'} después de la fecha máxima
+                                            ({formatDate(paymentForm.vencimientoCuota)}) × {formatCurrency(RECARGO_DIARIO_PRESTAMO)}.
+                                            {' '}Total a pagar: <strong className="text-gray-700">{formatCurrency((parseFloat(paymentForm.valorCuotaVariable) || 0) + penalizacionMora.valor)}</strong>.
+                                            {' '}Del valor pagado primero se cubre la cuota y después la penalización; no se abona a capital.
+                                            {repartoPenalizacion.recargoPendiente > 0 && <> Si solo paga la cuota, quedan {formatCurrency(repartoPenalizacion.recargoPendiente)} de penalización pendientes.</>}
+                                        </>
+                                        : 'Se calcula sola al marcar la cuota como «Pago»: $1.500 por cada día después de la fecha máxima de pago, desde el 1 de enero de 2027.'}
+                                </p>
                                 <CampoDinero
                                     id="pg-saldofinal" label="Saldo final"
                                     value={paymentForm.saldoFinal || ''}

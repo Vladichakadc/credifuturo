@@ -104,7 +104,10 @@ function cuerpoDelFormulario(c, pagado, extra = {}) {
     const sf = num(c.saldoInicial) + num(c.valorInteresesAmortizados) - pagado;
     return {
         externalId: c.externalId, clientId: c.clientId, mesDesembolso: c.mesDesembolso, cuotasPrestamo: c.cuotasPrestamo,
-        interesMensual: c.interesMensual, valorInteresesAmortizados: c.valorInteresesAmortizados, fechaPagoMax: HOY,
+        interesMensual: c.interesMensual, valorInteresesAmortizados: c.valorInteresesAmortizados,
+        // Se paga el mismo día que vence: el recargo por mora de las cuotas tiene su propio banco
+        // (pruebas_mora_prestamos.js) y aquí solo enturbiaría las cuentas del excedente.
+        fechaPagoMax: c.fechaPagoMax,
         mesPago: c.mesPago, valorCuotaVariable: c.valorCuotaVariable, estado: 'Pago', valorCuotaPago: pagado,
         saldoFinal: sf > 0 ? sf.toFixed(0) : '0',                 // ← el redondeo al peso y el tope en cero del formulario
         itemQuantity: c.itemQuantity, banco: c.banco, numeroTransaccion: c.numeroTransaccion, cuentaAhorros: c.cuentaAhorros,
@@ -132,9 +135,13 @@ async function guardar(idVm, n, pagado, extra = {}) {
     });
 }
 
-const previsualizar = (idVm, cuotaId, valorCuotaPago, headers = H) =>
-    fetch(`${BASE}/admin/payments/previsualizar`, { method: 'POST', headers, body: JSON.stringify({ idVm, cuotaId, valorCuotaPago, fechaPagoMax: HOY }) })
-        .then(async (r) => ({ status: r.status, body: await r.json() }));
+// Como al guardar: la vista previa se pide con la fecha de vencimiento de la cuota, sin recargo por mora.
+const previsualizar = async (idVm, cuotaId, valorCuotaPago, headers = H) => {
+    const c = cuotaId ? await LoanPayment.findByPk(cuotaId) : null;
+    const fechaPagoMax = c && c.fechaPagoMax ? String(c.fechaPagoMax).slice(0, 10) : HOY;
+    const r = await fetch(`${BASE}/admin/payments/previsualizar`, { method: 'POST', headers, body: JSON.stringify({ idVm, cuotaId, valorCuotaPago, fechaPagoMax }) });
+    return { status: r.status, body: await r.json() };
+};
 
 /** Paga las cuotas 1..hasta por su valor, como un socio al día. */
 async function pagarAlDia(idVm, hasta) {
