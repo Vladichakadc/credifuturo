@@ -28,7 +28,8 @@ const articles = [
     },
     {
         num: 'VII',
-        text: 'A partir del Dia 11 del Mes se procederá a cobrar intereses por mora, Estos serán de $1.000 pesos colombianos diarios independientemente del APORTE MENSUAL que se vaya a ahorrar.'
+        text: 'A partir del Dia 11 del Mes se procederá a cobrar intereses por mora, Estos serán de $1.000 pesos colombianos diarios independientemente del APORTE MENSUAL que se vaya a ahorrar.',
+        reforma: 'Desde el 1 de enero de 2027 la mora es de $1.500 diarios (ver Reformas).'
     },
     {
         num: 'VIII',
@@ -46,6 +47,23 @@ const articles = [
         num: 'XI',
         text: 'Cualquier decisión o duda que se tenga en el fondo será puesta a consideración y votación, No se podrá tomar alguna acción si no se cuenta con los votos de la mitad +1 de los Socios.'
     }
+];
+
+// Reformas aprobadas después de la fundación. El texto original de cada artículo
+// no se toca: es lo que firmaron los socios fundadores. Lo que cambió va aquí, con
+// la votación que lo aprobó.
+const reformas = [
+    {
+        titulo: 'Mora de $1.500 diarios en el ahorro y en las cuotas de préstamo',
+        vigencia: 'Rige desde el 1 de enero de 2027',
+        origen: 'Tercer informe 2026',
+        puntos: [
+            'Artículo VII: desde el día 11 del mes, la mora del APORTE MENSUAL es de $1.500 pesos colombianos diarios (antes $1.000). Votación del valor: $1.500, 10 votos; $2.000, 6 votos.',
+            'Cuotas de préstamo: cada cuota que se pague después de su fecha máxima de pago tiene una penalización de $1.500 pesos colombianos por cada día de atraso, contada desde el día siguiente a esa fecha. Pagar el mismo día de la fecha máxima no tiene penalización. Votación: aprobada 15 a 0.',
+            'La penalización de una cuota se cobra aparte: del pago del socio se cubre primero la cuota, después la penalización, y solo lo que sobre se abona a capital.',
+            'Los días de atraso anteriores al 1 de enero de 2027 se siguen cobrando a $1.000 en el ahorro y no tienen penalización en los préstamos.',
+        ],
+    },
 ];
 
 const UserStatutesPage = () => {
@@ -89,15 +107,36 @@ const UserStatutesPage = () => {
                             <span className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-primary/10 text-brand-primary text-sm font-bold flex items-center justify-center mt-0.5">
                                 {article.num}
                             </span>
-                            <p className={cn(
-                                "text-sm leading-relaxed",
-                                index >= 4 && index < 8
-                                    ? "text-gray-900 font-medium"
-                                    : "text-gray-700"
-                            )}>{article.text}</p>
+                            <div>
+                                <p className={cn(
+                                    "text-sm leading-relaxed",
+                                    index >= 4 && index < 8
+                                        ? "text-gray-900 font-medium"
+                                        : "text-gray-700"
+                                )}>{article.text}</p>
+                                {article.reforma && (
+                                    <p className="mt-1 text-xs font-semibold text-amber-800">{article.reforma}</p>
+                                )}
+                            </div>
                         </li>
                     ))}
                 </ol>
+            </div>
+
+            {/* Reformas */}
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className="px-6 py-4 border-b border-gray-100 bg-gray-50">
+                    <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Reformas</h2>
+                </div>
+                {reformas.map((r) => (
+                    <div key={r.titulo} className="px-6 py-4">
+                        <p className="text-sm font-semibold text-gray-900">{r.titulo}</p>
+                        <p className="mt-0.5 text-xs text-gray-500">{r.vigencia} · Aprobada en el {r.origen}</p>
+                        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-gray-700">
+                            {r.puntos.map((t) => <li key={t}>{t}</li>)}
+                        </ul>
+                    </div>
+                ))}
             </div>
 
             {/* Footer note */}
