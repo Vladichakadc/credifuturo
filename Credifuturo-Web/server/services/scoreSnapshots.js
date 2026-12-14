@@ -22,7 +22,8 @@ async function tomarSnapshots() {
     const anio = hoy.getFullYear();
     const mes = hoy.getMonth() + 1;
     const socios = await Client.findAll({
-        where: { estatus: 'Activo', role: 'user' },
+        // Los administradores también son socios (el gerente, la subgerente, la tesorera): su score cuenta igual.
+        where: { estatus: 'Activo', role: ['user', 'admin'] },
         attributes: ['id']
     });
     let ok = 0, fail = 0;

@@ -119,7 +119,7 @@ const LoanAnalyzerPage = () => {
         const fetchClients = async () => {
             try {
                 const res = await api.get('/admin/clients');
-                setClients(res.data.filter(c => c.role !== 'admin' && c.role !== 'root'));
+                setClients(res.data.filter(c => c.role !== 'root'));   // los administradores también son socios y piden préstamos
             } catch (err) {
                 console.error(err);
                 toast.error('Error al cargar socios.');
