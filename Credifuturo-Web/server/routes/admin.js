@@ -134,8 +134,10 @@ const SOCIO_ROUTES = [
 
 // Junta Administrativa del fondo: gerente (admin) + subgerente + tesorera. Un
 // préstamo solo se puede desembolsar cuando los 3 hayan votado y los 3 hayan
-// aprobado — ver PUT /loan-requests/:id/vote. El gerente entra por role==='admin'
-// (no hay más de un admin hoy); los otros dos, por cédula (igual que BETA_CEDULAS).
+// aprobado — ver PUT /loan-requests/:id/vote. El gerente entra por role==='admin';
+// los otros dos, por cédula (igual que BETA_CEDULAS). Desde el 14 dic 2026 la
+// subgerente y la tesorera también son admin (services/promocionAdministradores.js):
+// getJuntaClientIds() quita los repetidos, así que la Junta sigue siendo de 3.
 const JUNTA_CEDULAS = new Set(['79863805', '52496873']); // Leonardo Rojas (Subgerente), Xiomara Rojas (Tesorera)
 function isJuntaMember(user) {
     return user?.role === 'admin' || JUNTA_CEDULAS.has(user?.cedula);
@@ -7812,7 +7814,7 @@ router.get('/executive-stats', async (req, res) => {
                GROUP BY 1 ORDER BY 1`),
             // Penetración de crédito
             q(`SELECT (SELECT COUNT(DISTINCT clientId) FROM LoanPayments WHERE estado='Pendiente') conCredito,
-                      (SELECT COUNT(*) FROM Clients WHERE estatus='Activo' AND role='user') activos`),
+                      (SELECT COUNT(*) FROM Clients WHERE estatus='Activo' AND role IN ('user','admin')) activos`),
             // Ahorro por año: la MISMA cuenta que el Panel Principal (services/ahorroPorAnio.js). Antes sumaba `amount`
             // con los negativos dentro y sin los aportes, así que una devolución le restaba ahorro a un año ahorrado.
             ahorroPorAnioDelFondo(),
@@ -9212,6 +9214,7 @@ router.delete('/propuestas/:id', verifyToken, requireFreshPassword, requireRole(
 module.exports = router;
 // Reutilizada por el cron de snapshots de score en server.js
 module.exports.getLoanCapacityAnalysis = getLoanCapacityAnalysis;
+module.exports.JUNTA_CEDULAS = JUNTA_CEDULAS;
 // La usa server.js al arrancar, después de listen(): ver "El Buzón de
 // Propuestas arranca vacío" allí.
 module.exports.sembrarPropuestasOcultas = sembrarPropuestasOcultas;

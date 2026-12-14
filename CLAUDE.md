@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Vladimir Escobar** (cédula `14297227`) is the person giving the instructions in this repository. He holds **three roles at once**, and that is the single most load-bearing fact about this application's UI:
 
-- **Gerente / `role: 'admin'`** — the only admin account. Everything behind the admin-only gate is his.
+- **Gerente / `role: 'admin'`** — everything behind the admin-only gate is his. Since 14 Dec 2026 he is **not the only admin**: at his request the subgerente (Leonardo Rojas) and the tesorera (Xiomara Rojas) were promoted to `role: 'admin'` so they see the same modules he does (see "Admin promotion" below). Code that needs *the gerente specifically* cannot assume `role === 'admin'` means him.
 - **Socio** — he is a member like any other: he saves, he takes loans, he receives a share of the profit.
 - **Junta Administrativa** — he votes on loan requests alongside the subgerente and the tesorera.
 
-**A screen that blends two of those roles confuses him, and he has said so.** When a feature has both a personal side ("what do I get") and a governance side ("what do we decide for everyone"), split it into two routes — `/dashboard/*` for the member view, `/admin/*` for the governance view — instead of one screen that adapts by role. The profit-distribution module does exactly this and is the reference implementation; see "Profit distribution" below. Junta members who are *not* admin (subgerente, tesorera) have no `/admin` route, so their governance surface lives in the member dashboard — which is why "one place per person per task" is the rule, not "hide it from non-admins".
+**A screen that blends two of those roles confuses him, and he has said so.** When a feature has both a personal side ("what do I get") and a governance side ("what do we decide for everyone"), split it into two routes — `/dashboard/*` for the member view, `/admin/*` for the governance view — instead of one screen that adapts by role. The profit-distribution module does exactly this and is the reference implementation; see "Profit distribution" below. Junta members who are *not* admin had no `/admin` route (true of the subgerente and tesorera until 14 Dec 2026), so their governance surface lives in the member dashboard — which is why "one place per person per task" is the rule, not "hide it from non-admins".
 
 ## Project Overview
 
@@ -369,6 +369,8 @@ These flows each span the backend, the data model, and the client — read the r
 - `BETA_ROUTES` → gated by `requireAdminOrBetaTester`, which checks `req.user.cedula` against the hardcoded `BETA_CEDULAS` set (cédula, not name, since only cédula is in the JWT). Now backs only the Reparto de Utilidades; the proposals box graduated out of it.
 - `JUNTA_ROUTES` (loan-requests, junta/members, informes read, **both control matrices**) → gated by `requireJuntaMember`; Junta membership = all `role: 'admin'` clients **plus** the cédulas in `JUNTA_CEDULAS` (`getJuntaClientIds()`), not a separate role.
 - Everything else → `requireRole('admin')`.
+
+**Admin promotion (14 Dec 2026).** `role` is deliberately *not* in `ALLOWED_CLIENT_FIELDS`: making someone admin must not slip through the edit-member form. The promotion of the subgerente and the tesorera is therefore a one-off boot step, `services/promocionAdministradores.js`, fed `JUNTA_CEDULAS` (exported from `admin.js`): it raises only `Activo` + `role: 'user'` accounts, does nothing if any of the cédulas is missing, audits each change as `ROL_CAMBIADO_A_ADMIN`, and is marked done in `AppSettings` `admin.promocionJunta` so a later demotion is never undone on the next deploy. Their old JWT still says `user` until they log in again. Admins are socios too, so places that used to keep only `role: 'user'` now take both: score snapshots, the active-socio count of the executive stats, the socio list of Evolución de Ahorros and of the loan analyzer. `getJuntaClientIds()` already de-duplicates, so the board is still three voters. Bench: `node server/pruebas_promocion_admin.js` (8).
 
 **Consequence**: a new admin-only route needs no extra wiring, but a new route meant for regular socios, beta testers, or Junta members must be added to the matching table (or given its own `/my/*`-style path) — otherwise it 403s for everyone but admins.
 
