@@ -1,13 +1,16 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-    Loader2, RefreshCw, Coins, Users, TrendingUp,
-    Info, AlertTriangle, ArrowRight, CalendarDays,
+    Loader2, RefreshCw, Info, AlertTriangle, ArrowRight, CalendarDays,
+    UserSearch, ListChecks, Hourglass, BarChart2, UserPlus,
 } from 'lucide-react';
+import MultiSelect from '../../components/ui/MultiSelect';
+import TarjetasCabecera from '../../components/reparto/TarjetasCabecera';
+import { FILTROS_VACIOS, filtrarFilas, opcionesFiltros, contarFiltrosReparto } from '../../utils/repartoFiltros';
 import MenuVistas from '../../components/reparto/MenuVistas';
 import { vistasDelReparto, vistaValida, cambiosSinGuardar, idPanel, idPestana } from '../../utils/repartoVistas';
 import api from '../../config/api';
-import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
+import BarraFiltros, { FiltroSelect } from '../../components/ui/BarraFiltros';
 import { computeFundProjection } from '../../utils/fundProjection';
 import { construirReparto } from '../../utils/reparto';
 import PesoPorMes from '../../components/reparto/PesoPorMes';
@@ -16,8 +19,8 @@ import PanelJunta from '../../components/reparto/PanelJunta';
 import Retencion from '../../components/reparto/Retencion';
 import RetenidoCard from '../../components/reparto/RetenidoCard';
 import DescuentoSocio from '../../components/reparto/DescuentoSocio';
-import { fmt, fmtCorto } from '../../utils/savingsSeries';
-import { indicadoresCabecera, pctCo } from '../../utils/repartoIndicadores';
+import { fmt } from '../../utils/savingsSeries';
+import { indicadoresCabecera } from '../../utils/repartoIndicadores';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
 import { tarjetasDelFondo } from '../../utils/repartoFondo';
 import TarjetasFondo from '../../components/reparto/TarjetasFondo';
@@ -83,7 +86,9 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     // Junta simula cuanto quiera, y el gerente es quien los deja escritos.
     const [retencion, setRetencion] = useState({ tipo: 'porcentaje', valor: 0, destino: '' });
     const [descuentos, setDescuentos] = useState({});
-    const [busqueda, setBusqueda] = useState('');
+    // Filtros de selección múltiple (pedido de Vladi, 15 dic 2026; utils/repartoFiltros.js). Solo deciden qué
+    // filas se ven: las partes se calculan antes, sobre todos los socios.
+    const [filtros, setFiltros] = useState(FILTROS_VACIOS);
     const [expandido, setExpandido] = useState(null);
     const [error, setError] = useState(null);
     // Lo que el Panel de Administración ya lee (dashboard-stats, executive-stats
@@ -213,21 +218,20 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
         return tarjetasDelFondo({ ind, stats: fondo.stats });
     }, [esVistaAdmin, fondo, reparto]);
 
-    // Ya vienen de mayor a menor desde construirReparto; la búsqueda no altera el orden.
+    // Ya vienen de mayor a menor desde construirReparto; los filtros no alteran el orden.
     const listado = useMemo(() => {
         if (!reparto) return [];
-        return busqueda
-            ? reparto.filas.filter(f => f.fullName.toLowerCase().includes(busqueda.toLowerCase()))
-            : reparto.filas;
-    }, [reparto, busqueda]);
+        return filtrarFilas(reparto.filas, filtros, { anio });
+    }, [reparto, filtros, anio]);
+    const opciones = useMemo(() => opcionesFiltros(reparto?.filas || [], { anio }), [reparto, anio]);
 
-    // Con una búsqueda, las tres cifras de la cabecera pasan a ser las de los socios que deja ver la tabla
+    // Con un filtro, las cifras de la cabecera pasan a ser las de los socios que deja ver la tabla
     // (pedido del gerente, 12 dic 2026: las tarjetas siguen todos los filtros). Las definiciones no cambian,
     // sólo las filas: su parte de la ganancia del fondo (participación × ganancia), lo que les llega tras
-    // retención y descuentos, y su capital ponderado. Sin búsqueda son las del fondo, como siempre.
-    const hayBusqueda = busqueda.trim() !== '';
+    // retención y descuentos, y su capital ponderado. Sin filtros son las del fondo, como siempre.
+    const hayFiltro = contarFiltrosReparto(filtros) > 0;
     const cab = useMemo(() => {
-        if (!reparto || !hayBusqueda) return cabFondo;
+        if (!reparto || !hayFiltro) return cabFondo;
         const participacion = listado.reduce((acc, f) => acc + (Number(f.participacion) || 0), 0);
         const ganancia = Math.round(participacion * (Number(reparto.ganancia) || 0));
         const repartido = listado.reduce((acc, f) => acc + (Number(f.utilidad) || 0), 0);
@@ -238,13 +242,19 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             totalRetenido: Math.max(0, ganancia - repartido),
             totalCapitalPonderado: listado.reduce((acc, f) => acc + (Number(f.capitalPonderado) || 0), 0),
         });
-    }, [reparto, hayBusqueda, listado, cabFondo]);
+    }, [reparto, hayFiltro, listado, cabFondo]);
 
     const cambiarAnio = (a) => { setAnio(a); cargar(a, true); };
     const anioActivo = anio != null && anioPorDefecto != null && anio !== anioPorDefecto;
-    const filtrosActivos = contarFiltros(busqueda, anioActivo);
+    const filtrosActivos = contarFiltrosReparto(filtros) + (anioActivo ? 1 : 0);
+    const ponerFiltro = (clave, valores) => { setFiltros((prev) => ({ ...prev, [clave]: valores })); setExpandido(null); };
+    // Desde una tarjeta de la cabecera: marca o desmarca una opción de un filtro.
+    const alternarFiltro = (clave, valor) => setFiltros((prev) => {
+        const actual = prev[clave] || [];
+        return { ...prev, [clave]: actual.includes(valor) ? actual.filter((v) => v !== valor) : [...actual, valor] };
+    });
     const limpiar = () => {
-        setBusqueda('');
+        setFiltros(FILTROS_VACIOS);
         setExpandido(null);
         if (anioActivo) cambiarAnio(anioPorDefecto);
     };
@@ -301,12 +311,14 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
 
             {/* ── Filtros ─────────────────────────────────────────────────────
                 Arriba de todo (pedido del gerente, 12 dic 2026): el año manda sobre toda la pantalla
-                (se vuelve a pedir al servidor) y la búsqueda sobre la tabla y las tres cifras de la
-                cabecera. «Limpiar» vuelve al año con que abrió la pantalla y borra la búsqueda. */}
+                (se vuelve a pedir al servidor) y los demás sobre la tabla, la lectura y las cifras de la
+                cabecera. Todos de selección múltiple menos el año (pedido de Vladi, 15 dic 2026): cada año es
+                un reparto distinto que calcula el servidor, y sumar dos repartos no da ningún reparto.
+                «Limpiar» vuelve al año con que abrió la pantalla y quita los demás. */}
             <BarraFiltros
                 activos={filtrosActivos}
                 onLimpiar={limpiar}
-                nota={hayBusqueda ? `${listado.length} de ${reparto.filas.length} socios` : null}
+                nota={hayFiltro ? `${listado.length} de ${reparto.filas.length} socios` : null}
                 acciones={(
                     <button onClick={() => cargar(anio, true)} disabled={refrescando} title="Actualizar"
                         className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-500 transition-colors hover:bg-gray-50 hover:text-brand-primary disabled:opacity-50">
@@ -322,93 +334,27 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                     todos={anioPorDefecto != null ? String(anioPorDefecto) : '—'}
                     options={datos.anios.filter(a => a !== anioPorDefecto).map(a => ({ value: String(a), label: String(a) }))}
                 />
-                <CampoBusqueda value={busqueda} onChange={setBusqueda} placeholder="Buscar socio…" label="Buscar socio" />
+                <MultiSelect label="Socios" icon={UserSearch} searchable options={opciones.socios}
+                    selected={filtros.socios} onChange={(v) => ponerFiltro('socios', v)} />
+                <MultiSelect label="Situación" icon={ListChecks} singularTodos="Todas" options={opciones.situaciones}
+                    selected={filtros.situaciones} onChange={(v) => ponerFiltro('situaciones', v)} />
+                <MultiSelect label="Tiempo del ahorro" icon={Hourglass} options={opciones.tiempos}
+                    selected={filtros.tiempos} onChange={(v) => ponerFiltro('tiempos', v)} />
+                <MultiSelect label="Cuánto recibe" icon={BarChart2} options={opciones.cuartos}
+                    selected={filtros.cuartos} onChange={(v) => ponerFiltro('cuartos', v)} />
+                <MultiSelect label="Ingreso" icon={UserPlus} options={opciones.ingresos}
+                    selected={filtros.ingresos} onChange={(v) => ponerFiltro('ingresos', v)} />
             </BarraFiltros>
 
             {/* ── Encabezado ───────────────────────────────────────────────── */}
             <Tarjeta className="overflow-hidden">
                 <div className="bg-gradient-to-br from-brand-dark via-brand-primary to-brand-dark text-white px-6 py-5">
-                    <div className="flex flex-wrap items-center justify-between gap-4">
-                        {/* Sin título: la cabecera de la ruta (paginasInfo.js) ya lo pinta
-                            justo encima, y repetirlo deja el mismo texto dos veces. */}
-                        <div>
-                            <p className="text-sm font-bold text-white/90">
-                                {esVistaAdmin ? 'Vista de administración' : 'Tu reparto'}
-                            </p>
-                            {/* El gerente de este fondo también es socio. El enlace deja
-                                explícito con qué sombrero está mirando y le permite
-                                cambiarlo sin buscar en el menú. */}
-                            {esAdmin && (
-                                <a href={esVistaAdmin ? '/dashboard/ranking-ahorro' : '/admin/savings/ranking'}
-                                    className="inline-flex items-center gap-1 text-[11px] text-white/60 hover:text-brand-gold transition-colors mt-0.5">
-                                    {esVistaAdmin ? 'Estás viendo el reparto como administrador · ver lo tuyo como socio' : 'Estás viendo lo tuyo como socio · ir a la vista de administración'}
-                                    <ArrowRight className="h-3 w-3" />
-                                </a>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Tres cifras, no cuatro, y ninguna repetida más abajo: lo que
-                        el fondo ganó, lo que eso rindió sobre el capital que
-                        trabajó, y entre cuántos se divide. El capital ponderado
-                        salió de aquí porque ya es el denominador de la
-                        rentabilidad, y la fecha de corte la dice el aviso de
-                        abajo — repetirla era decir dos veces lo mismo.
-
-                        Cada tarjeta lleva la cifra corta en grande y la exacta
-                        debajo: en la pantalla con la que se gobierna el reparto,
-                        «$12,3M» sirve para leer de un vistazo pero no para
-                        copiar en un acta. Cuando hay retención o descuentos, el
-                        pie dice también lo que de verdad llega a los socios, sin
-                        cambiar la cifra grande. */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
-                        {[
-                            {
-                                icono: Coins, etiqueta: hayBusqueda ? 'Su parte de la ganancia' : 'Ganancia del fondo', valor: fmtCorto(cab.ganancia),
-                                ayuda: 'Intereses cobrados + rendimiento de la cuenta NU + recargos por mora, tal como los muestra el Panel de Administración.',
-                                pies: [
-                                    // La ganancia del panel es siempre la del año en curso;
-                                    // decir «en 2025» sobre ella sería repartir un año con la
-                                    // ganancia de otro sin avisarlo.
-                                    periodo.esAnioActual === false
-                                        ? { texto: `⚠ es la del año en curso, no la de ${periodo.anio}`, aviso: true }
-                                        : { texto: `${fmt(cab.ganancia)} ${periodo.cerrado ? `en ${periodo.anio}` : `en ${periodo.anio} hasta hoy`}` },
-                                    hayBusqueda ? { texto: `de ${fmt(cabFondo.ganancia)} de todo el fondo` } : null,
-                                    cab.retenido > 0 ? { texto: `se reparten ${fmt(cab.repartido)}` } : null,
-                                ],
-                            },
-                            {
-                                icono: TrendingUp, etiqueta: hayBusqueda ? 'Les rindió' : 'Rindió el fondo', valor: pctCo(cab.rentabilidad),
-                                ayuda: 'Ganancia del fondo dividida entre el capital ponderado: lo que rindió cada peso por los días que estuvo trabajando.',
-                                pies: [
-                                    { texto: cab.rentabilidad == null ? 'todavía no hay capital que haya trabajado' : hayBusqueda ? 'sobre su capital que trabajó' : 'sobre el capital que trabajó' },
-                                    cab.retenido > 0 && cab.rentabilidadSocios != null
-                                        ? { texto: `a los socios les llega ${pctCo(cab.rentabilidadSocios)}` } : null,
-                                ],
-                            },
-                            {
-                                icono: Users, etiqueta: hayBusqueda ? 'Socios buscados que reciben' : 'Se reparte entre',
-                                valor: `${cab.receptores} ${cab.receptores === 1 ? 'socio' : 'socios'}`,
-                                ayuda: 'Socios que reciben algo en este reparto. El promedio es lo repartido entre ellos, la misma línea de promedio del gráfico.',
-                                pies: [
-                                    { texto: `promedio ${fmt(cab.promedio)} por socio` },
-                                    cab.sinParte > 0
-                                        ? { texto: `${cab.sinParte} más ${cab.sinParte === 1 ? 'queda' : 'quedan'} en cero por descuento`, aviso: true } : null,
-                                ],
-                            },
-                        ].map(k => (
-                            <div key={k.etiqueta} title={k.ayuda} className="bg-white/10 rounded-xl px-3 py-2.5 border border-white/10">
-                                <div className="flex items-center gap-1.5 text-white/70">
-                                    <k.icono className="h-3.5 w-3.5" />
-                                    <span className="text-[10px] font-black uppercase tracking-wider">{k.etiqueta}</span>
-                                </div>
-                                <p className="text-xl font-black mt-0.5 tabular-nums leading-tight">{k.valor}</p>
-                                {k.pies.filter(Boolean).map(p => (
-                                    <p key={p.texto} className={`text-[10px] leading-snug tabular-nums ${p.aviso ? 'text-brand-gold font-bold' : 'text-white/70'}`}>{p.texto}</p>
-                                ))}
-                            </div>
-                        ))}
-                    </div>
+                    {/* Las cifras de la cabecera, interactivas (pedido de Vladi, 15 dic 2026). Se quitó el
+                        recuadro «Vista de administración / Tu reparto» que había encima: el menú lateral ya dice
+                        en qué pantalla se está. Ninguna cifra se repite más abajo; el capital ponderado no está
+                        porque es el denominador de la rentabilidad. Cada tarjeta se abre con su desglose. */}
+                    <TarjetasCabecera cab={cab} cabFondo={cabFondo} reparto={reparto} filas={listado}
+                        periodo={periodo} hayFiltro={hayFiltro} filtros={filtros} onFiltro={alternarFiltro} />
                 </div>
 
                 {!periodo.cerrado && (
@@ -503,7 +449,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 <div className="border-t border-gray-100">
                     <div className="px-5 py-3 flex flex-wrap items-center gap-2 justify-between">
                         <span className="text-[11px] font-semibold text-gray-500">
-                            {hayBusqueda ? `${listado.length} de ${reparto.filas.length} socios` : `${reparto.filas.length} socios`}
+                            {hayFiltro ? `${listado.length} de ${reparto.filas.length} socios` : `${reparto.filas.length} socios`}
                         </span>
                         <span className="text-[11px] text-gray-400">de mayor a menor distribución</span>
                     </div>
@@ -639,7 +585,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                     </div>
                     <div className="p-5">
                         <LecturaReparto filas={listado} reparto={reparto} periodo={periodo}
-                            destino={retencion?.destino || ''} hayBusqueda={hayBusqueda} />
+                            destino={retencion?.destino || ''} hayBusqueda={hayFiltro} />
                     </div>
                 </Tarjeta>
             )}

@@ -15,6 +15,36 @@ const ICONOS = {
     calculo: BookOpen,
 };
 
+// Cada botón con un color corporativo (pedido de Vladi, 15 dic 2026: «colores a los botones para resaltarlos, ten en
+// cuenta los colores corporativos»; tailwind.config.js → brand). Encendido: el color lleno. Apagado: un tinte del mismo
+// color, para que se distingan sin abrirlos. «Lo tuyo» y «Cómo va el año» comparten el lima porque nunca están en la
+// misma pantalla. Las clases van escritas completas: Tailwind solo genera las que encuentra tal cual en el código.
+const COLORES = {
+    reparto: {
+        on: 'bg-brand-primary text-white border-brand-primary', icono: 'text-brand-gold',
+        off: 'bg-brand-primary/10 text-brand-primary border-brand-primary/25 hover:bg-brand-primary/20',
+    },
+    mio: {
+        on: 'bg-brand-light text-brand-dark border-brand-light', icono: 'text-brand-dark',
+        off: 'bg-brand-light/15 text-lime-800 border-brand-light/40 hover:bg-brand-light/30',
+    },
+    fondo: {
+        on: 'bg-brand-light text-brand-dark border-brand-light', icono: 'text-brand-dark',
+        off: 'bg-brand-light/15 text-lime-800 border-brand-light/40 hover:bg-brand-light/30',
+    },
+    lectura: {
+        on: 'bg-brand-blue text-white border-brand-blue', icono: 'text-brand-gold',
+        off: 'bg-brand-blue/10 text-brand-blue border-brand-blue/25 hover:bg-brand-blue/20',
+    },
+    decisiones: {
+        on: 'bg-brand-gold text-brand-dark border-brand-gold', icono: 'text-brand-dark',
+        off: 'bg-brand-gold/15 text-amber-800 border-brand-gold/40 hover:bg-brand-gold/30',
+    },
+    calculo: {
+        on: 'bg-brand-dark text-white border-brand-dark', icono: 'text-brand-gold',
+        off: 'bg-brand-dark/5 text-brand-dark border-brand-dark/20 hover:bg-brand-dark/10',
+    },
+};
 
 export default function MenuVistas({ vistas = [], activa, onCambio, pendientes = {} }) {
     const botones = useRef({});
@@ -34,11 +64,12 @@ export default function MenuVistas({ vistas = [], activa, onCambio, pendientes =
 
     return (
         <nav className="bg-white rounded-2xl border border-gray-200 shadow-sm p-1.5" aria-label="Vistas del reparto">
-            <div role="tablist" aria-label="Vistas del reparto" className="flex gap-1 overflow-x-auto">
+            <div role="tablist" aria-label="Vistas del reparto" className="flex gap-1.5 overflow-x-auto p-0.5">
                 {vistas.map((v, i) => {
                     const Icono = ICONOS[v.id] || Table2;
                     const sel = v.id === activa;
                     const pendiente = pendientes[v.id];
+                    const color = COLORES[v.id] || COLORES.reparto;
                     return (
                         <button
                             key={v.id}
@@ -52,14 +83,14 @@ export default function MenuVistas({ vistas = [], activa, onCambio, pendientes =
                             title={v.descripcion}
                             onClick={() => onCambio(v.id)}
                             onKeyDown={(e) => mover(e, i)}
-                            className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-1 ${sel
-                                ? 'bg-brand-primary text-white shadow-sm'
-                                : 'text-gray-600 hover:bg-brand-primary/5 hover:text-brand-primary'}`}
+                            className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-2 text-sm font-bold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-1 ${sel
+                                ? `${color.on} shadow-md`
+                                : `${color.off} hover:-translate-y-0.5`}`}
                         >
-                            <Icono className={`h-4 w-4 ${sel ? 'text-brand-gold' : ''}`} aria-hidden="true" />
+                            <Icono className={`h-4 w-4 ${sel ? color.icono : ''}`} aria-hidden="true" />
                             {v.etiqueta}
                             {pendiente && (
-                                <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${sel ? 'bg-brand-gold text-brand-dark' : 'bg-amber-100 text-amber-800'}`}>
+                                <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${sel ? 'bg-white text-amber-800' : 'bg-amber-100 text-amber-800'}`}>
                                     sin guardar
                                 </span>
                             )}
