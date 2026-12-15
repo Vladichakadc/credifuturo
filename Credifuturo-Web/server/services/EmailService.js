@@ -1,4 +1,4 @@
-const nodemailer = require('nodemailer');
+const { enviarCorreo, correoConfigurado } = require('./correo');
 
 const ADMIN_EMAIL = 'vladichakadc@gmail.com';
 
@@ -12,27 +12,15 @@ const ADMIN_EMAIL = 'vladichakadc@gmail.com';
 const DOMINIO_NO_HABILITADO = '@credifuturo.com';
 const tieneCorreoReal = (email) => !!email && !email.toLowerCase().endsWith(DOMINIO_NO_HABILITADO);
 
-function createTransport() {
-    return nodemailer.createTransport({
-        service: 'gmail',
-        auth: {
-            user: process.env.GMAIL_USER,
-            pass: process.env.GMAIL_APP_PASSWORD
-        }
-    });
-}
-
 async function sendResetRequestNotification(socio) {
-    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-        console.warn('[EmailService] GMAIL_USER o GMAIL_APP_PASSWORD no configurados. Correo no enviado.');
+    if (!correoConfigurado()) {
+        console.warn('[EmailService] No hay servicio de correo configurado. Correo no enviado.');
         return;
     }
-    const transporter = createTransport();
     const nombre = `${socio.name || ''} ${socio.surname1 || ''}`.trim() || socio.cedula || 'Socio';
     const fecha = new Date().toLocaleString('es-CO', { timeZone: 'America/Bogota' });
 
-    await transporter.sendMail({
-        from: `"Credifuturo Sistema" <${process.env.GMAIL_USER}>`,
+    await enviarCorreo({
         to: ADMIN_EMAIL,
         subject: `[Credifuturo] Solicitud de restablecimiento de contraseña – ${nombre}`,
         html: `
@@ -69,15 +57,13 @@ const fmtFechaCorta = (d) => {
 
 // Solicitud de préstamo enviada por un socio desde el simulador → notifica al gerente
 async function sendLoanRequestNotification(socio, request) {
-    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-        console.warn('[EmailService] GMAIL_USER o GMAIL_APP_PASSWORD no configurados. Correo no enviado.');
+    if (!correoConfigurado()) {
+        console.warn('[EmailService] No hay servicio de correo configurado. Correo no enviado.');
         return;
     }
-    const transporter = createTransport();
     const nombre = `${socio.name || ''} ${socio.surname1 || ''}`.trim() || socio.cedula || 'Socio';
 
-    await transporter.sendMail({
-        from: `"Credifuturo Sistema" <${process.env.GMAIL_USER}>`,
+    await enviarCorreo({
         to: ADMIN_EMAIL,
         subject: `[Credifuturo] Nueva solicitud de préstamo de ${nombre}`,
         html: `
@@ -114,19 +100,17 @@ async function sendLoanRequestNotification(socio, request) {
 
 // Préstamo aprobado por el gerente → confirma al socio
 async function sendLoanApprovalNotification(socio, request) {
-    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-        console.warn('[EmailService] GMAIL_USER o GMAIL_APP_PASSWORD no configurados. Correo no enviado.');
+    if (!correoConfigurado()) {
+        console.warn('[EmailService] No hay servicio de correo configurado. Correo no enviado.');
         return;
     }
     if (!tieneCorreoReal(socio.email)) {
         console.warn(`[EmailService] Socio sin correo real (${socio.email || 'ninguno'}) — se omite el email de aprobación; queda la notificación in-app.`);
         return;
     }
-    const transporter = createTransport();
     const nombre = `${socio.name || ''} ${socio.surname1 || ''}`.trim() || socio.cedula || 'Socio';
 
-    await transporter.sendMail({
-        from: `"Credifuturo Sistema" <${process.env.GMAIL_USER}>`,
+    await enviarCorreo({
         to: socio.email,
         subject: `Tu préstamo fue aprobado, ${socio.name || nombre}`,
         html: `
@@ -165,19 +149,17 @@ async function sendLoanApprovalNotification(socio, request) {
 // Préstamo rechazado por el gerente → informa al socio (tono respetuoso, sin la
 // misma elaboración de la aprobación)
 async function sendLoanRejectionNotification(socio, request) {
-    if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
-        console.warn('[EmailService] GMAIL_USER o GMAIL_APP_PASSWORD no configurados. Correo no enviado.');
+    if (!correoConfigurado()) {
+        console.warn('[EmailService] No hay servicio de correo configurado. Correo no enviado.');
         return;
     }
     if (!tieneCorreoReal(socio.email)) {
         console.warn(`[EmailService] Socio sin correo real (${socio.email || 'ninguno'}) — se omite el email de rechazo; queda la notificación in-app.`);
         return;
     }
-    const transporter = createTransport();
     const nombre = `${socio.name || ''} ${socio.surname1 || ''}`.trim() || socio.cedula || 'Socio';
 
-    await transporter.sendMail({
-        from: `"Credifuturo Sistema" <${process.env.GMAIL_USER}>`,
+    await enviarCorreo({
         to: socio.email,
         subject: `Novedades sobre tu solicitud de préstamo`,
         html: `
@@ -205,7 +187,55 @@ async function sendLoanRejectionNotification(socio, request) {
     });
 }
 
+
+// Código para que el socio recupere su clave por su cuenta (routes/auth.js → /forgot/start).
+// Lanza si el envío falla: la ruta usa ese error para pasar la solicitud al administrador.
+async function sendResetCode(socio, codigo, minutos) {
+    if (!correoConfigurado()) throw new Error('No hay servicio de correo configurado');
+    if (!tieneCorreoReal(socio.email)) throw new Error('El socio no tiene un correo real registrado');
+    const saludo = socio.name || 'socio';
+    const resultado = await enviarCorreo({
+        to: socio.email,
+        subject: `Tu código para entrar a Credifuturo: ${codigo}`,
+        html: `
+            <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+                <div style="background:#166534;padding:20px 24px;">
+                    <h2 style="color:#fff;margin:0;font-size:18px;">Recupera tu acceso</h2>
+                    <p style="color:#bbf7d0;margin:4px 0 0;font-size:13px;">Fondo Familiar Credifuturo</p>
+                </div>
+                <div style="padding:24px;color:#374151;">
+                    <p style="margin:0 0 16px;line-height:1.6;">Hola ${saludo}, este es tu código para crear una clave nueva:</p>
+                    <p style="margin:0 0 16px;text-align:center;font-size:32px;font-weight:700;letter-spacing:8px;color:#052e16;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:14px 0;">${codigo}</p>
+                    <p style="margin:0 0 8px;font-size:13px;line-height:1.6;">Escríbelo en la pantalla de ingreso. Sirve una sola vez y vence en ${minutos} minutos.</p>
+                    <p style="margin:0;font-size:13px;line-height:1.6;color:#6b7280;">Si no pediste este código, no hagas nada: tu clave sigue igual. No compartas este código con nadie, ni siquiera con el administrador.</p>
+                </div>
+                <div style="padding:12px 24px;background:#f9fafb;border-top:1px solid #f3f4f6;font-size:12px;color:#9ca3af;">
+                    Este es un mensaje automático del sistema Credifuturo.
+                </div>
+            </div>
+        `
+    });
+    if (!resultado.enviado) throw new Error('El correo no se envió');
+    return resultado;
+}
+
+// Soporte de cada ahorro, aporte o préstamo que se registra (services/comprobanteRegistro.js).
+// Va siempre al correo del gerente, con el mismo soporte en PDF adjunto.
+async function enviarSoporteRegistro(datos) {
+    const { htmlComprobante, pdfComprobante, asuntoComprobante, nombreArchivoComprobante } = require('./comprobanteRegistro');
+    return enviarCorreo({
+        to: ADMIN_EMAIL,
+        subject: asuntoComprobante(datos),
+        html: htmlComprobante(datos),
+        attachments: [{ filename: nombreArchivoComprobante(datos), content: pdfComprobante(datos) }]
+    });
+}
+
 module.exports = {
+    ADMIN_EMAIL,
+    tieneCorreoReal,
+    sendResetCode,
+    enviarSoporteRegistro,
     sendResetRequestNotification,
     sendLoanRequestNotification,
     sendLoanApprovalNotification,

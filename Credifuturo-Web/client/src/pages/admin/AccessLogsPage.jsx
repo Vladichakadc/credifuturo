@@ -18,6 +18,12 @@ const EVENT_META = {
     PASSWORD_CHANGE_FAIL_BAD_CURRENT: { label: 'Cambio de contraseña fallido', variant: 'warning', icon: KeyRound },
     PASSWORD_RESET_REQUESTED: { label: 'Solicitud de recuperación', variant: 'info', icon: KeyRound },
     PASSWORD_RESET_BY_ADMIN: { label: 'Restablecida por administrador', variant: 'secondary', icon: KeyRound },
+    PASSWORD_RESET_CODE_SENT: { label: 'Código de recuperación enviado', variant: 'info', icon: KeyRound },
+    PASSWORD_RESET_CODE_FAIL: { label: 'Código de recuperación inválido', variant: 'warning', icon: KeyRound },
+    PASSWORD_RESET_CODE_THROTTLED: { label: 'Demasiados códigos pedidos', variant: 'warning', icon: Ban },
+    PASSWORD_RESET_TO_ADMIN: { label: 'Recuperación pasada al administrador', variant: 'secondary', icon: KeyRound },
+    PASSWORD_RESET_SELF: { label: 'Clave recuperada por el socio', variant: 'success', icon: KeyRound },
+    ALERT_RATE_LIMIT_RESET_VERIFY: { label: 'Bloqueo por límite de intentos (código)', variant: 'error', icon: Ban },
 };
 
 const SEVERITY_META = {
@@ -84,6 +90,13 @@ const detalleTexto = (entry) => {
     }
     if (event === 'ALERT_RATE_LIMIT_LOGIN') {
         return 'Se superó el límite de 10 intentos de inicio de sesión en 15 minutos';
+    }
+    if (event === 'PASSWORD_RESET_TO_ADMIN') {
+        return extra?.motivo === 'correo_fallo' ? 'No se pudo enviar el código por correo' : 'El socio no tiene correo real registrado';
+    }
+    if (event === 'PASSWORD_RESET_CODE_FAIL') {
+        const motivos = { incorrecto: 'Código incorrecto', vencido: 'Código vencido', agotado: 'Sin intentos', usado: 'Código ya usado', sin_codigo: 'No había código vigente', sin_socio: 'No se encontró cuenta asociada', desactivado: 'Socio desactivado' };
+        return motivos[extra?.motivo] || '—';
     }
     if (event === 'ALERT_RATE_LIMIT_RESET') {
         return 'Se superó el límite de 5 solicitudes de recuperación en 1 hora';

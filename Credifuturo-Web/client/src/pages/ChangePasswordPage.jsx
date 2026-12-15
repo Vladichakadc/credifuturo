@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../config/api';
+import { REGLAS_CLAVE, validarClave } from '../utils/politicaClave';
 
 export default function ChangePasswordPage({ user, setUser }) {
     const navigate = useNavigate();
@@ -14,7 +15,7 @@ export default function ChangePasswordPage({ user, setUser }) {
 
     const strength = (pwd) => {
         let score = 0;
-        if (pwd.length >= 6) score++;
+        if (pwd.length >= 8) score++;
         if (pwd.length >= 10) score++;
         if (/\d/.test(pwd)) score++;
         if (/[A-Z]/.test(pwd)) score++;
@@ -39,12 +40,9 @@ export default function ChangePasswordPage({ user, setUser }) {
             setError('Las contraseñas nuevas no coinciden.');
             return;
         }
-        if (form.newPassword.length < 6) {
-            setError('La nueva contraseña debe tener al menos 6 caracteres.');
-            return;
-        }
-        if (!/\d/.test(form.newPassword)) {
-            setError('La nueva contraseña debe contener al menos un número.');
+        const errorClave = validarClave(form.newPassword);
+        if (errorClave) {
+            setError(errorClave);
             return;
         }
         setLoading(true);
@@ -139,7 +137,7 @@ export default function ChangePasswordPage({ user, setUser }) {
                                 value={form.newPassword}
                                 onChange={handleChange}
                                 required
-                                placeholder="Mínimo 6 caracteres y 1 número"
+                                placeholder="Mínimo 8, con mayúscula, minúscula y número"
                                 className="w-full border border-gray-300 rounded-lg px-3 py-2.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                             />
                             <EyeIcon show={showNew} toggle={() => setShowNew(v => !v)} />
@@ -181,12 +179,11 @@ export default function ChangePasswordPage({ user, setUser }) {
 
                     {/* Reglas */}
                     <ul className="text-xs text-gray-500 space-y-0.5 pl-1">
-                        <li className={`flex items-center gap-1 ${pwd.length >= 6 ? 'text-green-600' : ''}`}>
-                            <span>{pwd.length >= 6 ? '✓' : '·'}</span> Mínimo 6 caracteres
-                        </li>
-                        <li className={`flex items-center gap-1 ${/\d/.test(pwd) ? 'text-green-600' : ''}`}>
-                            <span>{/\d/.test(pwd) ? '✓' : '·'}</span> Al menos un número
-                        </li>
+                        {REGLAS_CLAVE.map((r) => (
+                            <li key={r.id} className={`flex items-center gap-1 ${r.cumple(pwd) ? 'text-green-600' : ''}`}>
+                                <span>{r.cumple(pwd) ? '✓' : '·'}</span> {r.texto}
+                            </li>
+                        ))}
                     </ul>
 
                     {error && (

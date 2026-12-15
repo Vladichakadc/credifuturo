@@ -8,6 +8,24 @@ const { verifyToken, requireRole, requireFreshPassword } = require('../middlewar
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
 const { hoyISOFondo } = require('../services/fechaFondo');
 const { valorMoraAhorro } = require('../services/moraAhorro');
+const { datosDeAhorro, datosDePrestamo } = require('../services/comprobanteRegistro');
+const { correoConfigurado } = require('../services/correo');
+
+// Soporte por correo de cada ahorro, aporte o préstamo que se registra: va al correo del
+// gerente con el PDF adjunto (services/comprobanteRegistro.js). Corre después de guardar
+// y de responder, así que nunca frena ni tumba el registro; si falla, solo queda en el log.
+function enviarSoporteEnSegundoPlano(armarDatos, etiqueta) {
+    if (!correoConfigurado()) return;
+    setImmediate(async () => {
+        try {
+            const datos = await armarDatos();
+            const r = await require('../services/EmailService').enviarSoporteRegistro(datos);
+            if (r && r.enviado) console.log(`[soporte] Soporte de ${etiqueta} enviado al gerente`);
+        } catch (e) {
+            console.warn(`[soporte] No se pudo enviar el soporte de ${etiqueta}:`, e.message);
+        }
+    });
+}
 // Registra la tabla de recargos por mora de cuotas antes de cualquier sync().
 require('../models/RecargoMoraCuota');
 const tasaSocio = require('../services/tasaSocio');
@@ -2855,6 +2873,11 @@ router.post('/savings', async (req, res) => {
             link: '/dashboard/cuenta'
         });
 
+        enviarSoporteEnSegundoPlano(
+            async () => datosDeAhorro(saving, await Client.findByPk(saving.clientId), { registradoPor: req.user?.name || null }),
+            `ahorro ${saving.externalId}`
+        );
+
         res.status(201).json({ ...saving.toJSON(), ...(saldoDescuento ? { _saldo: saldoDescuento } : {}) });
 
     } catch (err) {
@@ -4014,6 +4037,11 @@ router.post('/disbursed-loans', async (req, res) => {
         } catch (e) {
             console.warn(`[disbursed-loans] ${loan.idVm} quedó registrado, pero no se pudo notificar al socio:`, e.message);
         }
+
+        enviarSoporteEnSegundoPlano(
+            async () => datosDePrestamo(loan, await Client.findByPk(loan.clientId), { schedule, refinanciacion, registradoPor: req.user?.name || null }),
+            `préstamo ${loan.idVm}`
+        );
 
         return res.status(201).json({ loan, schedule, refinanciacion, solicitudVinculada: solicitudAprobada ? solicitudAprobada.id : null });
 

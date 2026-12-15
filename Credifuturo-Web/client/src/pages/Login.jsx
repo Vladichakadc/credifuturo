@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../config/api';
+import { REGLAS_CLAVE, validarClave } from '../utils/politicaClave';
 import logo from '../assets/logo.jpg';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '../components/ui/Card';
 import { Input, Label } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
-import { Lock, Fingerprint, AlertCircle, X, Eye, EyeOff, ShieldCheck, PiggyBank, HandCoins, ScrollText } from 'lucide-react';
+import { Lock, Fingerprint, AlertCircle, X, Eye, EyeOff, ShieldCheck, PiggyBank, HandCoins, ScrollText, Mail, KeyRound } from 'lucide-react';
 
 const VALUE_PROPS = [
     { icon: PiggyBank, text: 'Ahorro mensual con rendimiento real, no solo dinero guardado' },
@@ -21,8 +22,15 @@ const Login = ({ setUser }) => {
     const [isLoading, setIsLoading] = useState(false);
     const navigate = useNavigate();
 
+    // Recuperar la clave: 'cedula' → se pide el código · 'codigo' → código + clave nueva ·
+    // 'admin' → la solicitud quedó con el administrador (sin correo o el código no llegó).
     const [showForgot, setShowForgot] = useState(false);
-    const [forgotField, setForgotField] = useState('');
+    const [forgotStep, setForgotStep] = useState('cedula');
+    const [forgotCedula, setForgotCedula] = useState('');
+    const [forgotCode, setForgotCode] = useState('');
+    const [forgotPwd, setForgotPwd] = useState('');
+    const [forgotPwd2, setForgotPwd2] = useState('');
+    const [showForgotPwd, setShowForgotPwd] = useState(false);
     const [forgotLoading, setForgotLoading] = useState(false);
     const [forgotMsg, setForgotMsg] = useState('');
     const [forgotError, setForgotError] = useState('');
@@ -50,17 +58,62 @@ const Login = ({ setUser }) => {
         }
     };
 
-    const handleForgotSubmit = async (e) => {
-        e.preventDefault();
+    const entrar = (data) => {
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        setUser(data.user);
+        navigate(data.role === 'admin' ? '/admin' : '/dashboard');
+    };
+
+    const openForgot = () => {
+        setForgotCedula(cedula.trim());
+        setShowForgot(true);
+    };
+
+    const pedirCodigo = async (e) => {
+        if (e) e.preventDefault();
         setForgotError('');
-        setForgotMsg('');
-        if (!forgotField.trim()) { setForgotError('Ingrese su cedula o correo electronico.'); return; }
+        if (!forgotCedula.trim()) { setForgotError('Ingrese su cédula.'); return; }
         setForgotLoading(true);
         try {
-            const isEmail = forgotField.includes('@');
-            const payload = isEmail ? { email: forgotField.trim() } : { cedula: forgotField.trim() };
-            const res = await api.post('/auth/request-reset', payload);
-            setForgotMsg(res.data.message || 'Solicitud enviada correctamente.');
+            const res = await api.post('/auth/forgot/start', { cedula: forgotCedula.trim() });
+            setForgotMsg(res.data.message || 'Si la cédula está registrada, le enviamos un código a su correo.');
+            setForgotCode('');
+            setForgotStep('codigo');
+        } catch (err) {
+            setForgotError(err.response?.data?.message || 'No se pudo enviar el código. Intente de nuevo.');
+        } finally {
+            setForgotLoading(false);
+        }
+    };
+
+    const cambiarConCodigo = async (e) => {
+        e.preventDefault();
+        setForgotError('');
+        const codigo = forgotCode.replace(/\D/g, '');
+        if (codigo.length !== 6) { setForgotError('El código tiene 6 números.'); return; }
+        const errorClave = validarClave(forgotPwd);
+        if (errorClave) { setForgotError(errorClave); return; }
+        if (forgotPwd !== forgotPwd2) { setForgotError('Las dos claves no coinciden.'); return; }
+        setForgotLoading(true);
+        try {
+            const res = await api.post('/auth/forgot/verify', { cedula: forgotCedula.trim(), code: codigo, newPassword: forgotPwd });
+            entrar(res.data);
+        } catch (err) {
+            setForgotError(err.response?.data?.message || 'No se pudo cambiar la clave. Intente de nuevo.');
+        } finally {
+            setForgotLoading(false);
+        }
+    };
+
+    const avisarAdmin = async () => {
+        setForgotError('');
+        if (!forgotCedula.trim()) { setForgotError('Ingrese su cédula.'); return; }
+        setForgotLoading(true);
+        try {
+            const res = await api.post('/auth/request-reset', { cedula: forgotCedula.trim() });
+            setForgotMsg(res.data.message || 'Solicitud enviada al administrador.');
+            setForgotStep('admin');
         } catch (err) {
             setForgotError(err.response?.data?.message || 'Error al enviar la solicitud.');
         } finally {
@@ -68,7 +121,16 @@ const Login = ({ setUser }) => {
         }
     };
 
-    const closeForgot = () => { setShowForgot(false); setForgotField(''); setForgotMsg(''); setForgotError(''); };
+    const closeForgot = () => {
+        setShowForgot(false);
+        setForgotStep('cedula');
+        setForgotCode(''); setForgotPwd(''); setForgotPwd2('');
+        setForgotMsg(''); setForgotError('');
+    };
+
+    const campo = 'w-full border border-gray-300 rounded-lg px-3.5 py-3 text-sm h-12 focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all';
+    const botonPrincipal = 'w-full bg-brand-primary hover:bg-brand-dark disabled:opacity-60 text-white text-sm font-semibold h-12 rounded-lg transition-colors';
+    const enlace = 'text-xs text-brand-primary hover:text-brand-dark underline underline-offset-2 font-medium disabled:opacity-60';
 
     return (
         <div className="min-h-[100dvh] lg:grid lg:grid-cols-2 bg-white">
@@ -249,10 +311,10 @@ const Login = ({ setUser }) => {
                                 ¿Olvidaste tu contraseña?{' '}
                                 <button
                                     type="button"
-                                    onClick={() => setShowForgot(true)}
+                                    onClick={openForgot}
                                     className="text-brand-primary hover:text-brand-dark underline underline-offset-2 font-medium transition-colors"
                                 >
-                                    Solicitar restablecimiento
+                                    Recuperar mi clave
                                 </button>
                             </p>
                         </CardFooter>
@@ -271,7 +333,7 @@ const Login = ({ setUser }) => {
             {showForgot && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in"
                      style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}>
-                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 relative animate-scale-in ring-1 ring-gray-900/5">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[92dvh] overflow-y-auto p-6 relative animate-scale-in ring-1 ring-gray-900/5">
                         <button
                             onClick={closeForgot}
                             className="absolute top-4 right-4 p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
@@ -281,15 +343,17 @@ const Login = ({ setUser }) => {
 
                         <div className="flex flex-col items-center mb-5">
                             <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-100 flex items-center justify-center mb-3">
-                                <Lock className="w-5 h-5 text-amber-600" />
+                                {forgotStep === 'codigo' ? <Mail className="w-5 h-5 text-amber-600" /> : <Lock className="w-5 h-5 text-amber-600" />}
                             </div>
                             <h2 className="text-base font-bold text-gray-900">Recuperar acceso</h2>
-                            <p className="text-xs text-gray-500 text-center mt-1.5 leading-relaxed">
-                                Ingrese su cedula o correo registrado. El administrador recibira su solicitud.
-                            </p>
+                            {forgotStep === 'cedula' && (
+                                <p className="text-xs text-gray-500 text-center mt-1.5 leading-relaxed">
+                                    Le enviamos un código a su correo para que cree una clave nueva, sin esperar al administrador.
+                                </p>
+                            )}
                         </div>
 
-                        {forgotMsg ? (
+                        {forgotStep === 'admin' && (
                             <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-sm text-green-700 text-center">
                                 <ShieldCheck className="h-6 w-6 text-green-500 mx-auto mb-2" />
                                 {forgotMsg}
@@ -297,36 +361,124 @@ const Login = ({ setUser }) => {
                                     Cerrar
                                 </button>
                             </div>
-                        ) : (
-                            <form onSubmit={handleForgotSubmit} className="space-y-3">
+                        )}
+
+                        {forgotStep === 'cedula' && (
+                            <form onSubmit={pedirCodigo} className="space-y-3">
                                 <div>
-                                    <label htmlFor="forgot-field" className="block text-sm font-medium text-gray-700 mb-1.5">
-                                        Cedula o Correo Electronico
+                                    <label htmlFor="forgot-cedula" className="block text-sm font-medium text-gray-700 mb-1.5">
+                                        Cédula
                                     </label>
                                     <input
-                                        id="forgot-field"
+                                        id="forgot-cedula"
                                         type="text"
-                                        value={forgotField}
-                                        onChange={(e) => setForgotField(e.target.value)}
-                                        placeholder="Ej: 12345678 o socio@email.com"
-                                        className="w-full border border-gray-300 rounded-lg px-3.5 py-3 text-sm h-12 focus:outline-none focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary transition-all"
+                                        inputMode="numeric"
+                                        autoComplete="username"
+                                        value={forgotCedula}
+                                        onChange={(e) => setForgotCedula(e.target.value)}
+                                        placeholder="Ej: 12345678"
+                                        className={campo}
                                         autoFocus
                                     />
                                 </div>
 
                                 {forgotError && <p className="text-xs text-red-600">{forgotError}</p>}
 
-                                <button
-                                    type="submit"
-                                    disabled={forgotLoading}
-                                    className="w-full bg-brand-primary hover:bg-brand-dark disabled:opacity-60 text-white text-sm font-semibold h-12 rounded-lg transition-colors"
-                                >
-                                    {forgotLoading ? 'Enviando...' : 'Enviar solicitud'}
+                                <button type="submit" disabled={forgotLoading} className={botonPrincipal}>
+                                    {forgotLoading ? 'Enviando...' : 'Enviarme un código'}
                                 </button>
 
-                                <p className="text-xs text-gray-400 text-center pt-1">
-                                    El administrador le informara cuando su contrasena sea restablecida.
+                                <p className="text-xs text-gray-400 text-center pt-1 leading-relaxed">
+                                    ¿No tiene correo registrado?{' '}
+                                    <button type="button" onClick={avisarAdmin} disabled={forgotLoading} className={enlace}>
+                                        Pedirle al administrador
+                                    </button>
                                 </p>
+                            </form>
+                        )}
+
+                        {forgotStep === 'codigo' && (
+                            <form onSubmit={cambiarConCodigo} className="space-y-3">
+                                <p className="text-xs text-gray-600 bg-gray-50 border border-gray-100 rounded-lg p-3 leading-relaxed">
+                                    {forgotMsg}
+                                </p>
+                                <div>
+                                    <label htmlFor="forgot-code" className="block text-sm font-medium text-gray-700 mb-1.5">
+                                        Código del correo
+                                    </label>
+                                    <input
+                                        id="forgot-code"
+                                        type="text"
+                                        inputMode="numeric"
+                                        autoComplete="one-time-code"
+                                        maxLength={7}
+                                        value={forgotCode}
+                                        onChange={(e) => setForgotCode(e.target.value)}
+                                        placeholder="6 números"
+                                        className={`${campo} text-center tracking-[0.4em] font-semibold`}
+                                        autoFocus
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="forgot-pwd" className="block text-sm font-medium text-gray-700 mb-1.5">
+                                        Clave nueva
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            id="forgot-pwd"
+                                            type={showForgotPwd ? 'text' : 'password'}
+                                            autoComplete="new-password"
+                                            value={forgotPwd}
+                                            onChange={(e) => setForgotPwd(e.target.value)}
+                                            className={`${campo} pr-11`}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowForgotPwd((v) => !v)}
+                                            tabIndex={-1}
+                                            aria-label={showForgotPwd ? 'Ocultar clave' : 'Mostrar clave'}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-600 rounded-md"
+                                        >
+                                            {showForgotPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                        </button>
+                                    </div>
+                                    <ul className="mt-2 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[11px] text-gray-500">
+                                        {REGLAS_CLAVE.map((r) => (
+                                            <li key={r.id} className={r.cumple(forgotPwd) ? 'text-green-600' : ''}>
+                                                {r.cumple(forgotPwd) ? '✓' : '·'} {r.texto}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                                <div>
+                                    <label htmlFor="forgot-pwd2" className="block text-sm font-medium text-gray-700 mb-1.5">
+                                        Repita la clave nueva
+                                    </label>
+                                    <input
+                                        id="forgot-pwd2"
+                                        type={showForgotPwd ? 'text' : 'password'}
+                                        autoComplete="new-password"
+                                        value={forgotPwd2}
+                                        onChange={(e) => setForgotPwd2(e.target.value)}
+                                        className={campo}
+                                    />
+                                </div>
+
+                                {forgotError && <p className="text-xs text-red-600">{forgotError}</p>}
+
+                                <button type="submit" disabled={forgotLoading} className={`${botonPrincipal} flex items-center justify-center gap-2`}>
+                                    <KeyRound className="h-4 w-4" />
+                                    {forgotLoading ? 'Guardando...' : 'Cambiar clave y entrar'}
+                                </button>
+
+                                <div className="flex flex-col items-center gap-2 pt-1">
+                                    <button type="button" onClick={() => pedirCodigo()} disabled={forgotLoading} className={enlace}>
+                                        Enviarme otro código
+                                    </button>
+                                    <button type="button" onClick={avisarAdmin} disabled={forgotLoading} className={enlace}>
+                                        No me llegó el correo: pedirle al administrador
+                                    </button>
+                                </div>
                             </form>
                         )}
                     </div>
