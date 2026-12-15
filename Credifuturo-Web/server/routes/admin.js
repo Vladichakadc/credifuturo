@@ -8,6 +8,7 @@ const { verifyToken, requireRole, requireFreshPassword } = require('../middlewar
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
 const { hoyISOFondo } = require('../services/fechaFondo');
 const datosSocio = require('../services/datosSocio');
+const datosAporte = require('../services/datosAporte');
 const { valorMoraAhorro } = require('../services/moraAhorro');
 const { datosDeAhorro, datosDePrestamo } = require('../services/comprobanteRegistro');
 const { correoConfigurado } = require('../services/correo');
@@ -2614,8 +2615,44 @@ router.get('/savings/saldo/:clientId', async (req, res) => {
     }
 });
 
+// ── Aporte inicial: formato de cada campo y que el socio exista ──
+// Las reglas son las del formulario «Ingreso de Aportes Iniciales» (services/datosAporte.js,
+// copia de client/src/utils/datosAporte.js). `actual` es la fila que se edita (PUT): en una
+// edición solo cuenta lo que llega en el cuerpo (y el año si cambia la fecha), para que tocar
+// un campo suelto no tropiece con un dato viejo que nadie cambió.
+const ES_APORTE_INICIAL = 'Aporte Inicial';
+const erroresDeAporte = async (body, actual = null) => {
+    const base = actual ? {
+        clientId: actual.clientId, status: actual.status, date: actual.date, year: actual.year,
+        amount: actual.amount, itemQuantity: actual.itemQuantity, banco: actual.banco,
+        numeroTransaccion: actual.numeroTransaccion, origen: actual.origen,
+    } : {};
+    const datos = { ...base, ...body };
+    let errores = datosAporte.validarAporte(datos, { hoy: hoyISOFondo() });
+    if (actual) {
+        const tocados = new Set(Object.keys(body));
+        if (tocados.has('date')) tocados.add('year');
+        errores = Object.fromEntries(Object.entries(errores).filter(([k]) => tocados.has(k)));
+    }
+    if (!errores.clientId && datos.clientId && (!actual || 'clientId' in body)) {
+        const existe = await Client.findByPk(parseInt(datos.clientId, 10), { attributes: ['id'] });
+        if (!existe) errores.clientId = 'El socio elegido no existe.';
+    }
+    return errores;
+};
+
 router.post('/savings', async (req, res) => {
     try {
+        // ==== 0. APORTE INICIAL: cada campo con su formato (antes solo se exigía el socio) ====
+        const esAporte = req.body.type === ES_APORTE_INICIAL;
+        if (esAporte) {
+            Object.assign(req.body, datosAporte.normalizarAporte(req.body));
+            const errores = await erroresDeAporte(req.body);
+            if (Object.keys(errores).length) {
+                return res.status(400).json({ error: Object.values(errores).join(' '), errores });
+            }
+        }
+
         // ==== 1. ID_VM: continúa la serie del último registro guardado de ESTE estado ====
         // Antes era siempre la serie AM (AM338 → AM339) sin mirar el estado. Un estado con su
         // propia serie (devoluciones, aportes) quedaba fuera de ella.
@@ -2728,8 +2765,11 @@ router.post('/savings', async (req, res) => {
             }
         }
 
-        if (esConcepto) {
-            // Movimiento del fondo, no un abono del socio: sin penalización.
+        if (esConcepto || esAporte) {
+            // Movimiento del fondo, no un abono del socio: sin penalización. Tampoco el aporte
+            // inicial: es un pago único de entrada (o el aporte anual), no la cuota mensual que
+            // vence el día 10. Antes un aporte pagado un día 14 salía con mora y con su valor
+            // ahorrado rebajado.
             penalizacion = "NO";
             diasPenalizacion = 0;
             valorAPenalizar = 0;
@@ -2765,8 +2805,8 @@ router.post('/savings', async (req, res) => {
         // no hay recargo que restarle. Se permite enviarlo explícito porque el
         // histórico no es uniforme — los descuentos anuales se guardaron con
         // valorAhorrado en cero y las devoluciones con el importe completo.
-        const valorAhorrado = esDescuentoAhorro
-            ? monto // lo que se devuelve es exactamente el importe: no hay recargo ni neto distinto
+        const valorAhorrado = esDescuentoAhorro || esAporte
+            ? monto // lo que se devuelve (o se aporta) es exactamente el importe: no hay recargo ni neto distinto
             : esConcepto
                 ? (req.body.valorAhorrado !== undefined ? importeValido(req.body.valorAhorrado, monto) : monto)
                 : monto - valorAPenalizar;
@@ -2914,6 +2954,16 @@ router.put('/savings/:id', async (req, res) => {
         const saving = await Saving.findByPk(req.params.id);
         if (!saving) return res.status(404).json({ error: 'Registro no encontrado' });
 
+        // Aporte inicial: mismas reglas de formato que al registrarlo.
+        const esAporte = (req.body.type !== undefined ? req.body.type : saving.type) === ES_APORTE_INICIAL;
+        if (esAporte) {
+            Object.assign(req.body, datosAporte.normalizarAporte(req.body));
+            const errores = await erroresDeAporte(req.body, saving);
+            if (Object.keys(errores).length) {
+                return res.status(400).json({ error: Object.values(errores).join(' '), errores });
+            }
+        }
+
         // Recalcular lógica al editar
         const fechaPago = req.body.date || saving.date;
         const [yearStr, monthStr, dayStr] = fechaPago.split('-');
@@ -3021,7 +3071,8 @@ router.put('/savings/:id', async (req, res) => {
             }
         }
 
-        if (esConcepto) {
+        if (esConcepto || esAporte) {
+            // El aporte inicial no es cuota mensual: no lleva mora (igual que en POST).
             penalizacion = "NO";
             diasPenalizacion = 0;
             valorAPenalizar = 0;
@@ -3054,7 +3105,7 @@ router.put('/savings/:id', async (req, res) => {
         // anuales están guardados con valorAhorrado en cero, y volverlos a
         // calcular como `monto` los pondría en negativo, alterando el ranking
         // de ahorro por editar, por ejemplo, una observación.
-        const valorAhorrado = esDescuentoAhorro
+        const valorAhorrado = esDescuentoAhorro || esAporte
             ? monto
             : esConcepto
                 ? (req.body.valorAhorrado !== undefined
