@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
     Loader2, RefreshCw, Coins, Users, TrendingUp,
     Info, AlertTriangle, ArrowRight, CalendarDays,
 } from 'lucide-react';
+import MenuVistas from '../../components/reparto/MenuVistas';
+import { vistasDelReparto, vistaValida, cambiosSinGuardar, idPanel, idPestana } from '../../utils/repartoVistas';
 import api from '../../config/api';
 import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 import { computeFundProjection } from '../../utils/fundProjection';
@@ -89,6 +92,13 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     const [fondo, setFondo] = useState(null);
     // Lo del propio socio (vista de socio de la Junta). Sigue el filtro Año de esta pantalla.
     const mio = useMiReparto({ anio, activo: !esVistaAdmin && anio != null });
+    // ── La vista del menú (pedido de Vladi, 15 dic 2026) ──
+    // Va en la dirección (?vista=…) para que recargar o compartir el enlace abra la misma vista. Las vistas ya
+    // abiertas siguen montadas, solo ocultas: así no se pierde nada de lo que se esté simulando en ellas (el premio
+    // por permanencia del panel, una fila abierta de la tabla) al pasar de un botón a otro.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const vistaPedida = searchParams.get('vista');
+    const [abiertas, setAbiertas] = useState(() => new Set(vistaPedida ? [vistaPedida] : []));
 
     const cargar = useCallback(async (anioPedido, manual = false) => {
         manual ? setRefrescando(true) : setCargando(true);
@@ -261,6 +271,31 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     // existe para quitar.
     const mostrarPanelJunta = esVistaAdmin ? puedeVerTodo : (puedeVerTodo && !esAdmin);
 
+    // Qué botones tiene esta pantalla y cuál está abierto (utils/repartoVistas.js). Una ?vista= que no existe aquí
+    // (p. ej. «lectura» en la vista personal) abre la primera.
+    const vistas = vistasDelReparto({ esVistaAdmin, mostrarPanelJunta });
+    const activa = vistaValida(vistaPedida, vistas);
+    const cambiarVista = (id) => {
+        if (id === activa) return;
+        setAbiertas((prev) => new Set(prev).add(activa).add(id));
+        setSearchParams((prev) => {
+            const sig = new URLSearchParams(prev);
+            sig.set('vista', id);
+            return sig;
+        }, { replace: true });
+    };
+    // Una vista se dibuja si está abierta o si ya se abrió antes (queda montada y oculta).
+    const montada = (id) => id === activa || abiertas.has(id);
+    // La retención y los descuentos se editan en dos vistas y se guardan en «Decisiones de la Junta»: el botón lo
+    // avisa, y fuera de esa vista una franja recuerda que lo simulado no está guardado.
+    const sinGuardar = mostrarPanelJunta && cambiosSinGuardar({ retencion, descuentos, guardado });
+    const panel = (id, contenido) => montada(id) && (
+        <section key={id} role="tabpanel" id={idPanel(id)} aria-labelledby={idPestana(id)} hidden={id !== activa}
+            className="space-y-5">
+            {contenido}
+        </section>
+    );
+
     return (
         <div className="max-w-6xl mx-auto space-y-5 pb-10">
 
@@ -388,13 +423,32 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 )}
             </Tarjeta>
 
+            {/* ── El menú de vistas ────────────────────────────────────────────
+                Debajo de los filtros y de las tres cifras, que mandan sobre todas las vistas: así lo que se simule en
+                una (la retención, un descuento) se ve arriba sin cambiar de botón. */}
+            <MenuVistas vistas={vistas} activa={activa} onCambio={cambiarVista}
+                pendientes={sinGuardar ? { decisiones: true } : {}} />
+
+            {sinGuardar && activa !== 'decisiones' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5" role="status">
+                    <p className="text-xs text-amber-900">
+                        Estás simulando una retención o descuentos que <strong>no están guardados</strong>. Las cifras de
+                        arriba ya los incluyen; se guardan en «Decisiones de la Junta».
+                    </p>
+                    <button type="button" onClick={() => cambiarVista('decisiones')}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-brand-primary hover:text-brand-dark">
+                        Ir a guardar <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                </div>
+            )}
+
             {/* ── Cómo va el año del fondo — solo en la vista de administración ──
                 La ganancia de arriba es lo que hay hoy; estas tres tarjetas
                 dicen cómo se compara (año anterior), de qué está hecha
                 (fuentes) y qué la puede recortar (mora). Sin estimado al
                 cierre: el gerente lo quitó de los paneles el 8 de diciembre de
                 2026 y de aquí el 11. */}
-            {esVistaAdmin && (
+            {esVistaAdmin && panel('fondo',
                 <Tarjeta className="overflow-hidden">
                     <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
                         <h2 className="font-bold text-sm text-gray-800">Cómo va el año del fondo</h2>
@@ -414,9 +468,10 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 La misma tarjeta que ve cada socio en su pantalla (components/reparto/MiReparto.jsx), con sus
                 datos de GET /admin/my/reparto: la Junta ve lo suyo igual que cualquier socio, y debajo el
                 reparto de todos, que es lo que solo ella ve. */}
-            {!esVistaAdmin && <MiReparto m={mio} anio={periodo.anio} />}
+            {!esVistaAdmin && panel('mio', <MiReparto m={mio} anio={periodo.anio} />)}
 
             {/* ── El reparto completo ──────────────────────────────────────── */}
+            {panel('reparto',
             <Tarjeta className="overflow-hidden">
                 <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
                     <h2 className="font-bold text-sm text-gray-800">Cómo se reparte la ganancia</h2>
@@ -441,27 +496,9 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                         onSeleccionar={(f) => setExpandido(prev => prev === f.id ? null : f.id)} />
                 </div>
 
-                {/* Encima de la tabla, porque su efecto se ve en la tabla: al mover
-                    el valor, todas las filas de abajo cambian a la vez.
-
-                    Se muestra donde se muestra el panel de la Junta, no a todo el
-                    que pueda ver la tabla: retener es una decisión de gobierno, y
-                    dejarla en la vista personal del gerente es justo el cruce de
-                    sombreros que la separación existe para evitar. Al socio que no
-                    gobierna no le falta información — el encabezado de la tabla ya
-                    le dice cuánto se retuvo y que el resto es lo que se reparte. */}
-                {mostrarPanelJunta && (
-                    <div className="px-5 pb-5">
-                        <Retencion retencion={retencion} onCambio={setRetencion} editable
-                            ganancia={reparto.ganancia} retenido={reparto.retenido} aRepartir={reparto.aRepartir}
-                            reparto={reparto} />
-                        <div className="mt-3">
-                            <RetenidoCard anio={periodo.anio} refrescar={retencionesVersion} esAnioActual={periodo.esAnioActual !== false}
-                                gananciaEnVivo={reparto.ganancia}
-                                retenidoEnVivo={(reparto.retenido || 0) + (reparto.totalAporteGeneral || 0)} />
-                        </div>
-                    </div>
-                )}
+                {/* La retención ya no va aquí: está en «Decisiones de la Junta», junto a «Guardar reparto», que es
+                    quien la deja escrita. Su efecto se sigue viendo en esta tabla y en las tres cifras de arriba,
+                    porque el valor simulado vive en esta página y no en la vista. */}
 
                 <div className="border-t border-gray-100">
                     <div className="px-5 py-3 flex flex-wrap items-center gap-2 justify-between">
@@ -585,13 +622,13 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                     </div>
                 </div>
             </Tarjeta>
+            )}
 
             {/* ── Lectura del reparto — solo en la vista de administración ──
                 Pedido de Vladi (13 dic 2026): más tarjetas y gráficas informativas, como las que mira el comité de un
-                fondo antes de aprobar una distribución (components/reparto/LecturaReparto.jsx). Va después de la tabla
-                y antes de los parámetros: primero se lee el reparto, luego se decide sobre él. Sigue el año, la
+                fondo antes de aprobar una distribución (components/reparto/LecturaReparto.jsx). Sigue el año, la
                 búsqueda y la retención o descuentos que se estén simulando. */}
-            {esVistaAdmin && (
+            {esVistaAdmin && panel('lectura',
                 <Tarjeta className="overflow-hidden">
                     <div className="px-5 py-3 bg-gray-50 border-b border-gray-100">
                         <h2 className="font-bold text-sm text-gray-800">Lectura del reparto</h2>
@@ -607,30 +644,47 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 </Tarjeta>
             )}
 
-            {/* ── Panel de la Junta ────────────────────────────────────────── */}
-            {mostrarPanelJunta && (
-                <PanelJunta
-                    // Los controles arrancan en el valor guardado, así que si ese valor
-                    // cambia el panel tiene que volver a montarse: si no, seguiría
-                    // mostrando "sin guardar" sobre un parámetro que ya está guardado.
-                    key={guardado.factorPermanencia}
-                    socios={datos.socios}
-                    guardado={guardado}
-                    monto={ganancia.monto}
-                    origenMonto={ganancia.origen}
-                    puedeGuardar={esAdmin}
-                    onGuardado={(nuevos) => setGuardado(nuevos)}
-                    onRetencionRegistrada={() => setRetencionesVersion((v) => v + 1)}
-                    periodo={periodo}
-                    diagnostico={datos.diagnostico}
-                    anomalias={datos.anomalias}
-                    retencion={retencion}
-                    descuentos={descuentos}
-                    reparto={reparto}
-                />
+            {/* ── Decisiones de la Junta ───────────────────────────────────────
+                Todo lo que la Junta decide, junto al botón que lo deja escrito: la retención (con lo ya retenido
+                del año) y el panel de parámetros (ganancia, premio por permanencia, su efecto, comprobaciones,
+                Repartir y Guardar reparto). Se muestra donde se mostraba el panel: retener es una decisión de
+                gobierno, y dejarla en la vista personal del gerente es el cruce de sombreros que la separación de
+                vistas existe para evitar. Los descuentos de un socio se siguen editando en su fila de la tabla. */}
+            {mostrarPanelJunta && panel('decisiones',
+                <>
+                    <Tarjeta className="p-5">
+                        <Retencion retencion={retencion} onCambio={setRetencion} editable
+                            ganancia={reparto.ganancia} retenido={reparto.retenido} aRepartir={reparto.aRepartir}
+                            reparto={reparto} />
+                        <div className="mt-3">
+                            <RetenidoCard anio={periodo.anio} refrescar={retencionesVersion} esAnioActual={periodo.esAnioActual !== false}
+                                gananciaEnVivo={reparto.ganancia}
+                                retenidoEnVivo={(reparto.retenido || 0) + (reparto.totalAporteGeneral || 0)} />
+                        </div>
+                    </Tarjeta>
+                    <PanelJunta
+                        // Los controles arrancan en el valor guardado, así que si ese valor
+                        // cambia el panel tiene que volver a montarse: si no, seguiría
+                        // mostrando "sin guardar" sobre un parámetro que ya está guardado.
+                        key={guardado.factorPermanencia}
+                        socios={datos.socios}
+                        guardado={guardado}
+                        monto={ganancia.monto}
+                        origenMonto={ganancia.origen}
+                        puedeGuardar={esAdmin}
+                        onGuardado={(nuevos) => setGuardado(nuevos)}
+                        onRetencionRegistrada={() => setRetencionesVersion((v) => v + 1)}
+                        periodo={periodo}
+                        diagnostico={datos.diagnostico}
+                        anomalias={datos.anomalias}
+                        retencion={retencion}
+                        descuentos={descuentos}
+                        reparto={reparto}
+                    />
+                </>
             )}
 
-            <ComoSeCalcula dias={periodo.dias} totalRetenido={reparto.totalRetenido} />
+            {panel('calculo', <ComoSeCalcula dias={periodo.dias} totalRetenido={reparto.totalRetenido} />)}
         </div>
     );
 }
