@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../config/api';
 import { useUi } from '../../context/UiContext';
@@ -6,13 +6,15 @@ import LoanCapacityWidget from '../../components/admin/LoanCapacityWidget';
 import LoanBoardVotingPanel from '../../components/LoanBoardVotingPanel';
 import CuotasProyectadas from '../../components/CuotasProyectadas';
 import EditarSolicitud from '../../components/EditarSolicitud';
+import DetalleCuotasPrestamo from '../../components/admin/DetalleCuotasPrestamo';
+import MultiSelect from '../../components/ui/MultiSelect';
 import { Button } from '../../components/ui/Button';
 import {
     ClipboardCheck, Loader2, Clock, Users, Calendar,
-    Vote, Calculator, Inbox, History, Banknote, ShieldCheck
+    Vote, Calculator, Inbox, History, Banknote, ShieldCheck, ChevronDown, ListChecks
 } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
-import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 
 const fmt = pesos;
 const fmtFecha = (d) => d ? new Date(d).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -21,6 +23,23 @@ const ESTADO_BADGE = {
     approved: { label: 'Aprobada', className: 'bg-emerald-100 text-emerald-700' },
     disbursed: { label: 'Desembolsada', className: 'bg-blue-100 text-blue-700' },
     rejected: { label: 'Rechazada', className: 'bg-red-100 text-red-700' },
+};
+const DECISIONES = ['approved', 'disbursed', 'rejected'];
+
+// Resumen del Historial (15 dic 2026): una tarjeta por decisión con cuántas y cuánto suman. Tocarla filtra la tabla
+// (mismo estado que el filtro «Decisión», de selección múltiple). En Pendientes: cuántas, cuánto y cuántas van a votación.
+const TarjetaResumen = ({ titulo, valor, detalle, activa, onClick, acento }) => {
+    const Tag = onClick ? 'button' : 'div';
+    return (
+        <Tag type={onClick ? 'button' : undefined} onClick={onClick} aria-pressed={onClick ? !!activa : undefined}
+            className={`text-left rounded-2xl border-2 bg-white px-4 py-3 transition-all ${activa ? 'border-brand-primary shadow-md shadow-brand-primary/10' : 'border-gray-100 hover:border-brand-primary/30'} ${onClick ? 'cursor-pointer' : ''}`}>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 flex items-center gap-1.5">
+                {acento && <span className="h-2 w-2 rounded-full" style={{ background: acento }} aria-hidden="true" />}{titulo}
+            </p>
+            <p className="text-xl font-bold tabular-nums text-gray-900 leading-tight mt-0.5">{valor}</p>
+            {detalle && <p className="text-[11px] text-gray-500 mt-0.5">{detalle}</p>}
+        </Tag>
+    );
 };
 
 const LoanApprovalsPage = () => {
@@ -36,7 +55,9 @@ const LoanApprovalsPage = () => {
     const [notaGerente, setNotaGerente] = useState('');
     // Filtros (no existían): buscar el socio y, en el Historial, la decisión. Recortan la lista y el detalle.
     const [busqueda, setBusqueda] = useState('');
-    const [estadoHist, setEstadoHist] = useState('');
+    const [estadoHist, setEstadoHist] = useState([]); // selección múltiple (antes un solo valor)
+    // Solicitud del Historial cuyo detalle de cuotas está abierto (se abre tocando el nombre del socio).
+    const [cuotasAbiertas, setCuotasAbiertas] = useState(null);
 
     const fetchRequests = async (keepSelection = true) => {
         setLoading(true);
@@ -54,7 +75,7 @@ const LoanApprovalsPage = () => {
         }
     };
 
-    useEffect(() => { fetchRequests(false); }, [viewMode]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { setCuotasAbiertas(null); fetchRequests(false); }, [viewMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const nombreDe = (r) => {
         const c = r?.Client;
@@ -63,10 +84,18 @@ const LoanApprovalsPage = () => {
     const q = busqueda.trim().toLowerCase();
     const visibles = requests.filter(r =>
         (!q || nombreDe(r).includes(q)) &&
-        (viewMode !== 'history' || !estadoHist || r.status === estadoHist)
+        (viewMode !== 'history' || !estadoHist.length || estadoHist.includes(r.status))
     );
-    const nFiltros = contarFiltros(busqueda, viewMode === 'history' ? estadoHist : '');
-    const limpiarFiltros = () => { setBusqueda(''); setEstadoHist(''); };
+    const nFiltros = contarFiltros(busqueda, viewMode === 'history' ? estadoHist : []);
+    const limpiarFiltros = () => { setBusqueda(''); setEstadoHist([]); };
+    const alternarDecision = (k) => setEstadoHist(prev => prev.includes(k) ? prev.filter(x => x !== k) : [...prev, k]);
+    // Las tarjetas cuentan sobre la búsqueda pero no sobre la decisión: así muestran el reparto completo y sirven de filtro.
+    const porBusqueda = requests.filter(r => !q || nombreDe(r).includes(q));
+    const sumaDe = (arr) => arr.reduce((t, r) => t + (parseFloat(r.amount) || 0), 0);
+    const resumenDecision = DECISIONES.map(k => {
+        const arr = porBusqueda.filter(r => r.status === k);
+        return { k, n: arr.length, monto: sumaDe(arr) };
+    });
 
     // El detalle sólo muestra una solicitud que siga en la lista filtrada.
     const selected = visibles.find(r => r.id === selectedId) || null;
@@ -136,14 +165,34 @@ const LoanApprovalsPage = () => {
             >
                 <CampoBusqueda value={busqueda} onChange={setBusqueda} placeholder="Socio o cédula…" label="Buscar socio o cédula" />
                 {viewMode === 'history' && (
-                    <FiltroSelect
+                    <MultiSelect
                         label="Decisión"
-                        value={estadoHist}
+                        icon={ListChecks}
+                        selected={estadoHist}
                         onChange={setEstadoHist}
-                        options={['approved', 'disbursed', 'rejected'].map(k => ({ value: k, label: ESTADO_BADGE[k].label }))}
+                        options={resumenDecision.map(d => ({ value: d.k, label: ESTADO_BADGE[d.k].label, hint: String(d.n) }))}
                     />
                 )}
             </BarraFiltros>
+
+            {!loading && requests.length > 0 && (viewMode === 'history' ? (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <TarjetaResumen titulo="Revisadas" valor={porBusqueda.length} detalle={fmt(sumaDe(porBusqueda))}
+                        activa={estadoHist.length === 0} onClick={() => setEstadoHist([])} />
+                    {resumenDecision.map(d => (
+                        <TarjetaResumen key={d.k} titulo={ESTADO_BADGE[d.k].label} valor={d.n} detalle={fmt(d.monto)}
+                            acento={d.k === 'approved' ? '#059669' : d.k === 'disbursed' ? '#2563eb' : '#dc2626'}
+                            activa={estadoHist.includes(d.k)} onClick={() => alternarDecision(d.k)} />
+                    ))}
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <TarjetaResumen titulo="Pendientes" valor={porBusqueda.length} detalle="Esperan tu decisión" />
+                    <TarjetaResumen titulo="Monto solicitado" valor={fmt(sumaDe(porBusqueda))} detalle="Suma de las pendientes" />
+                    <TarjetaResumen titulo="Van a votación" valor={porBusqueda.filter(r => r.requiresVote).length}
+                        detalle="Superan el cupo de aprobación directa" acento="#d97706" />
+                </div>
+            ))}
 
             {viewMode === 'history' ? (
                 <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
@@ -160,9 +209,9 @@ const LoanApprovalsPage = () => {
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm">
-                                <thead className="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
+                                <thead className="bg-gray-50 text-gray-600 text-xs uppercase tracking-wider">
                                     <tr>
-                                        <th className="px-4 py-3 text-left">Socio</th>
+                                        <th className="px-4 py-3 text-left">Socio <span className="normal-case font-normal text-gray-500">· toca para ver cuotas</span></th>
                                         <th className="px-4 py-3 text-right">Monto</th>
                                         <th className="px-4 py-3 text-center">Cuotas</th>
                                         <th className="px-4 py-3 text-center">Estado</th>
@@ -176,9 +225,19 @@ const LoanApprovalsPage = () => {
                                     {visibles.map(r => {
                                         const badge = ESTADO_BADGE[r.status] || ESTADO_BADGE.rejected;
                                         const votos = r.BoardVotes || [];
+                                        const abierta = cuotasAbiertas === r.id;
                                         return (
-                                            <tr key={r.id} className="hover:bg-gray-50/60">
-                                                <td className="px-4 py-3 font-semibold text-gray-800">{nombreSocio(r)}</td>
+                                            <Fragment key={r.id}>
+                                            <tr className={abierta ? 'bg-brand-primary/[0.06]' : 'hover:bg-gray-50/60'}>
+                                                <td className="px-4 py-3">
+                                                    <button type="button" onClick={() => setCuotasAbiertas(abierta ? null : r.id)}
+                                                        aria-expanded={abierta} aria-controls={`cuotas-${r.id}`}
+                                                        className="group flex items-center gap-1.5 text-left font-semibold text-brand-primary hover:text-brand-dark">
+                                                        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${abierta ? 'rotate-180' : ''}`} aria-hidden="true" />
+                                                        <span className="underline decoration-brand-primary/30 underline-offset-2 group-hover:decoration-brand-primary">{nombreSocio(r)}</span>
+                                                    </button>
+                                                    {r.Client?.cedula && <p className="pl-5 text-[11px] text-gray-500 tabular-nums">C.C. {r.Client.cedula}</p>}
+                                                </td>
                                                 <td className="px-4 py-3 text-right tabular-nums">{fmt(r.amount)}</td>
                                                 <td className="px-4 py-3 text-center tabular-nums">{r.installments}</td>
                                                 <td className="px-4 py-3 text-center">
@@ -226,6 +285,14 @@ const LoanApprovalsPage = () => {
                                                     )}
                                                 </td>
                                             </tr>
+                                            {abierta && (
+                                                <tr id={`cuotas-${r.id}`}>
+                                                    <td colSpan={8} className="px-4 pb-5 pt-1 bg-brand-primary/[0.03]">
+                                                        <DetalleCuotasPrestamo solicitud={r} nombre={nombreSocio(r)} onCerrar={() => setCuotasAbiertas(null)} />
+                                                    </td>
+                                                </tr>
+                                            )}
+                                            </Fragment>
                                         );
                                     })}
                                 </tbody>

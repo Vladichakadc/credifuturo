@@ -1,13 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Fragment } from 'react';
 import api from '../../config/api';
 import { useJuntaAccess } from '../../utils/juntaAccess';
 import LoanBoardVotingPanel from '../../components/LoanBoardVotingPanel';
 import CuotasProyectadas from '../../components/CuotasProyectadas';
 import EditarSolicitud from '../../components/EditarSolicitud';
 import LoanCapacityWidget from '../../components/admin/LoanCapacityWidget';
+import DetalleCuotasPrestamo from '../../components/admin/DetalleCuotasPrestamo';
 import {
     Landmark, Loader2, Clock, Calendar, Vote, Calculator,
-    Inbox, History, Users, Lock, Banknote
+    Inbox, History, Users, Lock, Banknote, ChevronDown
 } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
 
@@ -28,6 +29,8 @@ const nombreSocio = (r) => {
 
 const JuntaAprobacionesPage = () => {
     const { allowed } = useJuntaAccess();
+    // Solicitud del Historial con el detalle de cuotas abierto (se abre tocando el nombre del socio, 15 dic 2026).
+    const [cuotasAbiertas, setCuotasAbiertas] = useState(null);
     const [viewMode, setViewMode] = useState('pending');
     const [requests, setRequests] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -116,7 +119,7 @@ const JuntaAprobacionesPage = () => {
                             <table className="w-full text-sm">
                                 <thead className="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
                                     <tr>
-                                        <th className="px-4 py-3 text-left">Socio</th>
+                                        <th className="px-4 py-3 text-left">Socio <span className="normal-case font-normal text-gray-500">· toca para ver cuotas</span></th>
                                         <th className="px-4 py-3 text-right">Monto</th>
                                         <th className="px-4 py-3 text-center">Cuotas</th>
                                         <th className="px-4 py-3 text-center">Estado</th>
@@ -129,9 +132,18 @@ const JuntaAprobacionesPage = () => {
                                     {requests.map(r => {
                                         const badge = ESTADO_BADGE[r.status] || ESTADO_BADGE.rejected;
                                         const votos = r.BoardVotes || [];
+                                        const abierta = cuotasAbiertas === r.id;
                                         return (
-                                            <tr key={r.id} className="hover:bg-gray-50/60">
-                                                <td className="px-4 py-3 font-semibold text-gray-800">{nombreSocio(r)}</td>
+                                            <Fragment key={r.id}>
+                                            <tr className={abierta ? 'bg-brand-primary/[0.06]' : 'hover:bg-gray-50/60'}>
+                                                <td className="px-4 py-3">
+                                                    <button type="button" onClick={() => setCuotasAbiertas(abierta ? null : r.id)}
+                                                        aria-expanded={abierta} aria-controls={`cuotas-${r.id}`}
+                                                        className="group flex items-center gap-1.5 text-left font-semibold text-brand-primary hover:text-brand-dark">
+                                                        <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${abierta ? 'rotate-180' : ''}`} aria-hidden="true" />
+                                                        <span className="underline decoration-brand-primary/30 underline-offset-2 group-hover:decoration-brand-primary">{nombreSocio(r)}</span>
+                                                    </button>
+                                                </td>
                                                 <td className="px-4 py-3 text-right tabular-nums">{fmt(r.amount)}</td>
                                                 <td className="px-4 py-3 text-center tabular-nums">{r.installments}</td>
                                                 <td className="px-4 py-3 text-center">
@@ -169,6 +181,14 @@ const JuntaAprobacionesPage = () => {
                                                 </td>
                                                 <td className="px-4 py-3 text-gray-500">{fmtFecha(r.reviewedAt)}</td>
                                             </tr>
+                                            {abierta && (
+                                                <tr id={`cuotas-${r.id}`}>
+                                                    <td colSpan={7} className="px-4 pb-5 pt-1 bg-brand-primary/[0.03]">
+                                                        <DetalleCuotasPrestamo solicitud={r} nombre={nombreSocio(r)} onCerrar={() => setCuotasAbiertas(null)} />
+                                                    </td>
+                                                </tr>
+                                            )}
+                                            </Fragment>
                                         );
                                     })}
                                 </tbody>
