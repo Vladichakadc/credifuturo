@@ -189,19 +189,21 @@ const UserDashboardLayout = ({ user, onLogout }) => {
             type: 'label',
             label: 'FINANZAS'
         },
-        {
-            type: 'link',
-            icon: LayoutDashboard,
-            label: 'Mi Panel',
-            path: '/dashboard'
-        },
         // «Nuestro Fondo»: la página del fondo de todos los socios (antes «Inteligencia
-        // Financiera», con el Panel Ejecutivo unido desde el 13 dic 2026).
+        // Financiera», con el Panel Ejecutivo unido desde el 13 dic 2026). Va antes de
+        // «Mi Panel» en el menú (pedido de Vladi, 15 dic 2026); la página de inicio del
+        // socio sigue siendo Mi Panel.
         {
             type: 'link',
             icon: Landmark,
             label: 'Nuestro Fondo',
             path: '/dashboard/fondo'
+        },
+        {
+            type: 'link',
+            icon: LayoutDashboard,
+            label: 'Mi Panel',
+            path: '/dashboard'
         },
         // "Panel Principal" (el panel operativo del admin en solo lectura): visible para
         // el socio solo si el comité lo habilita desde admin → Cambios (menu.nuestroFondo,
