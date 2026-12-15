@@ -92,10 +92,12 @@ export const SECCIONES = [
         id: 'menu.evolucionAhorros',
         titulo: 'Menú "Evolución" (Ahorros)',
         ubicacion: 'Menú lateral del socio · submenú Ahorros',
-        detalle: 'Enlace a Evolución de Ahorros (stock, flujo y composición del patrimonio). El admin siempre lo ve, independientemente de este control.',
-        motivo: 'Se ocultó por decisión del comité; "Movimiento mensual" ya se puede ver desde Nuestro Fondo.',
+        detalle: 'Enlace a Evolución de Ahorros (stock, flujo y composición del patrimonio). Ya no está en el menú del admin: se abre desde aquí.',
+        motivo: 'Se ocultó por decisión del comité; "Movimiento mensual" ya se puede ver desde Nuestro Fondo. El 15 dic 2026 también salió del menú del admin.',
         visiblePorDefecto: false,
         ruta: null,
+        // Atajo para el admin: la página sigue existiendo aunque ya no esté en ningún menú.
+        abrirEn: { etiqueta: 'Abrir Evolución de Ahorros', ruta: '/admin/savings/evolution' },
     },
     {
         id: 'evolucion.todoElFondo',

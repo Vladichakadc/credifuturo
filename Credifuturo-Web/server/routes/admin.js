@@ -160,6 +160,9 @@ const JUNTA_ROUTES = [
     { method: 'GET', path: '/savings/ranking' },
     { method: 'GET', path: '/loan-requests' },
     { method: 'GET', test: p => /^\/loan-requests\/\d+$/.test(p) },
+    // Las cuotas del préstamo de una solicitud del Historial (15 dic 2026): las reales si ya se desembolsó, las
+    // proyectadas si no. Solo lectura; la Junta ya ve el cronograma proyectado de cada solicitud que vota.
+    { method: 'GET', test: p => /^\/loan-requests\/\d+\/cuotas$/.test(p) },
     { method: 'PUT', test: p => /^\/loan-requests\/\d+\/vote$/.test(p) },
     // Corregir una solicitud mal diligenciada. Va aquí y no en el gate por defecto
     // porque la Junta es quien la revisa: obligarla a pedirle al gerente que arregle
@@ -8641,6 +8644,55 @@ router.get('/loan-requests', verifyToken, requireFreshPassword, async (req, res)
         res.json({ ok: true, data: conCronograma, total: conCronograma.length });
     } catch (err) {
         res.status(500).json({ error: err.message });
+    }
+});
+
+// Cuotas del préstamo de una solicitud (Historial de Aprobación de préstamos, pedido de Vladi del 15 dic 2026: «cuando
+// se seleccione el nombre del socio debes mostrar el detalle de las cuotas del préstamo»).
+//   · Desembolsada y con préstamo enlazado → las cuotas REALES (LoanPayment del idVm), en el orden del cronograma.
+//   · Aprobada sin desembolsar, rechazada, o desembolsada sin préstamo enlazado → el cronograma PROYECTADO, con la misma
+//     ley que aplicará el desembolso (services/amortizacion.proyectarCronograma), marcado `fuente: 'proyectado'`.
+// Solo lectura. Junta y gerente (JUNTA_ROUTES). Cada clic en un socio del Historial la llama, así que lleva un límite
+// holgado propio (CodeQL: js/missing-rate-limiting): no estorba a quien revisa y acota un cliente en bucle.
+const cuotasSolicitudLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos.' },
+});
+
+router.get('/loan-requests/:id/cuotas', cuotasSolicitudLimiter, verifyToken, requireFreshPassword, async (req, res) => {
+    try {
+        const LoanRequest = require('../models/LoanRequest');
+        const { proyectarCronograma, ordenarCuotas } = require('../services/amortizacion');
+        const solicitud = await LoanRequest.findByPk(req.params.id, {
+            include: [{ model: DisbursedLoan, as: 'DisbursedLoan', attributes: ['id', 'idVm', 'estado'] }],
+        });
+        if (!solicitud) return res.status(404).json({ ok: false, error: 'Solicitud no encontrada.' });
+
+        const idVm = solicitud.DisbursedLoan?.idVm ? String(solicitud.DisbursedLoan.idVm).trim() : '';
+        if (idVm) {
+            const cuotas = await LoanPayment.findAll({
+                where: { idVm },
+                attributes: ['id', 'externalId', 'idVm', 'itemQuantity', 'fechaPagoMax', 'mesPago', 'saldoInicial',
+                    'valorInteresesAmortizados', 'valorCuotaVariable', 'estado', 'valorCuotaPago', 'saldoFinal', 'esPrepago'],
+            });
+            if (cuotas.length) {
+                return res.json({
+                    ok: true, fuente: 'real', idVm, estadoPrestamo: solicitud.DisbursedLoan.estado || null,
+                    cuotas: ordenarCuotas(cuotas.map(c => c.toJSON())),
+                });
+            }
+        }
+        const cronograma = proyectarCronograma({ capital: solicitud.amount, cuotas: solicitud.installments, tasaMensual: solicitud.monthlyRate });
+        res.json({
+            ok: true, fuente: 'proyectado', idVm: idVm || null, estadoPrestamo: solicitud.DisbursedLoan?.estado || null,
+            motivo: idVm ? 'El préstamo está enlazado pero aún no tiene cuotas registradas.' : 'La solicitud no tiene un préstamo desembolsado.',
+            cronograma,
+        });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err.message });
     }
 });
 

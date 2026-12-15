@@ -203,6 +203,7 @@ export const PAGINAS_INFO = {
             'Cada solicitud con el puntaje y la capacidad del socio',
             'El voto de cada miembro de la Junta',
             'La aprobación requiere unanimidad',
+            'En el Historial, toca el nombre del socio para ver las cuotas de su préstamo',
         ],
     },
     '/dashboard/statutes': {
@@ -252,10 +253,12 @@ export const PAGINAS_INFO = {
     '/admin/loans/approvals': {
         icono: Gavel,
         titulo: 'Aprobación de Préstamos',
-        descripcion: 'Las solicitudes que esperan el voto de la Junta Administrativa.',
+        descripcion: 'Las solicitudes que esperan el voto de la Junta Administrativa y el historial de las ya decididas.',
         encontraras: [
             'Cada solicitud con el puntaje y la capacidad del socio',
             'El voto de cada miembro y el resultado agregado',
+            'Un resumen por decisión que también filtra el Historial',
+            'En el Historial, toca el nombre del socio para ver las cuotas de su préstamo: pagadas, por pagar y en mora',
         ],
     },
     '/admin/loans/orphans': {
@@ -281,8 +284,9 @@ export const PAGINAS_INFO = {
         titulo: 'Resumen Total Socio',
         descripcion: 'El estado de cuenta completo de un socio: su ahorro, sus aportes y, con la vista total, sus préstamos.',
         encontraras: [
-            'El detalle de ahorros y aportes del socio',
-            'Su tendencia mensual y el ranking del fondo',
+            'El detalle de ahorros y aportes del socio, en neto',
+            'Filtros de año, mes y estado de la cuota, que mueven tarjetas, gráfico y detalle a la vez',
+            'Su ahorro por mes de la cuota, el promedio mensual y el crecimiento frente al mismo tramo del año anterior',
             'La versión imprimible del estado de cuenta',
         ],
     },
@@ -303,6 +307,7 @@ export const PAGINAS_INFO = {
         encontraras: [
             'La evolución acumulada del fondo o de un socio',
             'Composición entre aportes iniciales y ahorro recurrente',
+            'Ya no está en el menú: se abre desde Cambios',
         ],
     },
     '/admin/savings/devoluciones': {

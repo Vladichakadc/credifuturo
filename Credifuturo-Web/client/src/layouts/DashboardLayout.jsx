@@ -326,7 +326,8 @@ const DashboardLayout = ({ user, onLogout }) => {
                 { icon: List, label: 'Lista de Ahorros', path: '/admin/savings/list' },
                 { icon: Grid3x3, label: 'Matriz de Ahorros', path: '/admin/savings/matriz' },
                 { icon: PlusCircle, label: 'Nuevo Ahorro', path: '/admin/savings?action=new' },
-                { icon: TrendingUp, label: 'Evolución Ahorros (beta)', path: '/admin/savings/evolution' },
+                // «Evolución Ahorros» salió de este menú (pedido de Vladi, 15 dic 2026): se abre y se
+                // publica desde «Cambios» (menu.evolucionAhorros). La ruta sigue viva.
                 { icon: Banknote, label: 'Devoluciones Ahorros', path: '/admin/savings/devoluciones' },
                 { icon: List, label: 'Lista de Aportes', path: '/admin/initial-contributions/list' },
                 { icon: PlusCircle, label: 'Nuevo Aporte', path: '/admin/initial-contributions/new' },

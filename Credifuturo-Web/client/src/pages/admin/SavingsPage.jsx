@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../config/api';
 import { notifyUpdate } from '../../utils/sync';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Download, RefreshCw, FileDown, Calendar, Activity } from 'lucide-react';
+import { Plus, Download, RefreshCw, FileDown, Calendar, Activity, CalendarDays, Users, Tag, PiggyBank, TrendingUp, TrendingDown, AlertTriangle, UserCheck, Wallet } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
 import DataTable from '../../components/ui/DataTable';
@@ -11,8 +11,14 @@ import * as XLSX from 'xlsx';
 import { useUi } from '../../context/UiContext';
 import { pesos } from '../../utils/pesos';
 import MultiSelect from '../../components/ui/MultiSelect';
-import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
+import KpiCard from '../../components/ui/KpiCard';
 import { hoyISO } from '../../utils/fechas';
+import {
+    MESES_NOMBRE, TIPO_MENSUAL, TIPO_APORTE, filtrarAhorros, resumenAhorros, crecimientoMismoTramo, serieAhorro,
+    ahorroPorEstado, topSocios, aniosDeAhorros, periodoDeAhorro, estadoDe, netoDeAhorro,
+} from '../../utils/gestionAhorros';
+import { AhorroPorPeriodo, AhorroPorEstadoChart, TopSociosChart } from '../../components/admin/GraficosGestionAhorros';
 
 const SavingsPage = () => {
     const { toast } = useUi();
@@ -28,13 +34,22 @@ const SavingsPage = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
 
-    // Filter States (Parte D)
+    // Filtros — todos de selección múltiple; [] = todos. Mandan sobre las tarjetas, los gráficos y la tabla, y los
+    // gráficos los mueven también (tocar una barra o una fila marca o desmarca ese valor).
     const [searchTerm, setSearchTerm] = useState('');
-    // Años marcados (selección múltiple); [] = todos.
-    const [filterYear, setFilterYear] = useState([]);
-    const [filterStatus, setFilterStatus] = useState('');
-    const filtrosActivos = contarFiltros(searchTerm, filterYear, filterStatus);
-    const limpiarFiltros = () => { setSearchTerm(''); setFilterYear([]); setFilterStatus(''); };
+    const [filterYear, setFilterYear] = useState([]);      // años de la CUOTA (anioAbonado, o year de respaldo)
+    const [filterMonth, setFilterMonth] = useState([]);    // meses de la cuota, 1–12
+    const [filterSocio, setFilterSocio] = useState([]);    // clientId
+    const [filterStatus, setFilterStatus] = useState([]);
+    const [filterTipo, setFilterTipo] = useState([]);      // 'Mensual' | 'Aporte Inicial'
+    const filtrosActivos = contarFiltros(searchTerm, filterYear, filterMonth, filterSocio, filterStatus, filterTipo);
+    const limpiarFiltros = () => {
+        setSearchTerm(''); setFilterYear([]); setFilterMonth([]); setFilterSocio([]); setFilterStatus([]); setFilterTipo([]);
+    };
+    const alternar = (setter) => (valor) => setter((prev) => {
+        const v = String(valor);
+        return prev.map(String).includes(v) ? prev.filter((x) => String(x) !== v) : [...prev.map(String), v];
+    });
 
     // Fila en edición (null cuando el modal está creando un ahorro nuevo).
     // El formulario y sus cálculos de penalización viven dentro de SavingFormModal.
@@ -99,49 +114,65 @@ const SavingsPage = () => {
         }
     };
 
-    // ——— Parte D: Derived filter values ———
-    const availableYears = useMemo(() => {
-        const years = new Set(savings.map(s => s.year).filter(Boolean));
-        return Array.from(years).sort((a, b) => b - a); // DESC
-    }, [savings]);
+    // ——— Filtros: opciones y filas ———
+    const clientePorId = useMemo(() => new Map(clients.map((c) => [String(c.id), c])), [clients]);
+    const nombreCliente = (c) => (c ? [c.name, c.surname1, c.surname2].filter(Boolean).join(' ') : '');
+    const nombreDe = (s) => nombreCliente(clientePorId.get(String(s.clientId)));
+    const hoy = hoyISO();
 
-    const availableStatuses = useMemo(() => {
-        const statuses = new Set(savings.map(s => s.status).filter(Boolean));
-        return Array.from(statuses).sort();
-    }, [savings]);
+    const availableYears = useMemo(() => aniosDeAhorros(savings), [savings]);
+    const availableStatuses = useMemo(() => [...new Set(savings.map(estadoDe))].sort(), [savings]);
+    const opcionesSocio = useMemo(() => {
+        const ids = new Set(savings.map((s) => String(s.clientId)));
+        return clients.filter((c) => ids.has(String(c.id)))
+            .map((c) => ({ value: String(c.id), label: nombreCliente(c) || `Socio ${c.id}`, hint: c.cedula ? `C.C. ${c.cedula}` : undefined }))
+            .sort((a, b) => a.label.localeCompare(b.label, 'es'));
+    }, [clients, savings]);
 
-    // ——— Parte D: Filtered savings (Año, Estado, Nombre/Apellido) ———
-    // Primero los filtros que no son el año (las tarjetas los necesitan así para comparar con el año anterior)…
-    const sinAnio = useMemo(() => {
-        let result = savings;
+    const filtros = { anios: filterYear, meses: filterMonth, socios: filterSocio, estados: filterStatus, tipos: filterTipo, busqueda: searchTerm };
+    // Lo que muestra la tabla y lo que suman las tarjetas: TODOS los filtros.
+    const filteredSavings = useMemo(
+        () => filtrarAhorros(savings, filtros, { nombreDe }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [savings, clientePorId, filterYear, filterMonth, filterSocio, filterStatus, filterTipo, searchTerm]
+    );
+    const resumen = useMemo(() => resumenAhorros(filteredSavings), [filteredSavings]);
 
-        // Filter by Estado
-        if (filterStatus) {
-            result = result.filter(s => s.status === filterStatus);
-        }
+    // El crecimiento necesita los años que el filtro de año dejaría fuera (el anterior), y compara tramos de meses
+    // propios: se calcula con todo menos año y mes. Mide el último año marcado, o el de hoy.
+    const sinPeriodo = useMemo(
+        () => filtrarAhorros(savings, filtros, { nombreDe, omitir: ['anios', 'meses'] }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [savings, clientePorId, filterSocio, filterStatus, filterTipo, searchTerm]
+    );
+    const anioCrecimiento = filterYear.length ? Math.max(...filterYear.map(Number)) : null;
+    const crecimiento = useMemo(() => crecimientoMismoTramo(sinPeriodo, hoy, anioCrecimiento), [sinPeriodo, hoy, anioCrecimiento]);
 
-        // Search by Nombre o Apellido (case-insensitive, tolerant)
-        if (searchTerm.trim()) {
-            const term = searchTerm.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            result = result.filter(s => {
-                const client = clients.find(c => c.id === s.clientId);
-                const nombre = ((client?.name || '') + ' ' + (client?.surname1 || '') + ' ' + (client?.surname2 || ''))
-                    .toLowerCase()
-                    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                const idVm = (s.externalId || '').toLowerCase();
-                return nombre.includes(term) || idVm.includes(term);
-            });
-        }
+    // Gráficos: cada uno se recorta con todo menos el filtro que él mismo maneja, para poder tocar otro valor.
+    const serie = useMemo(() => serieAhorro(sinPeriodo, { anios: filterYear, meses: filterMonth }, hoy), [sinPeriodo, filterYear, filterMonth, hoy]);
+    const estados = useMemo(
+        () => ahorroPorEstado(filtrarAhorros(savings, filtros, { nombreDe, omitir: ['estados'] })),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [savings, clientePorId, filterYear, filterMonth, filterSocio, filterTipo, searchTerm]
+    );
+    const socios = useMemo(
+        () => topSocios(filtrarAhorros(savings, filtros, { nombreDe, omitir: ['socios'] }), { nombreDe, n: 10 }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [savings, clientePorId, filterYear, filterMonth, filterStatus, filterTipo, searchTerm]
+    );
 
-        return result;
-    }, [savings, clients, filterStatus, searchTerm]);
+    // Tocar una barra del período: un año baja a sus meses; un mes se suma o se quita del filtro de meses.
+    const alTocarPeriodo = (b) => {
+        if (!b) return;
+        if (!b.mes) { setFilterYear([String(b.anio)]); return; }
+        alternar(setFilterMonth)(b.mes);
+    };
 
-    // …y luego el año: esto es lo que muestra la tabla.
-    const filteredSavings = useMemo(() => {
-        if (!filterYear.length) return sinAnio;
-        const marcados = filterYear.map(String);
-        return sinAnio.filter(s => marcados.includes(String(s.year)));
-    }, [sinAnio, filterYear]);
+    const textoPeriodo = (() => {
+        const a = filterYear.length ? [...filterYear].map(Number).sort((x, y) => x - y).join(', ') : 'todos los años';
+        const m = filterMonth.length ? ` · ${[...filterMonth].map(Number).sort((x, y) => x - y).map((n) => MESES_NOMBRE[n - 1]).join(', ')}` : '';
+        return `${a}${m}`;
+    })();
 
     const exportToExcel = () => {
         const dataToExport = filteredSavings.map(s => {
@@ -229,23 +260,30 @@ const SavingsPage = () => {
             render: (row) => <span className="font-bold text-gray-800">{pesos(parseFloat(row.amount || 0))}</span>,
         },
         {
+            header: 'Ahorrado (neto)',
+            accessorKey: 'valorAhorrado',
+            render: (row) => {
+                const n = netoDeAhorro(row);
+                return <span className={`font-bold tabular-nums ${n < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{pesos(n)}</span>;
+            },
+        },
+        {
             header: 'Estado',
             accessorKey: 'status',
             render: (row) => (
-                <span className={`px-2 py-1 rounded-full text-xs font-bold ${row.status === 'Abono' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                <span className={`px-2 py-1 rounded-full text-xs font-bold ${row.status === 'Abono' ? 'bg-green-100 text-green-800' : netoDeAhorro(row) < 0 ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'}`}>
                     {row.status || '—'}
                 </span>
             )
         },
         {
-            header: 'Año',
-            accessorKey: 'year',
-            render: (row) => <span className="text-gray-700">{row.year || '—'}</span>
-        },
-        {
-            header: 'Mes',
-            accessorKey: 'month',
-            render: (row) => <span className="text-gray-700">{row.month || '—'}</span>
+            // Año y mes de la CUOTA (lo mismo que filtran Año y Mes), no el día en que se pagó.
+            header: 'Cuota',
+            accessorKey: 'anioAbonado',
+            render: (row) => {
+                const { anio, mes } = periodoDeAhorro(row);
+                return <span className="text-gray-700">{mes ? `${MESES_NOMBRE[mes - 1]} ${anio}` : (anio || '—')}</span>;
+            }
         },
         {
             header: 'Soporte',
@@ -312,7 +350,7 @@ const SavingsPage = () => {
             <BarraFiltros
                 activos={filtrosActivos}
                 onLimpiar={limpiarFiltros}
-                nota={`${filteredSavings.length} de ${savings.length} registros`}
+                nota={`${filteredSavings.length} de ${savings.length} registros · los gráficos también filtran`}
                 acciones={<>
                     <Button variant="ghost" size="sm" onClick={fetchData} title="Recargar desde servidor" className="h-9">
                         <RefreshCw className="h-4 w-4" />
@@ -327,85 +365,69 @@ const SavingsPage = () => {
                 <MultiSelect label="Año" icon={Calendar} selected={filterYear}
                     onChange={(v) => setFilterYear([...v].map(String))}
                     options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
-                <FiltroSelect label="Estado" icon={Activity} value={filterStatus} onChange={setFilterStatus} options={availableStatuses} />
+                <MultiSelect label="Mes" icon={CalendarDays} selected={filterMonth}
+                    onChange={(v) => setFilterMonth([...v].map(String))}
+                    options={MESES_NOMBRE.map((m, i) => ({ value: String(i + 1), label: m }))} />
+                <MultiSelect label="Socio" icon={Users} selected={filterSocio} searchable
+                    onChange={(v) => setFilterSocio([...v].map(String))} options={opcionesSocio} />
+                <MultiSelect label="Estado" icon={Activity} selected={filterStatus}
+                    onChange={(v) => setFilterStatus([...v].map(String))}
+                    options={availableStatuses.map((e) => ({ value: e, label: e }))} />
+                <MultiSelect label="Tipo" icon={Tag} selected={filterTipo}
+                    onChange={(v) => setFilterTipo([...v].map(String))}
+                    options={[{ value: TIPO_MENSUAL, label: 'Cuota mensual' }, { value: TIPO_APORTE, label: 'Aporte inicial' }]} />
             </BarraFiltros>
 
-            {/* ── Mini-KPI Bar ─────────────────────────────────────────────────
-                Sale de los mismos registros que la tabla (búsqueda y estado aplicados). Sin año marcado mira el año en
-                curso, como siempre; con años marcados, esos años (por «Año pago», como la tabla), y el crecimiento
-                compara el último de ellos con el anterior, con los demás filtros puestos. */}
-            {!loading && savings.length > 0 && (() => {
-                const hayAnio = filterYear.length > 0;
-                const anios = hayAnio ? filterYear.map(Number) : [parseInt(hoyISO().slice(0, 4), 10)];
-                const textoAnios = [...anios].sort((x, y) => x - y).join(', ');
-                const currentYear = Math.max(...anios); // año de referencia del crecimiento
-                const prevYear = currentYear - 1;
-                // Con año marcado manda el «Año pago», como en la tabla; sin él, el año abonado, como antes.
-                const anioDe = (s) => Number(hayAnio ? s.year : (s.anioAbonado || s.year));
-                const delPeriodo = sinAnio.filter(s => anios.includes(anioDe(s)));
+            {/* ── Tarjetas: las mismas filas que la tabla, con TODOS los filtros. El período es el de la cuota y el
+                dinero es el neto (monto − penalización). Las que representan un filtro lo aplican al tocarlas. ── */}
+            {!loading && savings.length > 0 && (
+                <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+                    <KpiCard title="Ahorro neto" numero={resumen.neto} formato={pesos} value={pesos(resumen.neto)}
+                        description={resumen.devoluciones > 0
+                            ? `${textoPeriodo} · ya descontadas ${pesos(resumen.devoluciones)} de devoluciones`
+                            : `${textoPeriodo} · ${resumen.registros} registros`}
+                        icon={PiggyBank} color="text-emerald-600" />
+                    <KpiCard title="Cuotas mensuales" numero={resumen.mensual} formato={pesos} value={pesos(resumen.mensual)}
+                        description={resumen.neto > 0 ? `${Math.round((resumen.mensual / Math.max(1, resumen.abonos)) * 100)} % de lo que entró` : 'Sin cuotas'}
+                        icon={Wallet} color="text-emerald-600"
+                        progress={resumen.abonos > 0 ? resumen.mensual / resumen.abonos : null}
+                        onClick={() => setFilterTipo((t) => (t.length === 1 && t[0] === TIPO_MENSUAL ? [] : [TIPO_MENSUAL]))}
+                        active={filterTipo.length === 1 && filterTipo[0] === TIPO_MENSUAL} accion="Toca para ver solo cuotas mensuales" />
+                    <KpiCard title="Aportes iniciales" numero={resumen.aportes} formato={pesos} value={pesos(resumen.aportes)}
+                        description="Entran una vez, al afiliarse" icon={Tag} color="text-amber-600"
+                        progress={resumen.abonos > 0 ? resumen.aportes / resumen.abonos : null} progressColor="bg-amber-500"
+                        onClick={() => setFilterTipo((t) => (t.length === 1 && t[0] === TIPO_APORTE ? [] : [TIPO_APORTE]))}
+                        active={filterTipo.length === 1 && filterTipo[0] === TIPO_APORTE} accion="Toca para ver solo aportes" />
+                    <KpiCard title="Promedio por socio" numero={resumen.promedioPorSocio} formato={pesos} value={pesos(resumen.promedioPorSocio)}
+                        description={`Cuotas mensuales · ${resumen.sociosMensual} socio(s) que ahorraron`} icon={UserCheck} color="text-emerald-600" />
+                    <KpiCard
+                        title={`Crecimiento ${crecimiento.anio} vs ${crecimiento.anioPrevio}`}
+                        value={crecimiento.pct === null ? 'Sin base' : `${crecimiento.pct >= 0 ? '+' : ''}${crecimiento.pct.toFixed(1)} %`}
+                        description={crecimiento.pct === null
+                            ? `Sin cuotas en ${crecimiento.anioPrevio} (${crecimiento.tramo})`
+                            : `Mismo tramo: ${crecimiento.tramo} · ${pesos(crecimiento.actual)} frente a ${pesos(crecimiento.previo)}`}
+                        icon={crecimiento.pct !== null && crecimiento.pct < 0 ? TrendingDown : TrendingUp}
+                        color={crecimiento.pct !== null && crecimiento.pct < 0 ? 'text-red-600' : 'text-emerald-600'} />
+                    <KpiCard title="Penalidades" numero={resumen.penalidades} formato={pesos} value={pesos(resumen.penalidades)}
+                        description={resumen.penalidades > 0
+                            ? `${resumen.sociosConPenalidad} socio(s) · ${resumen.diasPenalizacion} días de retraso`
+                            : 'Sin recargos por pagar tarde'}
+                        icon={AlertTriangle} color={resumen.penalidades > 0 ? 'text-red-600' : 'text-gray-400'} />
+                </div>
+            )}
 
-                const abonosSoloMensuales = sinAnio.filter(s => s.type !== 'Aporte Inicial');
-
-                // Ahorro promedio por socio (años mirados, neto)
-                const porSocioMap = {};
-                abonosSoloMensuales.filter(s => anios.includes(anioDe(s))).forEach(s => {
-                    const id = s.clientId || s.client_id;
-                    porSocioMap[id] = (porSocioMap[id] || 0) + parseFloat(s.valorAhorrado || 0);
-                });
-                const sociosConAhorro = Object.values(porSocioMap);
-                const ahorroPromedio = sociosConAhorro.length > 0
-                    ? sociosConAhorro.reduce((a, b) => a + b, 0) / sociosConAhorro.length : 0;
-
-                // Crecimiento interanual
-                const totalActual = abonosSoloMensuales
-                    .filter(s => anioDe(s) === currentYear)
-                    .reduce((s, r) => s + parseFloat(r.valorAhorrado || 0), 0);
-                const totalAnterior = abonosSoloMensuales
-                    .filter(s => anioDe(s) === prevYear)
-                    .reduce((s, r) => s + parseFloat(r.valorAhorrado || 0), 0);
-                const crecimiento = totalAnterior > 0 ? ((totalActual - totalAnterior) / totalAnterior) * 100 : null;
-
-                // Penalidades de los años mirados
-                const conPenalidad = delPeriodo.filter(s => s.valorAPenalizar > 0);
-                const penalidades = conPenalidad.reduce((s, r) => s + parseFloat(r.valorAPenalizar || 0), 0);
-                const sociosConPenalidad = new Set(conPenalidad.map(s => s.clientId)).size;
-
-                const kpis = [
-                    {
-                        label: 'Ahorro Promedio / Socio',
-                        value: `${pesos(ahorroPromedio)}`,
-                        sub: `${sociosConAhorro.length} socios con ahorros en ${textoAnios}`,
-                        color: 'border-l-emerald-400', icon: '👤',
-                    },
-                    {
-                        label: `Crecimiento ${currentYear} vs ${prevYear}`,
-                        value: crecimiento === null ? 'N/A' : `${crecimiento >= 0 ? '+' : ''}${crecimiento.toFixed(1)}%`,
-                        sub: crecimiento === null ? 'Sin datos del año anterior' : crecimiento >= 0 ? `▲ Más que en ${prevYear}` : `▼ Menos que en ${prevYear}`,
-                        color: crecimiento === null ? 'border-l-gray-300' : crecimiento >= 0 ? 'border-l-emerald-400' : 'border-l-red-400',
-                        icon: crecimiento === null ? '📊' : crecimiento >= 0 ? '📈' : '📉',
-                    },
-                    {
-                        label: `Penalidades ${textoAnios}`,
-                        value: penalidades > 0 ? `${pesos(penalidades)}` : '$0',
-                        sub: penalidades > 0 ? `${sociosConPenalidad} socio(s) con retraso` : `Sin recargos por mora en ${textoAnios}`,
-                        color: penalidades > 0 ? 'border-l-amber-400' : 'border-l-emerald-400', icon: penalidades > 0 ? '⚠️' : '✓',
-                    },
-                ];
-                return (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        {kpis.map((k, i) => (
-                            <div key={i} className={`bg-white rounded-xl border border-gray-100 border-l-4 ${k.color} p-4 flex items-center gap-3 shadow-sm`}>
-                                <span className="text-2xl flex-shrink-0">{k.icon}</span>
-                                <div>
-                                    <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">{k.label}</p>
-                                    <p className="text-xl font-black text-gray-900 font-mono leading-tight">{k.value}</p>
-                                    <p className="text-[10px] text-gray-500 font-medium">{k.sub}</p>
-                                </div>
-                            </div>
-                        ))}
+            {/* ── Gráficos: sincronizados con los filtros y que filtran al tocarlos ── */}
+            {!loading && savings.length > 0 && (
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+                    <div className="xl:col-span-2">
+                        <AhorroPorPeriodo serie={serie} onBarra={alTocarPeriodo} />
                     </div>
-                );
-            })()}
+                    <AhorroPorEstadoChart estados={estados} marcados={filterStatus} onEstado={alternar(setFilterStatus)} />
+                    <div className="xl:col-span-3">
+                        <TopSociosChart socios={socios} marcados={filterSocio} onSocio={alternar(setFilterSocio)} />
+                    </div>
+                </div>
+            )}
 
             {/* ——— Table ——— */}
             <Card>
