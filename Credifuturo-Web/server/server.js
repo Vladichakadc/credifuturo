@@ -61,6 +61,8 @@ const SessionActivity = require('./models/SessionActivity');
 require('./models/RetencionReparto');
 // El recargo por mora de las cuotas de préstamo ($1.500 por día): tabla nueva, igual.
 require('./models/RecargoMoraCuota');
+// Códigos de un solo uso para que el socio recupere su clave por correo: tabla nueva, igual.
+require('./models/PasswordResetCode');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
