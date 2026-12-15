@@ -16,50 +16,60 @@ import EstadoPrestamosSection from '../../components/EstadoPrestamosSection';
 import { computeFundProjection } from '../../utils/fundProjection';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
-    ResponsiveContainer, Cell, AreaChart, Area, LabelList, ReferenceLine,
-    PieChart, Pie, Legend
+    ResponsiveContainer, Cell, LineChart, Line, LabelList, ReferenceLine,
+    PieChart, Pie
 } from 'recharts';
+import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TooltipGrafico, TablaDeDatos } from '../../components/charts/ChartKit';
+import { COLOR_MARCA, COLOR_CONCEPTO, TEMA_GRAFICO, ticksBonitos } from '../../utils/graficos';
+import { hoyISO } from '../../utils/fechas';
+import {
+    MESES_NOMBRE, netoDeAhorro, periodoDeAhorro, estadoDe, filtrarAhorros, crecimientoMismoTramo, tendenciaMensualSocio,
+    aniosDeAhorros, resumenAhorros,
+} from '../../utils/gestionAhorros';
 import { useLocation } from 'react-router-dom';
 import { pesos, pesosOGuion } from '../../utils/pesos';
-const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
 // ─── Shared Components ───────────────────────────────────────────────────────
 
-const VerticalStatCard = ({ title, value, description, icon: Icon, color, bgColor, active, onClick }) => {
-    const isNubank = title === 'Total Ahorrado';
-    return (
+const VerticalStatCard = ({ title, value, description, icon: Icon, color, bgColor, active, onClick, destacada }) => (
+    // Antes «Total Ahorrado» se pintaba con el morado de Nu, que en la app significa «dinero en Nu», no «total».
+    // Ahora la tarjeta principal (`destacada`) usa el verde de la marca y todas comparten el mismo sistema.
     <button
+        type="button"
         onClick={onClick}
-        className={`w-full text-left px-5 py-4 rounded-xl border transition-all duration-200 group flex items-center gap-4 print:break-inside-avoid
-            ${isNubank
-                ? `bg-gradient-to-r from-[#F4EDFC] to-[#F9F6FE] border-purple-100/50 hover:border-purple-200 hover:shadow-md hover:shadow-purple-500/5 ${active ? 'ring-2 ring-offset-2 ring-[#8A05BE]/40' : ''}`
-                : active
+        aria-pressed={!!active}
+        className={`w-full text-left px-5 py-4 rounded-xl border-2 transition-all duration-200 group flex items-center gap-4 print:break-inside-avoid
+            ${active
                 ? 'border-brand-primary bg-brand-primary/5 shadow-md shadow-brand-primary/10'
-                : 'border-gray-100 bg-white hover:border-brand-primary/30 hover:shadow-sm hover:bg-gray-50/80 border-2'
+                : destacada
+                ? 'border-brand-primary/20 bg-brand-primary/[0.04] hover:border-brand-primary/40 hover:shadow-sm'
+                : 'border-gray-100 bg-white hover:border-brand-primary/30 hover:shadow-sm hover:bg-gray-50/80'
             }`}
     >
         <div className={`shrink-0 w-11 h-11 rounded-xl flex items-center justify-center transition-colors
-            ${isNubank ? 'bg-white shadow-sm' : active ? 'bg-brand-primary/15' : bgColor || 'bg-gray-100'}`}>
-            <Icon className={`h-5 w-5 ${isNubank ? 'text-[#8A05BE]' : active ? 'text-brand-primary' : color}`} />
+            ${active || destacada ? 'bg-brand-primary/15' : bgColor || 'bg-gray-100'}`}>
+            <Icon className={`h-5 w-5 ${active || destacada ? 'text-brand-primary' : color}`} />
         </div>
         <div className="flex-1 min-w-0">
-            <p className={`text-[11px] font-semibold uppercase tracking-wide mb-0.5 ${isNubank ? 'text-slate-500' : active ? 'text-brand-primary' : 'text-gray-400'}`}>
+            <p className={`text-[11px] font-semibold uppercase tracking-wide mb-0.5 ${active ? 'text-brand-primary' : 'text-gray-500'}`}>
                 {title}
             </p>
-            <p className={`text-lg font-bold tabular-nums truncate leading-tight ${isNubank ? 'text-slate-900 tracking-tight' : active ? 'text-brand-primary' : 'text-gray-800'}`}>
+            <p className={`text-lg font-bold tabular-nums truncate leading-tight ${active || destacada ? 'text-brand-dark' : 'text-gray-800'}`}>
                 {value}
             </p>
             {description && (
-                <p className={`text-[11px] mt-0.5 truncate ${isNubank ? 'text-slate-400' : active ? 'text-brand-primary/70' : 'text-gray-400'}`}>
+                <p className={`text-[11px] mt-0.5 truncate ${active ? 'text-brand-primary/80' : 'text-gray-500'}`}>
                     {description}
                 </p>
             )}
         </div>
-        <ChevronRight className={`h-4 w-4 shrink-0 transition-all duration-200
-            ${isNubank ? 'text-purple-300 group-hover:text-[#8A05BE] translate-x-0.5' : active ? 'text-brand-primary translate-x-0.5' : 'text-gray-200 group-hover:text-brand-primary/50'}`}
-        />
+        {onClick && (
+            <ChevronRight className={`h-4 w-4 shrink-0 transition-all duration-200
+                ${active ? 'text-brand-primary translate-x-0.5' : 'text-gray-300 group-hover:text-brand-primary/60'}`}
+            />
+        )}
     </button>
-)};
+);
 
 const SocioSelect = ({ clients, selectedSocio, onSelect }) => {
     const [open, setOpen] = useState(false);
@@ -413,8 +423,8 @@ export const AccountSummaryChart = ({ stats }) => {
 
     // Paleta corporativa consistente con el resto de la app: ahorro = verde, aportes = dorado
     const pieData = useMemo(() => [
-        { name: 'Capital', value: stats?.totalSavings || 0, color: '#166534' },
-        { name: 'Aportes', value: stats?.totalInitialContributions || 0, color: '#f59e0b' },
+        { name: 'Capital', value: stats?.totalSavings || 0, color: COLOR_MARCA.primario },
+        { name: 'Aportes', value: stats?.totalInitialContributions || 0, color: COLOR_CONCEPTO.aporte.hex },
     ].filter(d => d.value > 0), [stats]);
 
     const fmtShort = pesos;
@@ -440,25 +450,17 @@ export const AccountSummaryChart = ({ stats }) => {
             <div className="flex-1 min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={barData} margin={{ top: 36, right: 10, left: 0, bottom: 8 }} barSize={56} barGap={8}>
-                        <defs>
-                            <linearGradient id="sBarGrad0" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#22c55e" /><stop offset="100%" stopColor="#166534" />
-                            </linearGradient>
-                            <linearGradient id="sBarGrad1" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#fcd34d" /><stop offset="100%" stopColor="#d97706" />
-                            </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                        <CartesianGrid {...PROPS_GRILLA} />
                         <XAxis dataKey="name" axisLine={false} tickLine={false}
                             tick={{ fill: '#64748b', fontSize: 10, fontWeight: 600 }} dy={6} />
                         <YAxis tickFormatter={fmtShort} axisLine={false} tickLine={false}
                             tick={{ fill: '#94a3b8', fontSize: 10 }} width={80} domain={[0, 'auto']} />
                         <RechartsTooltip cursor={{ fill: 'rgba(22,101,52,0.05)', radius: 8 }}
                             content={<PowerBITooltip showLabel={false} />} />
-                        <Bar dataKey="valor" radius={[10, 10, 3, 3]} isAnimationActive={false}
+                        <Bar dataKey="valor" radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false}
                             label={{ position: 'top', fill: '#1e293b', fontSize: 11, fontWeight: 800,
                                 formatter: fmtShort, offset: 10 }}>
-                            {barData.map((_, i) => <Cell key={i} fill={`url(#sBarGrad${i})`} />)}
+                            {barData.map((d) => <Cell key={d.name} fill={d.name === 'Capital Ahorrado' ? COLOR_MARCA.primario : COLOR_CONCEPTO.aporte.hex} />)}
                         </Bar>
                     </BarChart>
                 </ResponsiveContainer>
@@ -501,166 +503,117 @@ export const AccountSummaryChart = ({ stats }) => {
     );
 };
 
-export const MonthlySavingsTrendChart = ({ data, availableYears, selectedYear }) => {
-    // El "no hay datos → null" vivía aquí arriba, por delante de los dos useMemo
-    // de más abajo, así que en los renders sin datos esos hooks no llegaban a
-    // llamarse y el orden cambiaba en cuanto llegaban. Ahora la salida temprana
-    // está después de los hooks y estos toleran `data` vacío.
-    const showMultiple = selectedYear === 'Todos' && availableYears && availableYears.length > 0;
-    const sortedYears = showMultiple ? [...availableYears].sort((a, b) => Number(a) - Number(b)) : [];
-    const mainYear   = sortedYears[sortedYears.length - 1];
-    const otherYears = sortedYears.slice(0, -1);
+/**
+ * Ahorro mensual del socio por mes de la cuota (rehecho el 15 dic 2026 con las reglas de `dataviz` y ChartKit).
+ *   · Un año (o «Todos» sin años): barras del primario de la marca, radio de 4 px solo en el extremo de datos, una
+ *     devolución (negativo) en el rojo de mora. Etiqueta en pesos completos solo en el máximo y el último mes.
+ *   · Varios años: una línea por año, color por AÑO (el más reciente en el verde de la marca, luego oro, cian y
+ *     magenta: paleta validada con `validate_palette.js`, modo claro). Máximo 4 líneas: los años más antiguos quedan
+ *     en la tabla gemela. Leyenda arriba; color por entidad, no por rango.
+ * API sin cambios para DetalleCuentaPage: `data` [{name, monthInt, monto, [año]}], `availableYears`, `selectedYear`.
+ * Opcionales: `mesesMarcados` (1–12; los demás se atenúan) y `onMesClick(monthInt)`.
+ */
+const PALETA_ANIOS = ['#166534', '#d97706', '#0891b2', '#be185d'];
 
-    // Paleta corporativa: año en curso = verde Credifuturo; años anteriores = dorado y neutros
-    const MAIN_COLOR   = '#166534';
-    const OTHER_COLORS = ['#f59e0b', '#94a3b8', '#cbd5e1'];
+const TooltipTendencia = ({ active, payload, label }) => {
+    if (!active || !payload?.length) return null;
+    return (
+        <TooltipGrafico titulo={label}
+            filas={payload.filter((p) => p.value !== null && p.value !== undefined).map((p) => ({
+                color: p.value < 0 ? COLOR_CONCEPTO.mora.hex : (p.color || p.payload?.color || COLOR_MARCA.primario),
+                etiqueta: p.name, valor: pesos(p.value),
+            }))} />
+    );
+};
 
-    // Formateadores con signo: las devoluciones (negativos) se muestran, no se ocultan
-    const fmtLabel = (v) => (!v ? '' : pesos(v));
-    const fmtTick = pesos;
+export const MonthlySavingsTrendChart = ({ data, availableYears, selectedYear, mesesMarcados = [], onMesClick }) => {
+    const filas = data || [];
+    const variosAnios = selectedYear === 'Todos' && (availableYears || []).length > 1;
+    const anios = useMemo(() => [...(availableYears || [])].map(String).sort((a, b) => Number(b) - Number(a)), [availableYears]);
+    const anioUnico = selectedYear !== 'Todos' ? String(selectedYear) : (anios.length === 1 ? anios[0] : null);
+    const lineas = variosAnios ? anios.slice(0, 4) : [];
+    const colorDe = (anio) => PALETA_ANIOS[anios.indexOf(String(anio))] || '#6b7280';
+    const marcado = (m) => !mesesMarcados.length || mesesMarcados.map(Number).includes(Number(m));
 
-    // Solo los meses SIN movimiento (0) pasan a null para no dibujar línea plana falsa.
-    // Los negativos (retiros/devoluciones) se conservan: son eventos financieros reales.
-    const processedData = useMemo(() => showMultiple
-        ? (data || []).map(d => {
-            const row = { name: d.name };
-            sortedYears.forEach(yr => { row[yr] = d[yr] !== 0 ? d[yr] : null; });
-            return row;
-          })
-        : (data || []),
-    [data, showMultiple, sortedYears]);
-
-    const avgOf = (key) => {
-        const vals = (data || []).map(d => d[key] || 0).filter(v => v > 0);
-        return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
-    };
-    const avgValue = showMultiple ? avgOf(mainYear) : avgOf('monto');
-
-    // Índice del máximo y del último valor con dato para labels selectivos
-    const dataKey = showMultiple ? mainYear : 'monto';
+    const clave = anioUnico && filas.some((d) => d[anioUnico] !== undefined) ? anioUnico : 'monto';
+    const valores = variosAnios ? filas.flatMap((d) => lineas.map((y) => d[y] || 0)) : filas.map((d) => d[clave] || 0);
+    const { ticks, tope } = ticksBonitos(Math.max(0, ...valores));
+    const minimo = Math.min(0, ...valores);
     const { maxIdx, lastIdx } = useMemo(() => {
-        let maxIdx = -1, lastIdx = -1, maxVal = -Infinity;
-        processedData.forEach((d, i) => {
-            const v = d[dataKey] || 0;
-            if (v > maxVal) { maxVal = v; maxIdx = i; }
-            if (v > 0) lastIdx = i;
-        });
+        let maxIdx = -1; let lastIdx = -1; let max = 0;
+        filas.forEach((d, i) => { const v = d[clave] || 0; if (v > max) { max = v; maxIdx = i; } if (v) lastIdx = i; });
         return { maxIdx, lastIdx };
-    }, [processedData, dataKey]);
+    }, [filas, clave]);
 
-    // Salida temprana, ya con todos los hooks llamados (ver el comentario de la
-    // cabecera del componente).
-    if (!data || data.length === 0) return null;
+    if (!filas.length) return null;
 
-    const customDot = (props, isMain) => {
-        const { cx, cy, index, value } = props;
-        if (!value || value === 0) return null;
-        const isSpecial = index === maxIdx || index === lastIdx;
-        const esRetiro = value < 0; // devolución/retiro: punto rojo para que no pase inadvertido
+    const etiquetaSelectiva = ({ x, y, width, value, index }) => {
+        if (!value || (index !== maxIdx && index !== lastIdx)) return null;
         return (
-            <circle key={`dot-${index}`} cx={cx} cy={cy}
-                r={esRetiro ? 5 : isSpecial ? 5 : 3.5}
-                fill={esRetiro ? '#dc2626' : isMain ? MAIN_COLOR : OTHER_COLORS[0]}
-                stroke="#fff" strokeWidth={isSpecial || esRetiro ? 2 : 1.5} />
-        );
-    };
-
-    const customLabel = (props) => {
-        const { x, y, index, value } = props;
-        if (!value || value === 0) return null;
-        if (index !== maxIdx && index !== lastIdx) return null;
-        if (maxIdx === lastIdx && index !== maxIdx) return null;
-        return (
-            <text key={`lbl-${index}`} x={x} y={y - 10} textAnchor="middle"
-                fill={MAIN_COLOR} fontSize={10} fontWeight={800}>
-                {fmtLabel(value)}
+            <text x={Number(x) + Number(width) / 2} y={Number(y) - 8} textAnchor="middle" fontSize={10} fontWeight={700} fill={TEMA_GRAFICO.tinta}>
+                {pesos(value)}
             </text>
         );
     };
+    const alTocar = onMesClick ? (d) => onMesClick((d?.payload ?? d)?.monthInt) : undefined;
 
     return (
-        <div className="w-full h-full pb-2">
-            <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={processedData} margin={{ top: 32, right: 48, left: 5, bottom: 5 }}>
-                    <defs>
-                        <linearGradient id="pbGradMain" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%"  stopColor={MAIN_COLOR} stopOpacity={0.28} />
-                            <stop offset="85%" stopColor={MAIN_COLOR} stopOpacity={0.03} />
-                        </linearGradient>
-                        {otherYears.map((yr, i) => (
-                            <linearGradient key={yr} id={`pbGrad${yr}`} x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%"  stopColor={OTHER_COLORS[i] || '#94a3b8'} stopOpacity={0.18} />
-                                <stop offset="85%" stopColor={OTHER_COLORS[i] || '#94a3b8'} stopOpacity={0.02} />
-                            </linearGradient>
-                        ))}
-                    </defs>
-
-                    <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#e2e8f0" strokeWidth={1} />
-
-                    <XAxis dataKey="name" axisLine={false} tickLine={false}
-                        tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 500 }}
-                        interval={0} padding={{ left: 12, right: 12 }} />
-
-                    <YAxis axisLine={false} tickLine={false}
-                        tick={{ fill: '#94a3b8', fontSize: 10 }}
-                        tickFormatter={fmtTick}
-                        domain={[(dataMin) => Math.min(0, dataMin || 0), 'auto']}
-                        allowDataOverflow={false}
-                        width={80} />
-
-                    <RechartsTooltip content={<PowerBITooltip />} />
-
-                    {showMultiple && (
-                        <Legend
-                            verticalAlign="top"
-                            align="left"
-                            height={26}
-                            iconType="plainline"
-                            wrapperStyle={{ fontSize: 11, fontWeight: 700, paddingLeft: 8 }}
-                        />
-                    )}
-
-                    {avgValue > 0 && (
-                        <ReferenceLine y={avgValue} stroke="#94a3b8" strokeDasharray="6 4" strokeWidth={1.5}
-                            label={{ value: `Prom: ${fmtLabel(avgValue)}`, position: 'insideTopRight',
-                                fill: '#64748b', fontSize: 10, fontWeight: 700, dx: -4, dy: -12 }} />
-                    )}
-
-                    {showMultiple ? (
-                        <>
-                            {otherYears.map((year, i) => (
-                                <Area key={year} type="monotone" dataKey={year} name={`Año ${year}`}
-                                    stroke={OTHER_COLORS[i] || '#94a3b8'} strokeWidth={1.5}
-                                    strokeDasharray="5 3"
-                                    fill={`url(#pbGrad${year})`} fillOpacity={1}
-                                    dot={false} activeDot={{ r: 4, fill: OTHER_COLORS[i] || '#94a3b8', stroke: '#fff', strokeWidth: 1.5 }}
-                                    connectNulls={false} baseValue={0}
-                                    isAnimationActive={false}
-                                />
+        <div className="w-full h-full flex flex-col">
+            {variosAnios && (
+                <div className="flex flex-wrap items-center gap-3 mb-2 text-[11px] font-semibold text-gray-600" aria-label="Años">
+                    {lineas.map((y) => (
+                        <span key={y} className="inline-flex items-center gap-1.5">
+                            <span className="inline-block w-4 h-[3px] rounded-full" style={{ background: colorDe(y) }} aria-hidden="true" />{y}
+                        </span>
+                    ))}
+                    {anios.length > 4 && <span className="text-gray-400">· {anios.length - 4} año(s) más en la tabla</span>}
+                </div>
+            )}
+            <div className="flex-1 min-h-[220px]">
+                <ResponsiveContainer width="100%" height="100%">
+                    {variosAnios ? (
+                        <LineChart data={filas} margin={{ top: 16, right: 16, left: 0, bottom: 0 }}>
+                            <CartesianGrid {...PROPS_GRILLA} />
+                            <XAxis dataKey="name" {...PROPS_EJE_X} interval={0} />
+                            <YAxis {...PROPS_EJE_Y} ticks={minimo < 0 ? undefined : ticks} domain={[minimo, tope]} tickFormatter={(v) => pesos(v)} />
+                            <RechartsTooltip content={<TooltipTendencia />} cursor={{ stroke: TEMA_GRAFICO.cursor }} />
+                            {minimo < 0 && <ReferenceLine y={0} stroke={TEMA_GRAFICO.ejeTexto} />}
+                            {[...lineas].reverse().map((y) => (
+                                <Line key={y} type="monotone" dataKey={y} name={`Año ${y}`} stroke={colorDe(y)} strokeWidth={2}
+                                    dot={{ r: 4, fill: colorDe(y), stroke: '#fff', strokeWidth: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
                             ))}
-                            <Area type="monotone" dataKey={mainYear} name={`Año ${mainYear}`}
-                                stroke={MAIN_COLOR} strokeWidth={2.5}
-                                fill="url(#pbGradMain)" fillOpacity={1}
-                                dot={(props) => customDot(props, true)}
-                                connectNulls={false} baseValue={0}
-                                activeDot={{ r: 6, fill: MAIN_COLOR, stroke: '#fff', strokeWidth: 2 }}
-                                isAnimationActive={false}
-                                label={customLabel}
-                            />
-                        </>
+                        </LineChart>
                     ) : (
-                        <Area type="monotone" dataKey="monto" name="Ahorro Mensual"
-                            stroke={MAIN_COLOR} strokeWidth={2.5}
-                            fill="url(#pbGradMain)" fillOpacity={1}
-                            dot={(props) => customDot(props, true)}
-                            baseValue={0}
-                            activeDot={{ r: 6, fill: MAIN_COLOR, stroke: '#fff', strokeWidth: 2 }}
-                            isAnimationActive={false}
-                            label={customLabel}
-                        />
+                        <BarChart data={filas} margin={{ top: 28, right: 8, left: 0, bottom: 0 }} barCategoryGap="22%">
+                            <CartesianGrid {...PROPS_GRILLA} />
+                            <XAxis dataKey="name" {...PROPS_EJE_X} interval={0} />
+                            <YAxis {...PROPS_EJE_Y} ticks={minimo < 0 ? undefined : ticks} domain={[minimo, tope]} tickFormatter={(v) => pesos(v)} />
+                            <RechartsTooltip content={<TooltipTendencia />} cursor={{ fill: TEMA_GRAFICO.grilla }} />
+                            {minimo < 0 && <ReferenceLine y={0} stroke={TEMA_GRAFICO.ejeTexto} />}
+                            <Bar dataKey={clave} name={anioUnico ? `Año ${anioUnico}` : 'Ahorro mensual'} radius={[4, 4, 0, 0]} maxBarSize={24}
+                                isAnimationActive={false} onClick={alTocar} style={onMesClick ? { cursor: 'pointer' } : undefined}>
+                                {filas.map((d) => (
+                                    <Cell key={d.name} fill={(d[clave] || 0) < 0 ? COLOR_CONCEPTO.mora.hex : COLOR_MARCA.primario}
+                                        fillOpacity={marcado(d.monthInt) ? 1 : 0.25} />
+                                ))}
+                                <LabelList dataKey={clave} content={etiquetaSelectiva} />
+                            </Bar>
+                        </BarChart>
                     )}
-                </AreaChart>
-            </ResponsiveContainer>
+                </ResponsiveContainer>
+            </div>
+            <div className="mt-2 print:hidden">
+                <TablaDeDatos
+                    columnas={[{ clave: 'mes', etiqueta: 'Mes' }, ...(variosAnios ? anios : [anioUnico || 'monto']).map((y) => ({
+                        clave: y, etiqueta: y === 'monto' ? 'Ahorro' : y, alinear: 'der',
+                    }))]}
+                    filas={filas.map((d) => {
+                        const f = { mes: d.name };
+                        (variosAnios ? anios : [clave]).forEach((y) => { f[y === clave && !variosAnios ? (anioUnico || 'monto') : y] = pesos(d[y] || 0); });
+                        return f;
+                    })}
+                />
+            </div>
         </div>
     );
 };
@@ -687,6 +640,10 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
     const selectedYear = selectedYears.length === 1 ? selectedYears[0] : 'Todos';
     const textoAnios = selectedYears.length === 0 ? null : [...selectedYears].sort().join(' + ');
     const [availableYears, setAvailableYears] = useState([]);
+    // Filtros nuevos (15 dic 2026), también de selección múltiple: mes y estado de la cuota. Todos los filtros miran
+    // el PERIODO DE LA CUOTA (anioAbonado/mesAbonado), no la fecha de consignación: así coinciden con Gestión de Ahorros.
+    const [selectedMonths, setSelectedMonths] = useState([]);
+    const [selectedEstados, setSelectedEstados] = useState([]);
     const location = useLocation();
     const isTotalView = new URLSearchParams(location.search).get('view') === 'total' || hideControls;
     
@@ -710,7 +667,9 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
     const [showRankingModal, setShowRankingModal] = useState(false);
     const [expandAccountChart, setExpandAccountChart] = useState(false);
     const [expandTrendChart, setExpandTrendChart] = useState(false);
-    const currentYear = new Date().getFullYear();
+    // Año en curso por el reloj de Bogotá (antes salía del reloj del equipo).
+    const hoy = hoyISO();
+    const currentYear = Number(hoy.slice(0, 4));
 
     const fmt = pesos;
 
@@ -760,8 +719,8 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             setRawAportes(myAportes);
 
             const years = new Set();
-            mySavings.forEach(s => s.year && years.add(String(s.year)));
-            myAportes.forEach(a => a.year && years.add(String(a.year)));
+            // Años por periodo de la cuota, igual que el filtro.
+            aniosDeAhorros([...mySavings, ...myAportes]).forEach(y => years.add(String(y)));
             setAvailableYears(Array.from(years).sort((a, b) => b - a));
         } catch (err) {
             toast.error('Error al cargar datos del socio');
@@ -776,6 +735,8 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
         setSocioSearch(`${socio.name} ${socio.surname1} ${socio.surname2 || ''}`.trim());
         setShowSocioList(false);
         setSelectedYears([]);
+        setSelectedMonths([]);
+        setSelectedEstados([]);
         setActiveCard('savings');
         fetchData(socio.cedula);
 
@@ -832,122 +793,70 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
         return fullName.includes(search) || (c.cedula && c.cedula.includes(search));
     });
 
-    // Derived Logic (Same as AccountDetail)
-    const filteredSavings = React.useMemo(() => {
-        let result = [...rawSavings];
-        if (selectedYears.length) {
-            result = result.filter(s => selectedYears.includes(String(s.year)));
-        }
-        
-        return result.sort((a, b) => {
-            const dateA = a.date ? new Date(a.date).getTime() : 0;
-            const dateB = b.date ? new Date(b.date).getTime() : 0;
-            if (dateB !== dateA) return dateB - dateA;
-            
-            const yearA = parseInt(a.year || 0, 10);
-            const yearB = parseInt(b.year || 0, 10);
-            if (yearB !== yearA) return yearB - yearA;
-            
-            const getMonthInt = (s) => {
-                if (s.monthInt) return parseInt(s.monthInt, 10);
-                if (s.month) {
-                    const mStr = String(s.month).toLowerCase();
-                    const idx = monthNames.findIndex(m => mStr.startsWith(m.toLowerCase()));
-                    if (idx !== -1) return idx + 1;
-                }
-                return 0;
-            };
-            
-            const monthA = getMonthInt(a);
-            const monthB = getMonthInt(b);
-            
-            return monthB - monthA;
-        });
-    }, [rawSavings, selectedYears]);
-
-    const filteredAportes = React.useMemo(() => {
-        if (selectedYears.length === 0) return rawAportes;
-        return rawAportes.filter(a => selectedYears.includes(String(a.year)));
-    }, [rawAportes, selectedYears]);
+    // Filtros activos. Año, mes y estado miran el periodo de la cuota; el gráfico de tendencia omite el filtro de mes
+    // (lo atenúa en vez de recortarlo) para que se vea el año completo.
+    const filtros = React.useMemo(() => ({ anios: selectedYears, meses: selectedMonths, estados: selectedEstados }),
+        [selectedYears, selectedMonths, selectedEstados]);
+    const ordenarAhorros = (arr) => arr.sort((a, b) => {
+        const dateA = a.date ? new Date(a.date).getTime() : 0;
+        const dateB = b.date ? new Date(b.date).getTime() : 0;
+        if (dateB !== dateA) return dateB - dateA;
+        const pa = periodoDeAhorro(a); const pb = periodoDeAhorro(b);
+        if ((pb.anio || 0) !== (pa.anio || 0)) return (pb.anio || 0) - (pa.anio || 0);
+        return (pb.mes || 0) - (pa.mes || 0);
+    });
+    const filteredSavings = React.useMemo(() => ordenarAhorros(filtrarAhorros(rawSavings, filtros)), [rawSavings, filtros]);
+    const filteredAportes = React.useMemo(() => filtrarAhorros(rawAportes, filtros), [rawAportes, filtros]);
+    const estadosDisponibles = React.useMemo(() => {
+        const m = new Map();
+        [...rawSavings, ...rawAportes].forEach(r => { const e = estadoDe(r); m.set(e, (m.get(e) || 0) + 1); });
+        return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([e, n]) => ({ value: e, label: e, hint: `${n}` }));
+    }, [rawSavings, rawAportes]);
+    const filtrosActivos = contarFiltros(selectedYears, selectedMonths, selectedEstados);
+    const limpiarFiltros = () => { setSelectedYears([]); setSelectedMonths([]); setSelectedEstados([]); };
+    const alternarMes = (m) => { if (!m) return; setSelectedMonths(prev => prev.map(Number).includes(Number(m)) ? prev.filter(x => Number(x) !== Number(m)) : [...prev, String(m)]); };
 
     const userStats = React.useMemo(() => {
-        // (existing savings/aportes stats logic)
-        const sumAmt = (arr) => arr.reduce((acc, s) => acc + parseFloat(s.amount || 0), 0);
-        const sumSav = (arr) => arr.reduce((acc, s) => acc + parseFloat(s.valorAhorrado || s.amount || 0), 0);
-        const totalSavings = sumSav(filteredSavings);
-        const totalInitialContributions = sumAmt(filteredAportes);
+        // Sumas en NETO (lo que de verdad queda ahorrado: valorAhorrado, o bruto menos penalidad si falta).
+        // Antes se tomaba `valorAhorrado || amount`, que con un neto de 0 tomaba el bruto.
+        const sumNeto = (arr) => arr.reduce((acc, s) => acc + netoDeAhorro(s), 0);
+        const totalSavings = sumNeto(filteredSavings);
+        const totalInitialContributions = sumNeto(filteredAportes);
+        // Cada estado suma el neto de SUS filas. Antes sumaba el bruto y metía todas las penalidades en un estado
+        // inventado «Descuento Total Anual Penalizacion», que además juntaba filas de otros estados en su detalle.
         const statusMap = {};
-        filteredSavings.forEach(item => {
-            const st = item.status || 'Sin Estado';
-            statusMap[st] = (statusMap[st] || 0) + parseFloat(item.amount || 0);
-            
-            const penalty = parseFloat(item.valorAPenalizar || 0);
-            if (penalty > 0) {
-                statusMap['Descuento Total Anual Penalizacion'] = (statusMap['Descuento Total Anual Penalizacion'] || 0) - penalty;
-            }
+        [...filteredSavings, ...filteredAportes].forEach(item => {
+            const st = estadoDe(item);
+            statusMap[st] = (statusMap[st] || 0) + netoDeAhorro(item);
         });
-        filteredAportes.forEach(item => {
-            const st = item.status || 'Sin Estado';
-            statusMap[st] = (statusMap[st] || 0) + parseFloat(item.amount || 0);
-
-            const penalty = parseFloat(item.valorAPenalizar || 0);
-            if (penalty > 0) {
-                statusMap['Descuento Total Anual Penalizacion'] = (statusMap['Descuento Total Anual Penalizacion'] || 0) - penalty;
-            }
-        });
-        // Penalties logic
+        // Penalidades: siguen los filtros. Sin filtros, todo el historial (antes miraba en silencio solo el año del equipo).
         let totalDiasPenalizacion = 0;
         let totalValorPenalizarAnual = 0;
-
-        // Respect filtered context for days - now restricted to matchYear logic
-        rawSavings.forEach(s => {
-            // Sin año marcado se mira el año en curso; con varios, la suma de los marcados.
-            const matchYears = selectedYears.length ? selectedYears : [String(currentYear)];
-            if (matchYears.includes(String(s.year))) {
-                totalDiasPenalizacion += parseInt(s.diasPenalizacion || 0);
-            }
-        });
-
-        // Calculate values for penalization
-        rawSavings.forEach(s => {
-            const matchYears = selectedYears.length ? selectedYears : [String(currentYear)];
-            if (matchYears.includes(String(s.year))) {
-                totalValorPenalizarAnual += parseFloat(s.valorAPenalizar || 0);
-            }
-        });
-
-        const monthlyTrend = monthNames.map((name, i) => {
-            const base = { name, monthInt: i + 1, monto: 0 };
-            availableYears.forEach(y => base[y] = 0);
-            return base;
-        });
-
         filteredSavings.forEach(s => {
-            // Only include Monthly savings in the trend chart (exclude Initial Contributions)
-            if (s.type === 'Mensual' || !s.type) {
-                // Prioritize mesAbonado (The month the saving belongs to) over transaction date
-                const mi = s.mesAbonado || s.monthInt || (s.date ? new Date(s.date).getUTCMonth() + 1 : null);
-                const yr = String(s.anioAbonado || s.year || (s.date ? new Date(s.date).getUTCFullYear() : null));
-                
-                if (mi >= 1 && mi <= 12) {
-                    monthlyTrend[mi - 1].monto += parseFloat(s.valorAhorrado || 0);
-                    if (yr && monthlyTrend[mi - 1][yr] !== undefined) {
-                        monthlyTrend[mi - 1][yr] += parseFloat(s.valorAhorrado || 0);
-                    }
-                }
-            }
+            totalDiasPenalizacion += parseInt(s.diasPenalizacion || 0, 10) || 0;
+            totalValorPenalizarAnual += Math.max(0, parseFloat(s.valorAPenalizar || 0) || 0);
         });
+        // Tendencia: filtra y agrupa por el MISMO campo (periodo de la cuota). Antes filtraba por `year` y agrupaba por
+        // `anioAbonado`, así una cuota de dic. pagada en enero caía en un año que el filtro no mostraba.
+        const filasTendencia = filtrarAhorros(rawSavings, filtros, { omitir: ['meses'] });
+        const monthlyTrend = tendenciaMensualSocio(filasTendencia, availableYears);
+        const resumen = resumenAhorros(filteredSavings);
+        const crecimiento = crecimientoMismoTramo(filtrarAhorros(rawSavings, filtros, { omitir: ['anios'] }), hoy,
+            selectedYears.length ? Math.max(...selectedYears.map(Number)) : null);
 
-        return { 
-            totalSavings, 
-            totalInitialContributions, 
-            totalAhorradoGeneral: totalSavings + totalInitialContributions, 
-            monthlyTrend, 
+        return {
+            totalSavings,
+            totalInitialContributions,
+            totalAhorradoGeneral: totalSavings + totalInitialContributions,
+            monthlyTrend,
             statusMap,
             totalDiasPenalizacion,
-            totalValorPenalizarAnual
+            totalValorPenalizarAnual,
+            promedioMensual: resumen.promedioMensual,
+            mesesConAhorro: resumen.mesesConAhorro,
+            crecimiento,
         };
-    }, [filteredSavings, filteredAportes, rawSavings, selectedYears]);
+    }, [filteredSavings, filteredAportes, rawSavings, filtros, availableYears, selectedYears, hoy]);
 
     // Años que dibuja el gráfico cuando se mira «Todos»: todos, o solo los marcados si son varios.
     const aniosGrafico = React.useMemo(
@@ -976,12 +885,19 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
         return Math.min(Math.max(h, 300), 620);     // entre 300px y 620px
     }, [userStats?.monthlyTrend, aniosGrafico, selectedYear]);
 
+    const periodoTxt = [
+        textoAnios,
+        selectedMonths.length ? [...selectedMonths].map(Number).sort((a, b) => a - b).map(m => MESES_NOMBRE[m - 1]?.slice(0, 3)).join(', ') : null,
+    ].filter(Boolean).join(' · ') || 'Todo el historial';
+    const cre = userStats.crecimiento;
     const cards = [
-        { id: 'savings', title: 'Capital Ahorrado', value: loading ? '…' : fmt(userStats.totalSavings), icon: PiggyBank, color: 'text-green-500', bgColor: 'bg-green-50', panel: 'savings' },
-        { id: 'aportes', title: 'Total Aportes Iniciales', value: loading ? '…' : fmt(userStats.totalInitialContributions), icon: Database, color: 'text-amber-500', bgColor: 'bg-amber-50', panel: 'aportes' },
-        { id: 'totalAhorrado', title: 'Total Ahorrado', value: loading ? '…' : fmt(userStats.totalAhorradoGeneral), icon: PiggyBank, color: 'text-emerald-600', bgColor: 'bg-emerald-50' },
-        { id: 'diasPenalizacion', title: `Días Penalización ${textoAnios ?? currentYear}`, value: loading ? '…' : `${userStats.totalDiasPenalizacion} días`, description: textoAnios === null ? 'Días de mora del año actual' : `Días de mora de ${selectedYears.length > 1 ? 'los años' : 'el año'} ${textoAnios}`, icon: Clock, color: 'text-amber-600', bgColor: 'bg-amber-50', panel: 'diasPenalizacion' },
-        { id: 'valorPenalizacion', title: `Penalización ${textoAnios ?? currentYear}`, value: loading ? '…' : fmt(userStats.totalValorPenalizarAnual), description: textoAnios === null ? 'Monto a penalizar año actual' : `Monto a penalizar ${selectedYears.length > 1 ? 'años' : 'año'} ${textoAnios}`, icon: ShieldAlert, color: 'text-rose-600', bgColor: 'bg-rose-50', panel: 'valorPenalizacion' },
+        { id: 'totalAhorrado', title: 'Total Ahorrado', value: loading ? '…' : fmt(userStats.totalAhorradoGeneral), description: `Cuotas + aportes · ${periodoTxt}`, icon: PiggyBank, color: 'text-brand-primary', bgColor: 'bg-brand-primary/10', destacada: true },
+        { id: 'savings', title: 'Capital Ahorrado', value: loading ? '…' : fmt(userStats.totalSavings), description: 'Cuotas mensuales, neto', icon: PiggyBank, color: 'text-emerald-600', bgColor: 'bg-emerald-50', panel: 'savings' },
+        { id: 'aportes', title: 'Total Aportes Iniciales', value: loading ? '…' : fmt(userStats.totalInitialContributions), icon: Database, color: 'text-amber-600', bgColor: 'bg-amber-50', panel: 'aportes' },
+        { id: 'promedioMensual', title: 'Promedio mensual', value: loading ? '…' : fmt(userStats.promedioMensual), description: `${userStats.mesesConAhorro} mes(es) con ahorro`, icon: BarChart3, color: 'text-sky-700', bgColor: 'bg-sky-50' },
+        { id: 'crecimiento', title: `Crecimiento ${cre.anio} vs ${cre.anioPrevio}`, value: loading ? '…' : (cre.pct === null ? 'Sin base' : `${cre.pct >= 0 ? '+' : ''}${cre.pct.toFixed(1)} %`), description: cre.pct === null ? `Sin ahorro en ${cre.anioPrevio} para comparar` : `Mismo tramo: ${cre.tramo}`, icon: TrendingUp, color: cre.pct !== null && cre.pct < 0 ? 'text-rose-600' : 'text-emerald-600', bgColor: cre.pct !== null && cre.pct < 0 ? 'bg-rose-50' : 'bg-emerald-50' },
+        { id: 'diasPenalizacion', title: 'Días de penalización', value: loading ? '…' : `${userStats.totalDiasPenalizacion} días`, description: periodoTxt, icon: Clock, color: 'text-amber-600', bgColor: 'bg-amber-50', panel: 'diasPenalizacion' },
+        { id: 'valorPenalizacion', title: 'Penalización', value: loading ? '…' : fmt(userStats.totalValorPenalizarAnual), description: periodoTxt, icon: ShieldAlert, color: 'text-rose-600', bgColor: 'bg-rose-50', panel: 'valorPenalizacion' },
     ];
 
     const statusCards = Object.keys(userStats.statusMap || {}).filter(n => n !== 'Activo').map(stName => {
@@ -993,7 +909,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             panel: `status-${stName}`,
             title: stName, 
             value: fmt(userStats.statusMap[stName]), 
-            description: textoAnios === null ? 'Histórico total' : `${selectedYears.length > 1 ? 'Años' : 'Año'}: ${textoAnios}`,
+            description: `Neto · ${periodoTxt}`,
             ...style 
         };
     }).sort((a,b) => b.title === 'Abono' ? 1 : -1);
@@ -1032,13 +948,8 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             const stName = activeCard.replace('status-', '');
             // Merge both datasets to find records with this status
             const allRecords = [...filteredSavings, ...filteredAportes];
-            let recordsWithStatus = allRecords.filter(r => r.status === stName);
-            
-            // Regla especial para "Descuento Total Anual Penalizacion": incluir también los registros con penalización='SI'
-            if (stName === 'Descuento Total Anual Penalizacion') {
-                const penaltyRecords = allRecords.filter(r => r.penalizacion === 'SI' && r.status !== stName);
-                recordsWithStatus = [...recordsWithStatus, ...penaltyRecords];
-            }
+            // El detalle muestra exactamente las filas que suma la tarjeta.
+            const recordsWithStatus = allRecords.filter(r => estadoDe(r) === stName);
             const style = statusCards.find(c => c.title === stName) || { icon: AlertTriangle };
 
             return (
@@ -1197,14 +1108,14 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                 </div>
             )}
 
-            {/* Filtros: el socio (sujeto de la página) y el año, arriba de las tarjetas, gráficas y detalle.
-                «Limpiar» quita el filtro de año pero deja al socio elegido: sin socio la página queda vacía, y elegir
+            {/* Filtros: el socio (sujeto de la página), año, mes y estado (selección múltiple), arriba de las tarjetas,
+                gráficas y detalle; todos los recortan a la vez. «Limpiar» quita año, mes y estado pero deja al socio elegido: sin socio la página queda vacía, y elegir
                 a otro es cambiar de pantalla, no quitar un filtro. */}
             <BarraFiltros
-                activos={contarFiltros(selectedYears)}
-                onLimpiar={() => setSelectedYears([])}
+                activos={filtrosActivos}
+                onLimpiar={limpiarFiltros}
                 className="relative z-50"
-                nota={hideControls ? 'Filtra por año o descarga tu informe en PDF' : (!selectedSocio ? 'Elige un socio para ver su estado de cuenta' : undefined)}
+                nota={!selectedSocio && !hideControls ? 'Elige un socio para ver su estado de cuenta' : 'Año, mes y estado de la cuota · tocar un mes del gráfico también filtra'}
                 acciones={<>
                     <button
                         onClick={() => window.print()}
@@ -1228,6 +1139,10 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                 )}
                 <MultiSelect label="Año" icon={Calendar} selected={selectedYears} onChange={setSelectedYears}
                     options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
+                <MultiSelect label="Mes" icon={Calendar} selected={selectedMonths} onChange={setSelectedMonths}
+                    options={MESES_NOMBRE.map((m, i) => ({ value: String(i + 1), label: m }))} />
+                <MultiSelect label="Estado" icon={CheckCircle} selected={selectedEstados} onChange={setSelectedEstados}
+                    searchable options={estadosDisponibles} />
             </BarraFiltros>
 
             {!selectedSocio ? (
@@ -1240,7 +1155,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                                 style={{ height: Math.max(trendChartHeight * 0.65, 280) }}>
                                 <h2 className="text-lg font-bold text-brand-primary mb-4 flex items-center gap-2">
                                     <BarChart3 className="h-5 w-5" /> Composición del Patrimonio
-                                    <button onClick={() => setExpandAccountChart(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-brand-primary to-blue-600 text-white text-xs font-bold shadow-md shadow-brand-primary/30 hover:shadow-lg hover:shadow-brand-primary/40 hover:scale-105 active:scale-95 transition-all duration-200 print:hidden" title="Ampliar y analizar">
+                                    <button onClick={() => setExpandAccountChart(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-primary hover:bg-brand-dark text-white text-xs font-bold shadow-sm active:scale-95 transition-all duration-200 print:hidden" title="Ampliar y analizar">
                                         <Maximize2 className="h-3.5 w-3.5" />
                                         <span>Ampliar y analizar</span>
                                     </button>
@@ -1250,13 +1165,13 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 flex flex-col print:h-[400px] print:shadow-none print:border-gray-200 transition-all duration-500"
                                 style={{ height: trendChartHeight }}>
                                 <h2 className="text-lg font-bold text-brand-primary mb-4 flex items-center gap-2">
-                                    <TrendingUp className="h-5 w-5" /> Mes Consignado
-                                    <button onClick={() => setExpandTrendChart(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-brand-primary to-blue-600 text-white text-xs font-bold shadow-md shadow-brand-primary/30 hover:shadow-lg hover:shadow-brand-primary/40 hover:scale-105 active:scale-95 transition-all duration-200 print:hidden" title="Ampliar y analizar">
+                                    <TrendingUp className="h-5 w-5" /> Ahorro por mes de la cuota
+                                    <button onClick={() => setExpandTrendChart(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-primary hover:bg-brand-dark text-white text-xs font-bold shadow-sm active:scale-95 transition-all duration-200 print:hidden" title="Ampliar y analizar">
                                         <Maximize2 className="h-3.5 w-3.5" />
                                         <span>Ampliar y analizar</span>
                                     </button>
                                 </h2>
-                                <div className="flex-1 min-h-[300px]"><MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={aniosGrafico} selectedYear={selectedYear} /></div>
+                                <div className="flex-1 min-h-[300px]"><MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={aniosGrafico} selectedYear={selectedYear} mesesMarcados={selectedMonths} onMesClick={alternarMes} /></div>
                             </div>
                         </div>
                     )}
@@ -1280,14 +1195,15 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                             { name: `${selectedSocio?.name || ''} ${selectedSocio?.surname1 || ''}`.trim(), customerId: selectedSocio?.customerId }
                         )}
                     >
-                        <MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={aniosGrafico} selectedYear={selectedYear} />
+                        <MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={aniosGrafico} selectedYear={selectedYear} mesesMarcados={selectedMonths} />
                     </ChartExpandModal>
 
                     <div className="flex flex-col lg:flex-row print:block items-start gap-5 min-h-[580px] print:min-h-0 w-full mt-4">
                         <div className="w-full lg:w-72 print:w-full shrink-0 flex flex-col print:block gap-3">
                             <div className="space-y-3 print:space-y-0 print:grid print:grid-cols-3 print:gap-4 print:mb-6">
                                 {cards.map(card => (
-                                    <VerticalStatCard key={card.id} {...card} active={activeCard === card.panel} onClick={() => card.panel && (activeCard === card.panel ? setActiveCard(null) : setActiveCard(card.panel))} />
+                                    <VerticalStatCard key={card.id} {...card} active={!!card.panel && activeCard === card.panel}
+                                        onClick={card.panel ? () => setActiveCard(activeCard === card.panel ? null : card.panel) : undefined} />
                                 ))}
                             </div>
                             <div className="mt-4 mb-2 flex items-center gap-2 px-1 print:mt-6 print:mb-4"><div className="h-px bg-gray-100 print:bg-gray-300 flex-1" /><span className="text-[10px] font-bold text-gray-400 print:text-gray-600 uppercase tracking-widest whitespace-nowrap">Resumen Histórico del Socio</span><div className="h-px bg-gray-100 print:bg-gray-300 flex-1" /></div>
