@@ -1,538 +1,542 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import api from '../../config/api';
-import { notifyUpdate } from '../../utils/sync';
-import {
-    RefreshCw, AlertTriangle, Inbox, Download,
-    Edit, Trash2, DollarSign, Users, Hash, TrendingUp,
-    Filter
-} from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
-import { useUi } from '../../context/UiContext';
 import * as XLSX from 'xlsx';
 import {
-    ResponsiveContainer, BarChart, Bar, XAxis, YAxis,
-    Tooltip, Cell, CartesianGrid
+    ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, CartesianGrid, LabelList,
 } from 'recharts';
+import {
+    RefreshCw, AlertTriangle, Inbox, Download, Edit, Trash2, Users, CalendarCheck, CalendarDays, Calendar,
+    PiggyBank, Ban, ShieldAlert, CheckCircle2, XCircle, HelpCircle, ChevronLeft, ChevronRight, X, Landmark,
+    UserCheck, UserRound, Wallet, BarChart3,
+} from 'lucide-react';
+import api, { apiWithRetry } from '../../config/api';
+import { notifyUpdate } from '../../utils/sync';
+import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
+import { useUi } from '../../context/UiContext';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import MultiSelect from '../../components/ui/MultiSelect';
-import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
+import KpiCard from '../../components/ui/KpiCard';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import { PesosInput } from '../../components/ui/PesosInput';
+import { Button } from '../../components/ui/Button';
+import { Card, CardContent } from '../../components/ui/Card';
+import BarraFiltros, { CampoBusqueda } from '../../components/ui/BarraFiltros';
+import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, EtiquetaBarraPesos, TooltipGrafico, TablaDeDatos } from '../../components/charts/ChartKit';
+import { COLOR_CONCEPTO, ticksBonitos } from '../../utils/graficos';
 import { pesos } from '../../utils/pesos';
+import { hoyISO } from '../../utils/fechas';
+import { cn } from '../../utils/cn';
+import {
+    ACTIVO, DESACTIVADO, REVISIONES, filasAportes, filtrosVacios, cuantosFiltros, filtrarAportes,
+    opcionesFiltros, resumenAportes, porAnio, coberturaDelAnio, anioEnCurso, filaExcel,
+} from '../../utils/aportesIniciales';
 
-// ─── Paleta corporativa ────────────────────────────────────────────────────────
-const BRAND = {
-    primary: '#166534',
-    dark:    '#052e16',
-    light:   '#84cc16',
-    gold:    '#fbbf24',
-    glass:   'rgba(22,101,52,0.08)',
+// Lista de Aportes Iniciales (pedido de Vladi, 15 dic 2026). Las cuentas viven en utils/aportesIniciales.js, con sus
+// pruebas en server/tests/aportesIniciales.test.js: las tarjetas, el gráfico y la tabla salen de las mismas filas.
+
+const AMBAR = COLOR_CONCEPTO.aporte.hex;
+const TAMANOS = [20, 50, 100, 0]; // 0 = todos
+const TODAS_LAS_REVISIONES = REVISIONES.map((r) => r.value);
+
+const ETIQUETA_FILTRO = {
+    socios: 'Socio', estados: 'Estado del aporte', estatusSocio: 'Estatus del socio', anios: 'Año del aporte',
+    bancos: 'Banco', meses: 'Mes de pago', revisar: 'Por revisar', fechas: 'Fecha de pago', valor: 'Valor', busqueda: 'Busca',
 };
 
-// ─── Motion variants ───────────────────────────────────────────────────────────
-const ease = [0.16, 1, 0.3, 1];
-
-const fadeUp = (delay = 0) => ({
-    hidden:  { opacity: 0, y: 24 },
-    visible: { opacity: 1, y: 0, transition: { duration: 0.55, delay, ease } },
-});
-
-const staggerList = {
-    hidden:  {},
-    visible: { transition: { staggerChildren: 0.06, delayChildren: 0.1 } },
+const paginasVisibles = (actual, total) => {
+    const set = new Set([1, total, actual - 1, actual, actual + 1].filter((p) => p >= 1 && p <= total));
+    const lista = [...set].sort((a, b) => a - b);
+    const out = [];
+    lista.forEach((p, i) => { if (i && p - lista[i - 1] > 1) out.push('…'); out.push(p); });
+    return out;
 };
 
-const rowVariant = {
-    hidden:  { opacity: 0, x: -8 },
-    visible: { opacity: 1, x: 0, transition: { duration: 0.3, ease } },
-};
+const contar = (n) => `${Math.round(n)}`;
 
-// ─── TABLE_COLUMNS ─────────────────────────────────────────────────────────────
-const TABLE_COLUMNS = [
-    { key: 'externalId',        label: 'ID',              align: 'center', minWidth: '70px',  mono: true },
-    { key: 'clientCustomerId',  label: 'Cód. Socio',      align: 'center', minWidth: '90px',  mono: true },
-    { key: 'clientName',        label: 'Nombre',          align: 'left',   minWidth: '120px' },
-    { key: 'clientSurname',     label: 'Apellido',        align: 'left',   minWidth: '120px' },
-    { key: 'status',            label: 'Estado',          align: 'center', minWidth: '100px', isStatusBadge: true },
-    { key: 'date',              label: 'Fecha Pago',      align: 'center', minWidth: '110px', isDate: true },
-    { key: 'year',              label: 'Año',             align: 'center', minWidth: '70px' },
-    { key: 'month',             label: 'Mes',             align: 'center', minWidth: '90px' },
-    { key: 'amount',            label: 'Valor',           align: 'right',  minWidth: '120px', isCurrency: true },
-    { key: 'banco',             label: 'Banco',           align: 'left',   minWidth: '110px' },
-    { key: 'numeroTransaccion', label: '# Transacción',   align: 'left',   minWidth: '130px', mono: true },
-    { key: 'origen',            label: 'Cta. Origen',     align: 'left',   minWidth: '150px' },
-    { key: 'actions',           label: '',                align: 'center', minWidth: '72px' },
-];
-
-// ─── Helpers ───────────────────────────────────────────────────────────────────
-// Siempre el formato completo («$1.206.913»), también en el gráfico.
-const fmtCOP = (n) => pesos(n);
-
-const ITEMS_PER_PAGE = 25;
-
-// ─── Sub-components ────────────────────────────────────────────────────────────
-const StatusBadge = ({ value }) => {
-    if (!value) return <span className="text-gray-300 text-xs">—</span>;
-    const n = value.trim().toLowerCase();
-    const ok = ['activo','active','pagado','vigente'].includes(n);
+// ——— Celdas ———
+const EstadoBadge = ({ estado }) => {
+    const ok = estado === ACTIVO;
+    const des = estado === DESACTIVADO;
+    const Icono = ok ? CheckCircle2 : des ? XCircle : HelpCircle;
     return (
-        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wide
-            ${ok ? 'text-emerald-700 bg-emerald-50 ring-1 ring-emerald-200' : 'text-gray-500 bg-gray-100 ring-1 ring-gray-200'}`}>
-            <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${ok ? 'bg-emerald-500 shadow-[0_0_5px_rgba(34,197,94,0.7)]' : 'bg-gray-400'}`} />
-            {value}
+        <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset',
+            ok ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : des ? 'bg-gray-100 text-gray-600 ring-gray-200' : 'bg-amber-50 text-amber-800 ring-amber-200')}>
+            <Icono className="h-3.5 w-3.5" aria-hidden="true" />{estado}
         </span>
     );
 };
 
-const CellValue = ({ col, value, item, onDelete }) => {
-    if (col.key === 'actions') return (
-        <div className="flex justify-center items-center gap-1">
-            <Link to={`/admin/initial-contributions/edit/${item.id}`}
-                className="p-1.5 rounded-lg text-brand-primary/60 hover:text-brand-primary hover:bg-brand-primary/10 transition-all duration-150">
-                <Edit className="h-3.5 w-3.5" />
-            </Link>
-            <button onClick={() => onDelete(item.id)}
-                className="p-1.5 rounded-lg text-red-400/60 hover:text-red-600 hover:bg-red-50 transition-all duration-150">
-                <Trash2 className="h-3.5 w-3.5" />
-            </button>
-        </div>
-    );
-    if (col.isDate) return <span className="text-gray-500 text-xs tabular-nums">{formatDate(value)}</span>;
-    if (col.isStatusBadge) return <StatusBadge value={value} />;
-    if (value === null || value === undefined || value === '') return <span className="text-gray-200">—</span>;
-    if (col.isCurrency) {
-        const n = parseFloat(value);
-        return <span className="font-bold text-gray-900 tabular-nums text-sm">{fmtCOP(n)}</span>;
+const RevisarCelda = ({ fila }) => {
+    if (!fila.revisar.length) {
+        return <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />Bien</span>;
     }
-    if (col.mono) return <span className="text-[11px] font-mono font-semibold text-gray-700">{value}</span>;
-    return <span className="text-gray-700 text-sm">{value}</span>;
-};
-
-// ─── Skeleton ──────────────────────────────────────────────────────────────────
-const Skeleton = ({ className }) => (
-    <div className={`rounded-xl bg-gradient-to-r from-gray-100 via-gray-50 to-gray-100 bg-[length:200%_100%] animate-[shimmer_1.4s_ease-in-out_infinite] ${className}`} />
-);
-
-// ─── Stat Card ─────────────────────────────────────────────────────────────────
-const StatCard = ({ title, value, sub, icon: Icon, gradient, delay }) => (
-    <motion.div
-        variants={fadeUp(delay)}
-        initial="hidden" animate="visible"
-        whileHover={{ y: -4, boxShadow: '0 20px 40px -12px rgba(22,101,52,0.18)' }}
-        className="relative bg-white rounded-2xl border border-gray-100 p-6 overflow-hidden cursor-default transition-shadow duration-300 group">
-
-        {/* Gradient blob */}
-        <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full blur-2xl opacity-15 transition-opacity duration-300 group-hover:opacity-25"
-            style={{ background: gradient }} />
-
-        {/* Accent line top */}
-        <div className="absolute top-0 left-0 right-0 h-0.5 rounded-t-2xl"
-            style={{ background: gradient }} />
-
-        <div className="flex items-start justify-between mb-4 relative">
-            <div className="p-2.5 rounded-xl" style={{ background: `${gradient}20` }}>
-                <Icon className="h-5 w-5" style={{ color: BRAND.primary }} />
-            </div>
-        </div>
-
-        <div className="relative">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-gray-400 mb-1">{title}</p>
-            <p className="text-2xl font-black text-gray-900 tabular-nums leading-none">{value}</p>
-            {sub && <p className="text-xs text-gray-400 mt-1.5">{sub}</p>}
-        </div>
-    </motion.div>
-);
-
-// ─── Custom Bar Tooltip ────────────────────────────────────────────────────────
-const BarTooltip = ({ active, payload, label }) => {
-    if (!active || !payload?.length) return null;
     return (
-        <div className="bg-white/95 backdrop-blur-sm border border-green-100 shadow-2xl shadow-green-900/10 rounded-xl px-4 py-3 pointer-events-none">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">{label}</p>
-            <p className="text-base font-black tabular-nums" style={{ color: BRAND.primary }}>{fmtCOP(payload[0].value)}</p>
+        <div className="flex flex-wrap gap-1">
+            {fila.revisar.map((k) => (
+                <span key={k} title={fila.motivos[k]}
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">
+                    <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                    {REVISIONES.find((r) => r.value === k)?.label || k}
+                </span>
+            ))}
         </div>
     );
 };
 
-// ─── Main ──────────────────────────────────────────────────────────────────────
+const COLUMNAS = [
+    { key: 'idNum', label: 'ID', align: 'center', minWidth: '70px', render: (f) => <span className="font-mono text-[11px] font-semibold text-gray-700">{f.externalId || '—'}</span> },
+    {
+        key: 'socio', label: 'Socio', align: 'left', minWidth: '200px', render: (f) => (
+            <div>
+                <p className="font-semibold text-gray-900">{f.socio}</p>
+                <p className="text-[11px] text-gray-500">{[f.cedula && `C.C. ${f.cedula}`, f.customerId && `Cód. ${f.customerId}`].filter(Boolean).join(' · ') || 'Sin cédula'}</p>
+            </div>
+        ),
+    },
+    { key: 'estado', label: 'Estado', align: 'center', minWidth: '120px', render: (f) => <EstadoBadge estado={f.estado} /> },
+    { key: 'anio', label: 'Año del aporte', align: 'center', minWidth: '90px', render: (f) => <span className="font-bold tabular-nums text-gray-800">{f.anio ?? '—'}</span> },
+    {
+        key: 'fecha', label: 'Fecha de pago', align: 'center', minWidth: '120px', render: (f) => (
+            <span className="text-xs tabular-nums text-gray-600">{f.fecha ? formatDate(f.fecha) : '—'}</span>
+        ),
+    },
+    {
+        key: 'valor', label: 'Valor', align: 'right', minWidth: '130px', render: (f) => (
+            <div className="text-right">
+                <p className="font-bold tabular-nums text-gray-900">{pesos(f.valor)}</p>
+                {f.recargo > 0 && <p className="text-[11px] tabular-nums text-amber-700">Socio ve {pesos(f.neto)}</p>}
+            </div>
+        ),
+    },
+    { key: 'banco', label: 'Banco', align: 'left', minWidth: '120px' },
+    { key: 'transaccion', label: '# Transacción', align: 'left', minWidth: '130px', render: (f) => (f.transaccion ? <span className="font-mono text-[11px] font-semibold text-gray-700">{f.transaccion}</span> : null) },
+    { key: 'origen', label: 'Cta. origen', align: 'left', minWidth: '100px', render: (f) => (f.origen ? <span className="font-mono text-[11px] text-gray-700">{f.origen}</span> : null) },
+    { key: 'nRevisar', label: 'Revisión', align: 'left', minWidth: '170px', render: (f) => <RevisarCelda fila={f} /> },
+];
+
+/** Dos campos en una celda de la barra de filtros (desde–hasta), con la altura de los demás. */
+const Rango = ({ etiqueta, icono: Icono, activo, children }) => (
+    <fieldset className={cn('flex h-11 w-full items-center gap-1.5 rounded-xl border px-2.5',
+        activo ? 'border-brand-primary/40 bg-brand-primary/10' : 'border-emerald-200 bg-emerald-50')}>
+        <legend className="sr-only">{etiqueta}</legend>
+        <Icono className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+        {children}
+    </fieldset>
+);
+const CLASE_CAMPO_RANGO = 'h-8 min-w-0 flex-1 rounded-lg border border-transparent bg-white/70 px-1.5 text-xs font-semibold text-gray-700 outline-none focus:border-brand-primary/40 focus:ring-2 focus:ring-brand-primary/20';
+
 const InitialContributionsListPage = () => {
     const { toast } = useUi();
     const [data, setData] = useState([]);
+    const [socios, setSocios] = useState(null); // null = no se pudo leer el padrón
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [search, setSearch] = useState('');
-    // Selección múltiple: arreglo de años, vacío = todos (components/ui/MultiSelect).
-    const [yearFilter, setYearFilter] = useState([]);
-    const [currentPage, setCurrentPage] = useState(1);
-
-    useEffect(() => { setCurrentPage(1); }, [search, yearFilter]);
-    const limpiar = () => { setSearch(''); setYearFilter([]); setCurrentPage(1); };
+    const [filtros, setFiltros] = useState(filtrosVacios);
+    const [pagina, setPagina] = useState(1);
+    const [porPagina, setPorPagina] = useState(20);
+    const [verPendientes, setVerPendientes] = useState(false);
+    const [borrar, setBorrar] = useState(null);
+    const [borrando, setBorrando] = useState(false);
 
     const fetchData = useCallback(async () => {
         setLoading(true); setError(null);
         try {
-            const res = await api.get('/admin/savings/list?type=Aporte Inicial');
-            if (res.data?.ok) setData(res.data.data);
-            else throw new Error(res.data?.error || 'Respuesta inesperada');
+            const [res, cli] = await Promise.allSettled([
+                apiWithRetry(() => api.get('/admin/savings/list?type=Aporte Inicial')),
+                apiWithRetry(() => api.get('/admin/clients/list')),
+            ]);
+            if (res.status !== 'fulfilled' || !res.value.data?.ok) {
+                throw new Error(res.value?.data?.error || res.reason?.message || 'Respuesta inesperada del servidor');
+            }
+            setData(res.value.data.data || []);
+            setSocios(cli.status === 'fulfilled' && cli.value.data?.ok ? cli.value.data.data || [] : null);
         } catch (e) {
             setError(e.message); setData([]);
         } finally { setLoading(false); }
     }, []);
-
     useEffect(() => { fetchData(); }, [fetchData]);
 
-    const years = useMemo(() => [...new Set(data.map(d => d.year).filter(Boolean))].sort((a,b) => b - a), [data]);
+    const hoy = hoyISO();
+    const filas = useMemo(
+        () => filasAportes(data, { hoy }).map((f) => ({ ...f, idNum: parseInt(f.externalId.replace(/\D/g, ''), 10) || 0, nRevisar: f.revisar.length })),
+        [data, hoy],
+    );
+    const visibles = useMemo(() => filtrarAportes(filas, filtros), [filas, filtros]);
+    const opciones = useMemo(() => opcionesFiltros(filas, filtros), [filas, filtros]);
+    const r = useMemo(() => resumenAportes(visibles), [visibles]);
+    const activos = cuantosFiltros(filtros);
 
-    const filtered = useMemo(() => {
-        let d = data;
-        if (yearFilter.length) d = d.filter(i => yearFilter.map(String).includes(String(i.year)));
-        if (search.trim()) {
-            const t = search.toLowerCase();
-            d = d.filter(i =>
-                i.externalId?.toLowerCase().includes(t) ||
-                i.clientName?.toLowerCase().includes(t) ||
-                i.clientCustomerId?.toLowerCase().includes(t) ||
-                i.banco?.toLowerCase().includes(t) ||
-                i.numeroTransaccion?.toLowerCase().includes(t)
-            );
+    // El gráfico no se recorta con su propio filtro: los años sin marcar se atenúan para poder tocarlos.
+    const datosGrafico = useMemo(() => porAnio(filtrarAportes(filas, filtros, { omitir: ['anios'] })), [filas, filtros]);
+    const { ticks, tope } = ticksBonitos(Math.max(0, ...datosGrafico.map((g) => g.total)));
+
+    // Aportes del año que se está cobrando (o del único año marcado), contra el padrón de socios activos.
+    const anioCobro = filtros.anios.length === 1 && filtros.anios[0] !== 'sin' ? Number(filtros.anios[0]) : anioEnCurso(hoy);
+    const cobertura = useMemo(() => (socios ? coberturaDelAnio(filas, socios, anioCobro) : null), [filas, socios, anioCobro]);
+
+    useEffect(() => { setPagina(1); }, [filtros, porPagina]);
+
+    const ponerFiltro = (k, v) => setFiltros((f) => ({ ...f, [k]: v }));
+    const alternar = (k, valor) => setFiltros((f) => ({
+        ...f, [k]: f[k].includes(valor) ? f[k].filter((x) => x !== valor) : [...f[k], valor],
+    }));
+    const limpiar = () => { setFiltros(filtrosVacios()); setVerPendientes(false); };
+    const soloRevisar = filtros.revisar.length === TODAS_LAS_REVISIONES.length && TODAS_LAS_REVISIONES.every((k) => filtros.revisar.includes(k));
+
+    const chips = useMemo(() => {
+        const out = [];
+        if (filtros.busqueda.trim()) out.push({ clave: 'busqueda', valor: filtros.busqueda, texto: `«${filtros.busqueda.trim()}»` });
+        for (const k of ['socios', 'estados', 'estatusSocio', 'anios', 'bancos', 'meses', 'revisar']) {
+            for (const v of filtros[k]) out.push({ clave: k, valor: v, texto: opciones[k]?.find((o) => o.value === String(v))?.label || String(v) });
         }
-        return d;
-    }, [data, search, yearFilter]);
+        if (filtros.desde || filtros.hasta) {
+            out.push({ clave: 'fechas', texto: `${filtros.desde ? formatDate(filtros.desde) : 'inicio'} a ${filtros.hasta ? formatDate(filtros.hasta) : 'hoy'}` });
+        }
+        if (String(filtros.valorMin).trim() || String(filtros.valorMax).trim()) {
+            const min = String(filtros.valorMin).trim() ? pesos(filtros.valorMin) : '$0';
+            const max = String(filtros.valorMax).trim() ? pesos(filtros.valorMax) : 'sin tope';
+            out.push({ clave: 'valor', texto: `${min} a ${max}` });
+        }
+        return out;
+    }, [filtros, opciones]);
+    const quitarChip = (c) => {
+        if (c.clave === 'busqueda') ponerFiltro('busqueda', '');
+        else if (c.clave === 'fechas') setFiltros((f) => ({ ...f, desde: '', hasta: '' }));
+        else if (c.clave === 'valor') setFiltros((f) => ({ ...f, valorMin: '', valorMax: '' }));
+        else ponerFiltro(c.clave, filtros[c.clave].filter((v) => v !== c.valor));
+    };
 
-    const active = useMemo(() => filtered.filter(i => {
-        if (!i.status) return false;
-        return ['activo','active','pagado','vigente'].includes(i.status.trim().toLowerCase());
-    }), [filtered]);
+    const { sortedData, sortConfig, handleSort } = useSortTable(visibles, 'fecha', 'desc');
+    const totalPages = porPagina ? Math.max(1, Math.ceil(sortedData.length / porPagina)) : 1;
+    const paginaReal = Math.min(pagina, totalPages);
+    const inicio = porPagina ? (paginaReal - 1) * porPagina : 0;
+    const paginados = porPagina ? sortedData.slice(inicio, inicio + porPagina) : sortedData;
+    const desde = sortedData.length ? inicio + 1 : 0;
+    const hasta = inicio + paginados.length;
 
-    const stats = useMemo(() => {
-        const totalAmount = active.reduce((a, c) => a + parseFloat(c.amount || 0), 0);
-        const uniqueClients = new Set(active.map(i => i.clientCustomerId).filter(Boolean)).size;
-        const yearMap = {};
-        active.forEach(i => {
-            const yr = parseInt(i.year);
-            if (!isNaN(yr)) yearMap[yr] = (yearMap[yr] || 0) + parseFloat(i.amount || 0);
-        });
-        const chartData = Object.entries(yearMap)
-            .sort(([a],[b]) => +a - +b)
-            .map(([yr, val]) => ({ yr, val }));
-        // Años con actividad en lo que se está mirando (antes salía de todos los registros y no cambiaba con los filtros).
-        const aniosConActividad = new Set(filtered.map(i => i.year).filter(Boolean)).size;
-        return { totalAmount, uniqueClients, count: active.length, chartData, aniosConActividad };
-    }, [active, filtered]);
-
-    const { sortedData, sortConfig, handleSort } = useSortTable(filtered);
-    const totalPages = Math.max(1, Math.ceil(sortedData.length / ITEMS_PER_PAGE));
-    const pageStartIdx = (currentPage - 1) * ITEMS_PER_PAGE;
-    const paginatedData = sortedData.slice(pageStartIdx, pageStartIdx + ITEMS_PER_PAGE);
-
-    const handleDelete = async (id) => {
-        if (!window.confirm('¿Eliminar este aporte? No se puede deshacer.')) return;
+    const confirmarBorrado = async () => {
+        if (!borrar) return;
+        setBorrando(true);
         try {
-            await api.delete(`/admin/savings/${id}`);
+            await api.delete(`/admin/savings/${borrar.id}`);
             toast.success('Aporte eliminado');
             notifyUpdate('savings');
+            setBorrar(null);
             fetchData();
-        } catch (e) { toast.error('Error: ' + (e.response?.data?.error || e.message)); }
+        } catch (e) {
+            toast.error('No se pudo eliminar: ' + (e.response?.data?.error || e.message));
+        } finally { setBorrando(false); }
     };
 
     const handleExport = () => {
-        if (!filtered.length) { toast.error('Sin datos para exportar.'); return; }
-        const ws = XLSX.utils.json_to_sheet(filtered.map(s => ({
-            'ID': s.externalId, 'Cód. Socio': s.clientCustomerId,
-            'Nombre': s.clientName, 'Apellido': s.clientSurname,
-            'Estado': s.status, 'Fecha': formatDate(s.date),
-            'Año': s.year, 'Mes': s.month, 'Valor ($)': s.amount,
-            'Banco': s.banco, '# Transacción': s.numeroTransaccion, 'Origen': s.origen
-        })));
-        darFormatoPesos(ws, ['Valor ($)']);
+        if (!visibles.length) { toast.error('Sin datos para exportar.'); return; }
+        const ws = XLSX.utils.json_to_sheet(sortedData.map(filaExcel));
+        darFormatoPesos(ws, ['Valor ($)', 'Neto para el socio ($)', 'Recargo heredado ($)']);
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Aportes Iniciales');
-        XLSX.writeFile(wb, `Aportes_Iniciales_${new Date().toISOString().slice(0,10)}.xlsx`);
+        XLSX.writeFile(wb, `Aportes_Iniciales_${hoy}.xlsx`);
         toast.success('Exportado correctamente');
     };
 
-    // ── Loading state ──────────────────────────────────────────────────────────
-    if (loading) return (
-        <div className="space-y-6 p-1">
-            {/* Hero skeleton */}
-            <div className="rounded-2xl border border-gray-100 p-7 space-y-3"
-                style={{ background: `linear-gradient(135deg, ${BRAND.dark} 0%, ${BRAND.primary} 100%)` }}>
-                <Skeleton className="h-5 w-48 opacity-30" />
-                <Skeleton className="h-8 w-72 opacity-20" />
+    if (loading && !data.length) {
+        return (
+            <div className="space-y-4" aria-busy="true">
+                <div className="h-28 animate-pulse rounded-2xl bg-gray-100" />
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-32 animate-pulse rounded-2xl bg-gray-100" />)}</div>
+                <div className="h-72 animate-pulse rounded-2xl bg-gray-100" />
             </div>
-            <div className="grid gap-4 md:grid-cols-3">
-                {[0,1,2].map(i => (
-                    <div key={i} className="bg-white rounded-2xl border border-gray-100 p-6 space-y-4">
-                        <Skeleton className="h-10 w-10 rounded-xl" />
-                        <Skeleton className="h-3 w-24" />
-                        <Skeleton className="h-7 w-32" />
-                    </div>
-                ))}
-            </div>
-            <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-                {[...Array(7)].map((_,i) => (
-                    <div key={i} className={`flex items-center gap-4 px-6 py-3.5 ${i%2===0 ? 'bg-white' : 'bg-gray-50/50'}`}>
-                        <Skeleton className="h-3.5 w-12" />
-                        <Skeleton className="h-3.5 flex-1" />
-                        <Skeleton className="h-3.5 w-20" />
-                        <Skeleton className="h-5 w-16 rounded-full" />
-                        <Skeleton className="h-3.5 w-24" />
-                    </div>
-                ))}
-            </div>
-        </div>
-    );
+        );
+    }
 
-    // ── Error state ────────────────────────────────────────────────────────────
-    if (error) return (
-        <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }}
-            className="flex flex-col items-center justify-center py-24 gap-5">
-            <div className="w-16 h-16 rounded-2xl bg-red-50 flex items-center justify-center">
-                <AlertTriangle className="h-7 w-7 text-red-400" />
+    if (error) {
+        return (
+            <div className="flex flex-col items-center justify-center gap-5 py-24">
+                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50"><AlertTriangle className="h-7 w-7 text-red-500" /></div>
+                <div className="text-center">
+                    <h3 className="font-bold text-gray-900">No se pudo cargar la información</h3>
+                    <p className="mt-1 max-w-sm text-sm text-gray-500">{error}</p>
+                </div>
+                <Button onClick={fetchData}><RefreshCw className="mr-2 h-4 w-4" /> Reintentar</Button>
             </div>
-            <div className="text-center">
-                <h3 className="font-bold text-gray-900">No se pudo cargar la información</h3>
-                <p className="text-sm text-gray-400 mt-1 max-w-sm">{error}</p>
-            </div>
-            <motion.button whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }}
-                onClick={fetchData}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold text-white"
-                style={{ background: `linear-gradient(135deg, ${BRAND.primary}, ${BRAND.dark})` }}>
-                <RefreshCw className="h-4 w-4" /> Reintentar
-            </motion.button>
-        </motion.div>
-    );
-
-    // ── Main ───────────────────────────────────────────────────────────────────
-    const BAR_COLORS = [BRAND.light, BRAND.primary, BRAND.dark, BRAND.gold, '#10b981'];
+        );
+    }
 
     return (
-        <div className="space-y-6">
-
-            {/* ══════════════════════════════════════════════════════
-                FILTROS — arriba de todo: las cifras, las tarjetas, la
-                gráfica y la tabla salen de las filas filtradas
-            ══════════════════════════════════════════════════════ */}
+        <div className="space-y-5">
+            {/* Todos los filtros en una barra, arriba: tarjetas, gráfico y tabla salen de las filas filtradas. */}
             <BarraFiltros
-                activos={contarFiltros(search, yearFilter)}
+                activos={activos}
                 onLimpiar={limpiar}
-                nota={`${filtered.length} de ${data.length} registros`}
-                acciones={<>
-                    <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
-                        onClick={handleExport}
-                        className="flex items-center gap-2 px-4 h-9 rounded-xl text-sm font-bold bg-brand-primary hover:bg-brand-dark text-white transition-colors">
-                        <Download className="h-4 w-4" /> Exportar
-                    </motion.button>
-                    <motion.button whileHover={{ rotate: 180 }} transition={{ duration: 0.4 }}
-                        onClick={fetchData} title="Recargar"
-                        className="h-9 px-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors">
-                        <RefreshCw className="h-4 w-4" />
-                    </motion.button>
-                </>}
+                className="relative z-40"
+                nota={`${visibles.length} de ${filas.length} aportes`}
+                acciones={(
+                    <>
+                        <Button variant="secondary" onClick={handleExport} title="Exportar a Excel los aportes filtrados" className="h-9 px-3">
+                            <Download className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Exportar</span>
+                        </Button>
+                        <Button variant="ghost" onClick={fetchData} title="Recargar datos" aria-label="Recargar datos" className="h-9 px-2.5">
+                            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
+                        </Button>
+                    </>
+                )}
             >
-                <CampoBusqueda value={search} onChange={setSearch} placeholder="Nombre, ID, banco…" label="Buscar aporte inicial" />
-                <MultiSelect label="Año" icon={Filter} selected={yearFilter} onChange={setYearFilter}
-                    options={years.map(y => ({ value: String(y), label: String(y) }))} />
+                <CampoBusqueda value={filtros.busqueda} onChange={(v) => ponerFiltro('busqueda', v)} placeholder="Socio, cédula, ID, banco, # transacción…" label="Buscar aporte" />
+                <MultiSelect label="Socio" icon={UserRound} options={opciones.socios} selected={filtros.socios.map(String)} onChange={(v) => ponerFiltro('socios', v)} searchable />
+                <MultiSelect label="Estado del aporte" icon={CheckCircle2} options={opciones.estados} selected={filtros.estados} onChange={(v) => ponerFiltro('estados', v)} />
+                <MultiSelect label="Estatus del socio" icon={UserCheck} options={opciones.estatusSocio} selected={filtros.estatusSocio} onChange={(v) => ponerFiltro('estatusSocio', v)} />
+                <MultiSelect label="Año del aporte" icon={CalendarDays} options={opciones.anios} selected={filtros.anios.map(String)} onChange={(v) => ponerFiltro('anios', v)} />
+                <MultiSelect label="Mes de pago" icon={CalendarCheck} options={opciones.meses} selected={filtros.meses.map(String)} onChange={(v) => ponerFiltro('meses', v)} />
+                <MultiSelect label="Banco" icon={Landmark} options={opciones.bancos} selected={filtros.bancos} onChange={(v) => ponerFiltro('bancos', v)} searchable={opciones.bancos.length > 8} />
+                <MultiSelect label="Por revisar" icon={ShieldAlert} options={opciones.revisar} selected={filtros.revisar} onChange={(v) => ponerFiltro('revisar', v)} />
+                <Rango etiqueta="Fecha de pago, desde y hasta" icono={Calendar} activo={!!(filtros.desde || filtros.hasta)}>
+                    <input type="date" aria-label="Pagado desde" value={filtros.desde} max={filtros.hasta || undefined}
+                        onChange={(e) => ponerFiltro('desde', e.target.value)} className={CLASE_CAMPO_RANGO} />
+                    <span className="text-xs text-gray-400" aria-hidden="true">a</span>
+                    <input type="date" aria-label="Pagado hasta" value={filtros.hasta} min={filtros.desde || undefined}
+                        onChange={(e) => ponerFiltro('hasta', e.target.value)} className={CLASE_CAMPO_RANGO} />
+                </Rango>
+                <Rango etiqueta="Valor, mínimo y máximo" icono={Wallet} activo={!!(String(filtros.valorMin).trim() || String(filtros.valorMax).trim())}>
+                    <PesosInput as="input" aria-label="Valor mínimo" placeholder="Mínimo" value={filtros.valorMin}
+                        onChange={(e) => ponerFiltro('valorMin', e.target.value)} className={CLASE_CAMPO_RANGO} />
+                    <span className="text-xs text-gray-400" aria-hidden="true">a</span>
+                    <PesosInput as="input" aria-label="Valor máximo" placeholder="Máximo" value={filtros.valorMax}
+                        onChange={(e) => ponerFiltro('valorMax', e.target.value)} className={CLASE_CAMPO_RANGO} />
+                </Rango>
             </BarraFiltros>
 
-            {/* ══════════════════════════════════════════════════════
-                BARRA DE CIFRAS
-            ══════════════════════════════════════════════════════ */}
-            {/* Era un segundo hero en degradado, apilado justo debajo del
-                encabezado de presentación del layout: dos bandas verdes con el
-                mismo título. Pasa a barra clara con las cifras (las acciones
-                Exportar/Recargar viven ahora en la barra de filtros). */}
-            <motion.div variants={fadeUp(0)} initial="hidden" animate="visible"
-                className="relative overflow-hidden rounded-2xl bg-white border border-gray-200 shadow-sm p-4 sm:p-5 text-gray-800">
-
-                <div className="relative flex items-start justify-between">
-                    <div>
-                        <p className="text-sm text-gray-600">
-                            <b className="text-gray-900">{stats.count}</b> registros activos ·{' '}
-                            <span className="text-brand-primary font-bold">{fmtCOP(stats.totalAmount)} en total</span>
-                        </p>
-                    </div>
-
-                </div>
-
-                {/* Mini stats bar */}
-                <div className="relative mt-5 flex items-center gap-6 flex-wrap">
-                    {[
-                        { label: 'Socios únicos', val: stats.uniqueClients },
-                        { label: 'Registros filtrados', val: filtered.length },
-                        { label: 'Años con actividad', val: stats.aniosConActividad },
-                    ].map((s, i) => (
-                        <div key={i} className="flex items-center gap-2">
-                            <span className="text-lg font-black tabular-nums text-gray-900">{s.val}</span>
-                            <span className="text-gray-500 text-xs">{s.label}</span>
-                            {i < 2 && <span className="text-gray-300 text-xs">·</span>}
-                        </div>
+            {chips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2" aria-label="Filtros puestos">
+                    {chips.map((c) => (
+                        <button key={`${c.clave}-${c.valor ?? ''}`} type="button" onClick={() => quitarChip(c)}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-brand-primary/10 px-3 py-1 text-xs font-semibold text-brand-dark ring-1 ring-inset ring-brand-primary/25 hover:bg-brand-primary/20"
+                            aria-label={`Quitar filtro ${ETIQUETA_FILTRO[c.clave]}: ${c.texto}`}>
+                            <span className="text-brand-primary/80">{ETIQUETA_FILTRO[c.clave]}:</span> {c.texto}
+                            <X className="h-3 w-3" aria-hidden="true" />
+                        </button>
                     ))}
                 </div>
-            </motion.div>
+            )}
 
-            {/* ══════════════════════════════════════════════════════
-                STAT CARDS
-            ══════════════════════════════════════════════════════ */}
-            <div className="grid gap-4 md:grid-cols-3">
-                <StatCard delay={0.05} title="Total Aportes" value={fmtCOP(stats.totalAmount)}
-                    sub="Suma de registros activos"
-                    icon={DollarSign} gradient={`linear-gradient(135deg, ${BRAND.primary}, ${BRAND.light})`} />
-                <StatCard delay={0.12} title="Socios" value={stats.uniqueClients}
-                    sub="Con aportes registrados"
-                    icon={Users} gradient={`linear-gradient(135deg, ${BRAND.gold}, #f97316)`} />
-                <StatCard delay={0.19} title="Transacciones" value={stats.count}
-                    sub="Aportes activos totales"
-                    icon={Hash} gradient={`linear-gradient(135deg, #1e40af, #06b6d4)`} />
+            {/* Tarjetas: cuentan los mismos aportes que se ven; las que filtran se marcan al tocarlas. */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+                <KpiCard
+                    title="Total aportado" icon={PiggyBank} color={COLOR_CONCEPTO.aporte.texto}
+                    value={pesos(r.totalActivo)} numero={r.totalActivo} formato={pesos}
+                    description={`${r.activos} ${r.activos === 1 ? 'aporte activo' : 'aportes activos'}, lo que ve cada socio`}
+                    onClick={() => alternar('estados', ACTIVO)} active={filtros.estados.includes(ACTIVO)}
+                />
+                <KpiCard
+                    title="Socios con aporte" icon={Users} color="text-brand-primary"
+                    value={contar(r.socios)} numero={r.socios} formato={contar}
+                    description={r.socios ? `${pesos(r.promedioPorSocio)} en promedio por socio` : 'Ningún aporte activo en lo filtrado'}
+                />
+                <KpiCard
+                    title={`Aportes ${anioCobro}`} icon={CalendarCheck} color="text-emerald-600"
+                    value={cobertura ? `${cobertura.pagaron} de ${cobertura.obligados}` : '—'}
+                    description={cobertura
+                        ? (cobertura.pendientes.length ? `${cobertura.pendientes.length} ${cobertura.pendientes.length === 1 ? 'socio activo' : 'socios activos'} sin aporte. Toca para ver${cobertura.pendientes.length === 1 ? 'lo' : 'los'}.` : 'Todos los socios activos ya aportaron.')
+                        : 'No se pudo leer el padrón de socios.'}
+                    progress={cobertura?.obligados ? cobertura.pagaron / cobertura.obligados : undefined}
+                    onClick={cobertura ? () => setVerPendientes((v) => !v) : undefined} active={verPendientes}
+                />
+                <KpiCard
+                    title="Desactivados" icon={Ban} color="text-gray-600"
+                    value={contar(r.desactivados)} numero={r.desactivados} formato={contar}
+                    description={`${pesos(r.totalDesactivado)} fuera del total`}
+                    onClick={() => alternar('estados', DESACTIVADO)} active={filtros.estados.includes(DESACTIVADO)}
+                />
+                <KpiCard
+                    className="col-span-2 lg:col-span-1"
+                    title="Por revisar" icon={ShieldAlert} color="text-amber-600"
+                    value={contar(r.porRevisar)} numero={r.porRevisar} formato={contar}
+                    description={r.recargos
+                        ? `${r.recargos} con recargo heredado (${pesos(r.totalRecargo)})${r.repetidos ? ` · ${r.repetidos} repetidos` : ''}`
+                        : r.repetidos ? `${r.repetidos} repetidos en el mismo año` : 'Con las reglas del formulario'}
+                    onClick={() => ponerFiltro('revisar', soloRevisar ? [] : TODAS_LAS_REVISIONES)} active={soloRevisar}
+                />
             </div>
 
-            {/* ══════════════════════════════════════════════════════
-                CHART
-            ══════════════════════════════════════════════════════ */}
-            <AnimatePresence>
-                {stats.chartData?.length > 0 && (
-                    <motion.div variants={fadeUp(0.22)} initial="hidden" animate="visible"
-                        className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-                        {/* Chart header */}
-                        <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-50">
-                            <div>
-                                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-gray-400">Evolución histórica</p>
-                                <h3 className="font-bold text-gray-900 mt-0.5">Aportes por Año</h3>
-                            </div>
-                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold"
-                                style={{ background: `${BRAND.primary}12`, color: BRAND.primary }}>
-                                <TrendingUp className="h-3.5 w-3.5" />
-                                Solo activos
-                            </div>
+            {verPendientes && cobertura && (
+                <section aria-label={`Socios activos sin aporte ${anioCobro}`} className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 className="font-bold text-gray-900">Socios activos sin aporte {anioCobro}</h3>
+                            <p className="text-xs text-gray-500">Del padrón de socios activos que ingresaron hasta {anioCobro}. No sigue los demás filtros.</p>
                         </div>
+                        <button type="button" onClick={() => setVerPendientes(false)} aria-label="Cerrar lista"
+                            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-4 w-4" /></button>
+                    </div>
+                    {cobertura.pendientes.length ? (
+                        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            {cobertura.pendientes.map((p) => (
+                                <li key={p.id} className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-sm">
+                                    <HelpCircle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                                    <span className="font-semibold text-gray-800">{p.nombre}</span>
+                                    {p.cedula && <span className="text-xs text-gray-500">C.C. {p.cedula}</span>}
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Todos ya aportaron.</p>
+                    )}
+                </section>
+            )}
 
-                        <div className="px-6 pb-6 pt-4" style={{ height: 220 }}>
-                            <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={stats.chartData} margin={{ top: 12, right: 8, left: -8, bottom: 0 }}
-                                    barCategoryGap="35%">
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
-                                    <XAxis dataKey="yr" axisLine={false} tickLine={false}
-                                        tick={{ fill: '#9ca3af', fontSize: 11, fontWeight: 600 }} />
-                                    <YAxis axisLine={false} tickLine={false}
-                                        tick={{ fill: '#d1d5db', fontSize: 10 }}
-                                        tickFormatter={v => fmtCOP(v, true)} width={80} />
-                                    <Tooltip content={<BarTooltip />} cursor={{ fill: '#f0fdf4', radius: 6 }} />
-                                    <Bar dataKey="val" radius={[8, 8, 0, 0]}>
-                                        {stats.chartData.map((_, i) => (
-                                            <Cell key={i}
-                                                fill={BAR_COLORS[i % BAR_COLORS.length]}
-                                                opacity={0.9} />
-                                        ))}
-                                    </Bar>
-                                </BarChart>
-                            </ResponsiveContainer>
+            {datosGrafico.length > 0 && (
+                <section aria-label="Aportes activos por año" className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
+                    <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <h3 className="flex items-center gap-2 font-bold text-gray-900"><BarChart3 className="h-4 w-4 text-amber-600" aria-hidden="true" />Aportes activos por año</h3>
+                            <p className="text-xs text-gray-500">Toca un año para filtrar la tabla; los demás quedan atenuados.</p>
                         </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                    </div>
+                    <div className="h-64">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={datosGrafico} margin={{ top: 24, right: 8, left: 0, bottom: 0 }}>
+                                <CartesianGrid {...PROPS_GRILLA} />
+                                <XAxis dataKey="etiqueta" {...PROPS_EJE_X} />
+                                <YAxis {...PROPS_EJE_Y} ticks={ticks} domain={[0, tope]} tickFormatter={pesos} />
+                                <Tooltip cursor={{ fill: 'rgba(245,158,11,0.08)' }} content={({ active, payload }) => (active && payload?.length ? (
+                                    <TooltipGrafico titulo={`Año ${payload[0].payload.anio}`} filas={[
+                                        { color: AMBAR, etiqueta: 'Aportado', valor: pesos(payload[0].payload.total) },
+                                        { color: AMBAR, etiqueta: 'Socios', valor: contar(payload[0].payload.socios) },
+                                    ]} />
+                                ) : null)} />
+                                <Bar dataKey="total" barSize={24} radius={[4, 4, 0, 0]} cursor="pointer"
+                                    onClick={(d) => alternar('anios', String(d?.anio ?? d?.payload?.anio))}>
+                                    {datosGrafico.map((g) => {
+                                        const marcado = !filtros.anios.length || filtros.anios.map(String).includes(String(g.anio));
+                                        return <Cell key={g.anio} fill={AMBAR} fillOpacity={marcado ? 1 : 0.3} />;
+                                    })}
+                                    <LabelList dataKey="total" content={<EtiquetaBarraPesos cuantos={datosGrafico.length} />} />
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                    <TablaDeDatos
+                        columnas={[{ clave: 'anio', etiqueta: 'Año' }, { clave: 'total', etiqueta: 'Aportado', alinear: 'der' }, { clave: 'socios', etiqueta: 'Socios', alinear: 'der' }, { clave: 'registros', etiqueta: 'Aportes', alinear: 'der' }]}
+                        filas={datosGrafico.map((g) => ({ anio: g.anio, total: pesos(g.total), socios: g.socios, registros: g.registros }))}
+                    />
+                </section>
+            )}
 
-            {/* ══════════════════════════════════════════════════════
-                TABLE
-            ══════════════════════════════════════════════════════ */}
-            <AnimatePresence mode="wait">
-                {filtered.length === 0 ? (
-                    <motion.div key="empty"
-                        initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                        className="flex flex-col items-center gap-4 py-20 bg-white rounded-2xl border border-gray-100">
-                        <div className="w-16 h-16 rounded-2xl flex items-center justify-center"
-                            style={{ background: `${BRAND.primary}10` }}>
-                            <Inbox className="h-7 w-7" style={{ color: BRAND.primary }} />
-                        </div>
-                        <div className="text-center">
-                            <p className="font-semibold text-gray-700">Sin resultados</p>
-                            <p className="text-sm text-gray-400 mt-0.5">Prueba con otro término de búsqueda o filtra por año</p>
-                        </div>
-                        {(search || yearFilter.length > 0) && (
-                            <button onClick={limpiar}
-                                className="text-sm font-semibold text-brand-primary hover:underline">
-                                Limpiar filtros
-                            </button>
-                        )}
-                    </motion.div>
-                ) : (
-                    <motion.div key="table"
-                        initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-                        className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+            {visibles.length === 0 ? (
+                <Card>
+                    <CardContent className="p-12 text-center">
+                        <div className="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-full bg-gray-100"><Inbox className="h-8 w-8 text-gray-400" /></div>
+                        <h3 className="mb-1 text-lg font-semibold text-gray-900">Sin aportes para mostrar</h3>
+                        <p className="text-sm text-gray-500">{activos > 0 ? 'Ningún aporte cumple todos los filtros puestos.' : 'Todavía no hay aportes registrados.'}</p>
+                        {activos > 0 && <Button variant="ghost" onClick={limpiar} className="mt-4 text-brand-primary hover:text-brand-dark">Quitar los filtros</Button>}
+                    </CardContent>
+                </Card>
+            ) : (
+                <section aria-label="Tabla de aportes iniciales" className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
+                        <p className="text-sm text-gray-600">
+                            Mostrando <span className="font-bold tabular-nums text-gray-900">{desde}–{hasta}</span> de <span className="font-bold tabular-nums text-gray-900">{sortedData.length}</span> aportes.
+                        </p>
+                        <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+                            Por página
+                            <select value={porPagina} onChange={(e) => setPorPagina(Number(e.target.value))}
+                                className="h-9 rounded-xl border border-gray-200 bg-white px-2 text-xs font-bold text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40">
+                                {TAMANOS.map((n) => <option key={n} value={n}>{n || 'Todos'}</option>)}
+                            </select>
+                        </label>
+                    </div>
 
-                        {/* Table container */}
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
-                                <thead>
-                                    <tr>
-                                        {TABLE_COLUMNS.map((col) => (
-                                            <th key={col.key}
-                                                onClick={col.key === 'actions' ? undefined : () => handleSort(col.key)}
-                                                style={{ textAlign: col.align, minWidth: col.minWidth }}
-                                                className={`px-4 py-3.5 text-[10px] font-black uppercase tracking-[0.1em]
-                                                           text-gray-400 bg-gray-50/70 border-b border-gray-100
-                                                           select-none transition-colors first:pl-6 last:pr-6
-                                                           ${col.key === 'actions' ? '' : 'cursor-pointer hover:text-brand-primary'}`}>
-                                                <span className="inline-flex items-center gap-1">
-                                                    {col.label}
-                                                    {col.label && <SortIcon colKey={col.key} sortConfig={sortConfig} />}
-                                                </span>
-                                            </th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <motion.tbody variants={staggerList} initial="hidden" animate="visible">
-                                    {paginatedData.map((item, idx) => (
-                                        <motion.tr key={item.id} variants={rowVariant}
-                                            className={`border-b border-gray-50 last:border-0 transition-colors duration-100 group
-                                                ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/30'}
-                                                hover:bg-green-50/40`}>
-                                            {TABLE_COLUMNS.map(col => (
-                                                <td key={col.key}
-                                                    style={{ textAlign: col.align, minWidth: col.minWidth }}
-                                                    className="px-4 py-3 first:pl-6 last:pr-6">
-                                                    <CellValue col={col} value={item[col.key]} item={item} onDelete={handleDelete} />
-                                                </td>
-                                            ))}
-                                        </motion.tr>
+                    <div className="max-h-[70vh] overflow-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr>
+                                    {COLUMNAS.map((col) => (
+                                        <th key={col.key} scope="col"
+                                            aria-sort={sortConfig.key === col.key ? (sortConfig.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                                            className={cn('sticky top-0 z-10 bg-brand-primary p-0 text-xs font-bold text-white', col.key === 'socio' && 'left-0 z-20')}
+                                            style={{ minWidth: col.minWidth }}>
+                                            <button type="button" onClick={() => handleSort(col.key)}
+                                                className={cn('flex w-full items-center gap-1 px-3 py-3 transition-colors hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-gold',
+                                                    col.align === 'center' ? 'justify-center' : col.align === 'right' ? 'justify-end' : 'justify-start')}>
+                                                {col.label}<SortIcon colKey={col.key} sortConfig={sortConfig} />
+                                            </button>
+                                        </th>
                                     ))}
-                                </motion.tbody>
-                            </table>
-                        </div>
+                                    <th scope="col" className="sticky top-0 z-10 bg-brand-primary px-3 py-3 text-center text-xs font-bold text-white" style={{ minWidth: '80px' }}>
+                                        <span className="sr-only">Acciones</span>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {paginados.map((f, i) => (
+                                    <tr key={f.id ?? f.externalId} className={cn('group transition-colors hover:bg-amber-50/60', i % 2 ? 'bg-gray-50' : 'bg-white')}>
+                                        {COLUMNAS.map((col) => (
+                                            <td key={col.key}
+                                                className={cn('px-3 py-2.5 align-middle',
+                                                    col.align === 'center' ? 'text-center' : col.align === 'right' ? 'text-right' : 'text-left',
+                                                    col.key === 'socio' && cn('sticky left-0 z-[1] border-l-4 border-transparent group-hover:border-amber-500', i % 2 ? 'bg-gray-50' : 'bg-white'))}
+                                                style={{ minWidth: col.minWidth }}>
+                                                {col.render ? (col.render(f) ?? <span className="text-xs text-gray-300">—</span>)
+                                                    : (f[col.key] ? <span className="text-gray-700">{f[col.key]}</span> : <span className="text-xs text-gray-300">—</span>)}
+                                            </td>
+                                        ))}
+                                        <td className="px-3 text-center">
+                                            <div className="flex items-center justify-center gap-1">
+                                                <Link to={`/admin/initial-contributions/edit/${f.id}`} aria-label={`Editar aporte ${f.externalId} de ${f.socio}`} title="Editar"
+                                                    className="rounded-lg p-1.5 text-brand-primary/70 transition-colors hover:bg-brand-primary/10 hover:text-brand-primary">
+                                                    <Edit className="h-4 w-4" />
+                                                </Link>
+                                                <button type="button" onClick={() => setBorrar(f)} aria-label={`Eliminar aporte ${f.externalId} de ${f.socio}`} title="Eliminar"
+                                                    className="rounded-lg p-1.5 text-red-400 transition-colors hover:bg-red-50 hover:text-red-600">
+                                                    <Trash2 className="h-4 w-4" />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                            <tfoot>
+                                <tr className="border-t-2 border-gray-200 bg-amber-50/60 text-sm">
+                                    <td colSpan={5} className="px-3 py-2.5 text-right font-semibold text-gray-600">Total activo de lo filtrado</td>
+                                    <td className="px-3 py-2.5 text-right font-black tabular-nums text-gray-900">{pesos(r.totalActivo)}</td>
+                                    <td colSpan={COLUMNAS.length - 5} />
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
 
-                        {/* Table footer */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5 border-t border-gray-50 bg-gray-50/40">
-                            <p className="text-[11px] text-gray-400 font-medium">
-                                Mostrando <span className="font-bold text-gray-700">{pageStartIdx + 1}–{Math.min(pageStartIdx + ITEMS_PER_PAGE, sortedData.length)}</span> de <span className="font-bold text-gray-700">{sortedData.length}</span> registros
-                            </p>
-                            {totalPages > 1 && (
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                                        disabled={currentPage === 1}
-                                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-500 hover:bg-gray-100 disabled:opacity-40 disabled:hover:bg-transparent transition-colors">
-                                        Anterior
-                                    </button>
-                                    <span className="text-[11px] text-gray-500 font-medium">
-                                        Página <span className="font-bold" style={{ color: BRAND.primary }}>{currentPage}</span> de {totalPages}
-                                    </span>
-                                    <button
-                                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                                        disabled={currentPage === totalPages}
-                                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-500 hover:bg-gray-100 disabled:opacity-40 disabled:hover:bg-transparent transition-colors">
-                                        Siguiente
-                                    </button>
-                                </div>
-                            )}
-                            <div className="flex items-center gap-2">
-                                <span className="text-[11px] text-gray-400">Total activos:</span>
-                                <span className="text-sm font-black tabular-nums" style={{ color: BRAND.primary }}>
-                                    {fmtCOP(stats.totalAmount)}
-                                </span>
-                            </div>
-                        </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                    {totalPages > 1 && (
+                        <nav aria-label="Páginas" className="flex flex-wrap items-center justify-center gap-1.5 border-t border-gray-100 px-4 py-3">
+                            <button type="button" onClick={() => setPagina(Math.max(1, paginaReal - 1))} disabled={paginaReal === 1}
+                                className="inline-flex h-9 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-brand-primary ring-1 ring-inset ring-brand-primary/25 hover:bg-brand-primary/10 disabled:text-gray-300 disabled:ring-gray-200">
+                                <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Anterior
+                            </button>
+                            {paginasVisibles(paginaReal, totalPages).map((p, i) => (p === '…' ? (
+                                <span key={`e${i}`} className="px-1 text-gray-400">…</span>
+                            ) : (
+                                <button key={p} type="button" onClick={() => setPagina(p)} aria-current={p === paginaReal ? 'page' : undefined}
+                                    className={cn('h-9 min-w-[2.25rem] rounded-xl px-2 text-sm font-bold tabular-nums transition-colors',
+                                        p === paginaReal ? 'bg-brand-primary text-white shadow-sm' : 'text-gray-700 hover:bg-brand-primary/10')}>
+                                    {p}
+                                </button>
+                            )))}
+                            <button type="button" onClick={() => setPagina(Math.min(totalPages, paginaReal + 1))} disabled={paginaReal === totalPages}
+                                className="inline-flex h-9 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-brand-primary ring-1 ring-inset ring-brand-primary/25 hover:bg-brand-primary/10 disabled:text-gray-300 disabled:ring-gray-200">
+                                Siguiente <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                        </nav>
+                    )}
+                </section>
+            )}
+
+            <ConfirmDialog
+                open={!!borrar}
+                title="Eliminar aporte"
+                message={borrar ? `Se eliminará el aporte ${borrar.externalId || ''} de ${borrar.socio} por ${pesos(borrar.valor)}${borrar.anio ? ` (año ${borrar.anio})` : ''}. No se puede deshacer.` : ''}
+                confirmLabel="Eliminar"
+                variant="danger"
+                loading={borrando}
+                onConfirm={confirmarBorrado}
+                onClose={() => !borrando && setBorrar(null)}
+            />
         </div>
     );
 };
