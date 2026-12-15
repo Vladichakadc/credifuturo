@@ -144,7 +144,25 @@ async function saldoDelSocio(clientId, opciones = {}) {
     return saldoAhorro(filas, opciones);
 }
 
+/**
+ * El año de la CUOTA que manda el formulario «Registrar Nuevo Ahorro» en `year` («Año Pago»).
+ * Se escribe a mano porque un socio puede pagar en 2026 la cuota de 2027.
+ *   · null  → no vino (API, importaciones): quien llama usa el año de la fecha de pago.
+ *   · false → vino pero no es un año entero entre 2000 y 2100: la ruta responde 400.
+ *   · n     → el año.
+ * Debe aceptar lo mismo que `anioCuotaValido` del cliente (utils/savingsCalculations.js).
+ */
+function anioCuotaDelCuerpo(body) {
+    const v = body ? body.year : undefined;
+    if (v === undefined || v === null || String(v).trim() === '') return null;
+    const texto = String(v).trim();
+    if (!/^\d{4}$/.test(texto)) return false;
+    const n = parseInt(texto, 10);
+    return n >= 2000 && n <= 2100 ? n : false;
+}
+
 module.exports = {
+    anioCuotaDelCuerpo,
     normalizarEstado, mismoEstado, ESTADO_DEVOLUCION_ANUAL, esDevolucionAhorrosAnuales,
     ESTADO_SALDO_A_FAVOR, esAbonoSaldoAFavor, netoDe, saldoAhorro,
     siguienteIdVm, proximoIdVm, saldoDelSocio,

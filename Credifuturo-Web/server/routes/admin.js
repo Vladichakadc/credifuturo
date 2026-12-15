@@ -514,6 +514,20 @@ const NO_ES_APORTE_INICIAL = () => {
     return { [Op.or]: [{ [Op.ne]: 'Aporte Inicial' }, { [Op.is]: null }] };
 };
 
+// Filas cuyo período ACREDITADO es ese año: `anioAbonado`, o `year` en las filas viejas que no
+// lo traen. Así «ya pagó este mes» mira la cuota (enero de 2027) y no el año en que se consignó
+// (diciembre de 2026). Mismo criterio que `anioDeLaCuota` del cliente.
+const MISMO_ANIO_DE_CUOTA = (anio) => {
+    const { Op } = require('sequelize');
+    return {
+        [Op.or]: [
+            { anioAbonado: anio },
+            { [Op.and]: [{ [Op.or]: [{ anioAbonado: null }, { anioAbonado: 0 }] }, { year: anio }] },
+        ],
+    };
+};
+const { anioCuotaDelCuerpo } = ahorros;
+
 // ── Movimientos de concepto vs. abonos del socio ──────────────────────
 //
 // En la tabla de ahorros conviven dos cosas distintas. Un ABONO es plata que
@@ -2596,7 +2610,14 @@ router.post('/savings', async (req, res) => {
         if (mesAbonadoNum < 1 || mesAbonadoNum > 12) {
             return res.status(400).json({ error: 'El mes abonado debe estar entre 1 (enero) y 12 (diciembre).' });
         }
-        const anioAbonadoReq = parseInt(req.body.anioAbonado) || anio;
+        // «Año Pago» del formulario = año de la CUOTA, escrito a mano: un socio puede pagar en 2026
+        // la cuota de 2027. Si viene, manda sobre el año de la fecha; si no (API, importaciones),
+        // se usa el año de «Fecha Pago» como siempre.
+        const anioCuotaBody = anioCuotaDelCuerpo(req.body);
+        if (anioCuotaBody === false) {
+            return res.status(400).json({ error: 'El año de pago debe ser un año entre 2000 y 2100.' });
+        }
+        const anioAbonadoReq = parseInt(req.body.anioAbonado) || anioCuotaBody || anio;
         if (anioAbonadoReq < 2000 || anioAbonadoReq > 2100) {
             return res.status(400).json({ error: 'El año abonado debe estar entre 2000 y 2100.' });
         }
@@ -2639,11 +2660,12 @@ router.post('/savings', async (req, res) => {
         const clientIdForCheck = parseInt(req.body.clientId);
         let isPagoAdicionalMesActual = false;
 
-        if (clientIdForCheck && mesTextoBody && anio) {
+        if (clientIdForCheck && mesTextoBody && anioAbonadoReq) {
             const existePagoMesActual = await Saving.findOne({
                 where: {
                     clientId: clientIdForCheck,
-                    year: anio,
+                    // Mismo período ACREDITADO (mes + año de la cuota), no el año de la fecha.
+                    ...MISMO_ANIO_DE_CUOTA(anioAbonadoReq),
                     month: { [Op.like]: mesTextoBody },
                     type: NO_ES_APORTE_INICIAL(),
                     // Solo un abono cuenta como "ya pagó este mes".
@@ -2652,7 +2674,7 @@ router.post('/savings', async (req, res) => {
             });
             isPagoAdicionalMesActual = !!existePagoMesActual;
             if (isPagoAdicionalMesActual) {
-                console.log(`✅ Pago adicional detectado: socio ${clientIdForCheck} ya pagó ${mesTextoBody} ${anio} (ID: ${existePagoMesActual.externalId}). Sin penalización.`);
+                console.log(`✅ Pago adicional detectado: socio ${clientIdForCheck} ya pagó ${mesTextoBody} ${anioAbonadoReq} (ID: ${existePagoMesActual.externalId}). Sin penalización.`);
             }
         }
 
@@ -2761,7 +2783,9 @@ router.post('/savings', async (req, res) => {
             saldoDescuento = { antes, descuento: -monto, despues: antes + monto };
         }
 
-        const finalYear = parseNum(anio);
+        // `year` («Año pago» de las listas y filtros) es el año de la cuota cuando el formulario lo
+        // manda; si no, el de la fecha de pago, como antes.
+        const finalYear = anioCuotaBody || parseNum(anio);
         const finalMonthInt = parseNum(req.body.monthInt) || parseNum(mesAbonadoNum);
         const finalMesAbonado = parseNum(mesAbonadoNum);
         const finalAnioAbonado = parseNum(req.body.anioAbonado, finalYear);
@@ -2892,7 +2916,11 @@ router.put('/savings/:id', async (req, res) => {
         if (mesAbonadoNum < 1 || mesAbonadoNum > 12) {
             return res.status(400).json({ error: 'El mes abonado debe estar entre 1 (enero) y 12 (diciembre).' });
         }
-        const anioAbonadoReq = parseInt(req.body.anioAbonado) || saving.anioAbonado || anio;
+        const anioCuotaBody = anioCuotaDelCuerpo(req.body);
+        if (anioCuotaBody === false) {
+            return res.status(400).json({ error: 'El año de pago debe ser un año entre 2000 y 2100.' });
+        }
+        const anioAbonadoReq = parseInt(req.body.anioAbonado) || anioCuotaBody || saving.anioAbonado || anio;
         if (anioAbonadoReq < 2000 || anioAbonadoReq > 2100) {
             return res.status(400).json({ error: 'El año abonado debe estar entre 2000 y 2100.' });
         }
@@ -2920,11 +2948,11 @@ router.put('/savings/:id', async (req, res) => {
         const clientIdForCheck = req.body.clientId !== undefined ? parseInt(req.body.clientId) : saving.clientId;
         let isPagoAdicionalMesActual = false;
 
-        if (clientIdForCheck && mesTextoForCheck && anio) {
+        if (clientIdForCheck && mesTextoForCheck && anioAbonadoReq) {
             const existePagoMesActual = await Saving.findOne({
                 where: {
                     clientId: clientIdForCheck,
-                    year: anio,
+                    ...MISMO_ANIO_DE_CUOTA(anioAbonadoReq),
                     month: { [Op.like]: mesTextoForCheck },
                     type: NO_ES_APORTE_INICIAL(),
                     // Solo un abono cuenta como "ya pagó este mes".
@@ -3013,11 +3041,12 @@ router.put('/savings/:id', async (req, res) => {
         const updateData = {
             clientId: req.body.clientId !== undefined ? parseNum(req.body.clientId) : saving.clientId,
             date: parseStr(fechaPago), // Aseguramos que la fecha de pago se actualice
-            year: parseNum(anio),
+            // Año de la cuota si el formulario lo manda; si no, el de la fecha (como antes).
+            year: anioCuotaBody || parseNum(anio),
             month: req.body.month !== undefined ? parseStr(req.body.month) : saving.month,
             monthInt: req.body.monthInt !== undefined ? parseNum(req.body.monthInt) : (parseNum(mesAbonadoNum) || saving.monthInt),
             mesAbonado: parseNum(mesAbonadoNum),
-            anioAbonado: req.body.anioAbonado !== undefined ? parseNum(req.body.anioAbonado) : (req.body.date ? anio : saving.anioAbonado),
+            anioAbonado: req.body.anioAbonado !== undefined ? parseNum(req.body.anioAbonado) : (anioCuotaBody || (req.body.date ? anio : saving.anioAbonado)),
             penalizacion: parseStr(penalizacion, 'NO'),
             diasPenalizacion: parseNum(diasPenalizacion, 0),
             valorAPenalizar: parseNum(valorAPenalizar, 0),

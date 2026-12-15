@@ -7,7 +7,7 @@ import { Input, Label, FormField } from '../ui/Input';
 // La cabecera de sección salió de aquí a ui/FormSection para que la compartan los dos formularios.
 import { FormSectionHeader as SectionHeader } from '../ui/FormSection';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
-import { MONTH_NAMES, calcularAhorro, autoIncrementId, esDevolucionAhorrosAnuales, calcularDescuento, ESTADOS_DE_CONCEPTO } from '../../utils/savingsCalculations';
+import { MONTH_NAMES, calcularAhorro, autoIncrementId, esDevolucionAhorrosAnuales, calcularDescuento, ESTADOS_DE_CONCEPTO, anioDeLaCuota, anioCuotaValido } from '../../utils/savingsCalculations';
 import { hoyISO } from '../../utils/fechas';
 import { pesos } from '../../utils/pesos';
 import { PesosInput } from '../ui/PesosInput';
@@ -51,6 +51,22 @@ const CajaCifra = ({ etiqueta, valor, tono = 'gris', destacada = false }) => {
     );
 };
 
+// Dice en una línea qué se está registrando cuando la cuota no es del año de la fecha de pago.
+const AvisoPeriodo = ({ anioCuota, anioFecha, mes }) => {
+    if (!anioFecha) return null;
+    if (!anioCuota) {
+        return <p role="alert" className="mt-3 text-xs font-semibold text-red-700">Escribe el Año Pago (de 2000 a 2100).</p>;
+    }
+    if (anioCuota === anioFecha) return null;
+    const adelantado = anioCuota > anioFecha;
+    return (
+        <p role="status" className={`mt-3 text-xs ${adelantado ? 'text-blue-800' : 'text-amber-800'}`}>
+            Se registra la cuota de <strong>{mes} {anioCuota}</strong> pagada en <strong>{anioFecha}</strong>
+            {adelantado ? ' (pago adelantado).' : ' (pago atrasado).'}
+        </p>
+    );
+};
+
 const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, savings, onSaved }) => {
     const { toast } = useUi();
     const [form, setForm] = useState(emptyForm());
@@ -60,6 +76,10 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
     const [idInfo, setIdInfo] = useState(null);
     const [saldoSocio, setSaldoSocio] = useState(null);
     const [cargandoSaldo, setCargandoSaldo] = useState(false);
+    // «Año Pago» es el año de la CUOTA y se escribe a mano: un socio puede pagar en 2026 la cuota de
+    // 2027. Mientras nadie lo toque sigue al año de «Fecha Pago»; en cuanto el administrador lo
+    // escribe, cambiar la fecha ya no lo pisa. Al editar se respeta el año guardado.
+    const [anioEditado, setAnioEditado] = useState(false);
 
     // «Devolución Ahorros Anuales» DESCUENTA del ahorro. Al editar, solo si la fila ya es un descuento
     // (importe negativo): una fila histórica positiva con ese texto se edita como siempre.
@@ -73,7 +93,11 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
         if (isEditing && initialSaving) {
             setForm({
                 ...initialSaving,
-                date: hoyISO(),
+                // Se conserva la fecha de pago guardada (antes se reemplazaba por la de hoy al editar,
+                // lo que cambiaba la fecha y la penalización de la fila sin que nadie lo pidiera).
+                date: initialSaving.date ? String(initialSaving.date).slice(0, 10) : hoyISO(),
+                // El año de la cuota es el período acreditado; las filas viejas sin él usan `year`.
+                year: anioDeLaCuota(initialSaving) ?? new Date().getFullYear(),
                 // Un descuento está guardado en negativo; el formulario trabaja con lo que se descuenta.
                 amount: Number(initialSaving.amount) < 0 && esDevolucionAhorrosAnuales(initialSaving.status)
                     ? Math.abs(Number(initialSaving.amount))
@@ -82,6 +106,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
         } else {
             setForm({ ...emptyForm(), externalId: autoIncrementId(savings, { prefix: 'AM', start: 339 }) });
         }
+        setAnioEditado(Boolean(isEditing && initialSaving));
         setSoporteFile(null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen]);
@@ -108,7 +133,8 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
         const base = calcularAhorro({
             date: form.date,
             month: form.month,
-            anioAbonado: form.anioAbonado,
+            // El período que se acredita es «Mes Pago» + «Año Pago».
+            anioAbonado: form.year,
             amount: form.amount,
             clientId: form.clientId,
             isEditing,
@@ -125,7 +151,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
             };
         }
         return base;
-    }, [isOpen, form.date, form.amount, form.month, form.anioAbonado, form.clientId, form.externalId, isEditing, selectedClient, savings, modoDescuento]);
+    }, [isOpen, form.date, form.amount, form.month, form.year, form.clientId, form.externalId, isEditing, selectedClient, savings, modoDescuento]);
 
     // Al elegir el estado, el Id_VM pasa a ser el siguiente de la serie de ESE estado. Lo calcula el
     // servidor —el mismo que lo asigna al guardar—, no esta lista, que no ve todos los ahorros.
@@ -160,7 +186,8 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
         setForm(prev => {
             const next = {
                 ...prev,
-                year: calculo.year ?? prev.year,
+                // «Año Abonado» refleja «Año Pago» (como «Mes Abonado» refleja «Mes Pago»).
+                anioAbonado: prev.year,
                 mesAbonado: calculo.mesAbonado,
                 penalizacion: calculo.penalizacion,
                 diasPenalizacion: calculo.diasPenalizacion,
@@ -190,6 +217,12 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
             return isNaN(parsed) ? 0 : parsed;
         };
 
+        const anioCuota = anioCuotaValido(form.year);
+        if (!anioCuota) {
+            toast.error('⚠️ El Año Pago debe ser un año de 4 cifras entre 2000 y 2100');
+            return;
+        }
+
         const monto = cleanNumber(form.amount);
         const valorAhorrado = cleanNumber(form.valorAhorrado);
         const valorAPenalizar = cleanNumber(form.valorAPenalizar);
@@ -218,8 +251,10 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
             ...(modoDescuento ? { descuento: true } : {}),
             diasPenalizacion: form.diasPenalizacion ? parseInt(form.diasPenalizacion, 10) : 0,
             mesAbonado: form.mesAbonado ? parseInt(form.mesAbonado, 10) : new Date().getMonth() + 1,
-            anioAbonado: form.anioAbonado ? parseInt(form.anioAbonado, 10) : new Date().getFullYear(),
-            year: form.year ? parseInt(form.year, 10) : new Date().getFullYear(),
+            // Un solo año: el de la cuota. Lo usan la Lista de Ahorros, los filtros por año, las
+            // tarjetas y los extractos; la fecha de pago queda tal cual para el reparto de utilidades.
+            anioAbonado: anioCuota,
+            year: anioCuota,
             monthInt: form.monthInt ? parseInt(form.monthInt, 10) : new Date().getMonth() + 1,
             itemQuantity: form.itemQuantity ? parseInt(form.itemQuantity, 10) : 1
         };
@@ -343,7 +378,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                         <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded-md flex gap-3">
                             <AlertTriangle className="h-5 w-5 text-red-500 flex-shrink-0" />
                             <div>
-                                <h3 className="text-sm font-medium text-red-800">Atención: Sin registros en {form.year}</h3>
+                                <h3 className="text-sm font-medium text-red-800">Atención: Sin registros en {calculo?.anioFecha ?? form.year}</h3>
                                 <div className="mt-2 text-sm text-red-700 space-y-1">
                                     <p><strong>{clientName}</strong> no tiene ahorros registrados en este año.</p>
                                     <p><strong>Meses adeudados:</strong> {dormantInfo.months}</p>
@@ -373,13 +408,32 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                                 <Input
                                     type="date"
                                     value={form.date}
-                                    onChange={(e) => setForm({ ...form, date: e.target.value })}
+                                    onChange={(e) => {
+                                        const fecha = e.target.value;
+                                        const anioFecha = parseInt(String(fecha).slice(0, 4), 10);
+                                        setForm({
+                                            ...form,
+                                            date: fecha,
+                                            // Sugerencia: mientras no se haya escrito a mano, el año sigue a la fecha.
+                                            year: !anioEditado && anioFecha >= 2000 ? anioFecha : form.year,
+                                        });
+                                    }}
                                     required
                                     className="text-gray-800"
                                 />
                             </FormField>
-                            <FormField label="Año Pago (auto)">
-                                <Input value={form.year} readOnly className="bg-white font-mono text-gray-700" />
+                            <FormField label="Año Pago">
+                                <Input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={2000}
+                                    max={2100}
+                                    step={1}
+                                    value={form.year}
+                                    onChange={(e) => { setAnioEditado(true); setForm({ ...form, year: e.target.value }); }}
+                                    required
+                                    className="bg-white font-mono text-gray-800"
+                                />
                             </FormField>
                             <FormField label="Mes Pago">
                                 <select
@@ -392,6 +446,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                                 </select>
                             </FormField>
                         </div>
+                        <AvisoPeriodo anioCuota={anioCuotaValido(form.year)} anioFecha={calculo?.anioFecha} mes={form.month} />
                     </div>
 
                     {/* ——— Cálculo de penalización (automático) ——— */}
@@ -479,13 +534,9 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                             <FormField label="Mes Abonado (#)">
                                 <Input value={form.mesAbonado} readOnly className="bg-white text-gray-700" />
                             </FormField>
-                            <FormField label="Año Abonado">
-                                <Input
-                                    type="number"
-                                    value={form.anioAbonado}
-                                    onChange={(e) => setForm({ ...form, anioAbonado: e.target.value })}
-                                    className="text-gray-800 bg-white"
-                                />
+                            <FormField label="Año Abonado (auto)">
+                                {/* Es el «Año Pago» de arriba: un solo año de la cuota, no dos que puedan diferir. */}
+                                <Input value={form.year} readOnly className="bg-white text-gray-700" />
                             </FormField>
                             <FormField label="Cantidad">
                                 <Input
