@@ -3,21 +3,18 @@ import api from '../../config/api';
 import {
     Users, PiggyBank, BarChart3, CheckCircle, CreditCard,
     AlertTriangle, Database, TrendingUp, Landmark,
-    ChevronRight, ArrowUpRight, Loader2, RefreshCw, X, Search,
-    Clock, ShieldAlert, Coins, Download, Calendar, ChevronDown, Maximize2, Save
+    ChevronRight, Loader2, RefreshCw, X, Search,
+    ShieldAlert, Download, Calendar, ChevronDown, Maximize2
 } from 'lucide-react';
 import MultiSelect from '../../components/ui/MultiSelect';
 import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
-import ChartExpandModal, { analyzeMonthlyTrend, analyzeSavingsComposition } from '../../components/ChartExpandModal';
+import ChartExpandModal, { analyzeMonthlyTrend } from '../../components/ChartExpandModal';
 import { useUi } from '../../context/UiContext';
-import RepartoUtilidadesPage from '../shared/RepartoUtilidadesPage';
 import LoanCapacityWidget from '../../components/admin/LoanCapacityWidget';
 import EstadoPrestamosSection from '../../components/EstadoPrestamosSection';
-import { computeFundProjection } from '../../utils/fundProjection';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
     ResponsiveContainer, Cell, LineChart, Line, LabelList, ReferenceLine,
-    PieChart, Pie
 } from 'recharts';
 import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TooltipGrafico, TablaDeDatos } from '../../components/charts/ChartKit';
 import { COLOR_MARCA, COLOR_CONCEPTO, TEMA_GRAFICO, ticksBonitos } from '../../utils/graficos';
@@ -26,7 +23,7 @@ import {
     MESES_NOMBRE, netoDeAhorro, periodoDeAhorro, estadoDe, filtrarAhorros, crecimientoMismoTramo, tendenciaMensualSocio,
     aniosDeAhorros, resumenAhorros,
 } from '../../utils/gestionAhorros';
-import { useLocation } from 'react-router-dom';
+import { useAniosFondo } from '../../utils/useAniosFondo';
 import { pesos, pesosOGuion } from '../../utils/pesos';
 
 // ─── Shared Components ───────────────────────────────────────────────────────
@@ -210,100 +207,7 @@ const APORTES_COLS = [
     { key: 'origen',            label: 'Desde Cuenta de Ahorros', minW: 180 },
 ];
 
-const FullListModal = ({ title, columns, data, onClose, icon: Icon }) => (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-        <div className="absolute inset-0 bg-gray-900/60 backdrop-blur-sm" onClick={onClose} />
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl overflow-hidden relative z-10 animate-in fade-in zoom-in duration-200 flex flex-col" style={{ maxHeight: '90vh' }}>
-            <div className="px-6 py-4 bg-brand-primary flex items-center justify-between text-white shrink-0 shadow-md z-20">
-                <div className="flex items-center gap-2">
-                    {Icon && <Icon className="h-6 w-6 opacity-90" />}
-                    <h3 className="text-xl font-bold">{title}</h3>
-                </div>
-                <button onClick={onClose} className="p-1.5 hover:bg-white/20 rounded-full transition-colors">
-                    <X className="h-5 w-5" />
-                </button>
-            </div>
-            <div className="overflow-auto flex-1 bg-gray-50/30">
-                <table className="text-xs border-collapse" style={{ minWidth: `${columns.reduce((a, c) => a + c.minW, 0)}px`, width: '100%' }}>
-                    <thead className="sticky top-0 z-10 bg-white border-b-2 border-gray-200 text-gray-700 shadow-sm">
-                        <tr>
-                            {columns.map(col => (
-                                <th key={col.key} style={{ minWidth: col.minW }} className="px-4 py-3.5 text-left font-bold uppercase tracking-wider text-[10px] whitespace-nowrap">
-                                    {col.label}
-                                </th>
-                            ))}
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 bg-white">
-                        {data.map((row, i) => {
-                            let rowClass = 'transition-colors hover:bg-brand-primary/5';
-                            if (row.status === 'Distribucion Intereses Ahorros Mensuales') rowClass = 'transition-colors bg-brand-primary/10 hover:bg-brand-primary/20';
-                            else if (row.status === 'Descuento Total Anual Penalizacion') rowClass = 'transition-colors bg-amber-100 hover:bg-amber-200';
-                            else if (row.status?.trim() === 'Devolucion Total Intereses Ahorros Mensuales' || row.status?.includes('Devolucion Total Intereses')) rowClass = 'transition-colors bg-purple-100 hover:bg-purple-200';
-                            
-                            return (
-                            <tr key={row.id || i} className={rowClass}>
-                                {columns.map(col => (
-                                    <td key={col.key} style={{ minWidth: col.minW }} className="px-4 py-2.5 whitespace-nowrap border-r border-gray-50 last:border-r-0">
-                                        {col.isCur ? <span className="font-semibold text-gray-800 tabular-nums">{fmtCur(row[col.key])}</span> :
-                                         col.key === 'soporte' ? (
-                                             row.soporte ? (
-                                                 <a href={`${api.defaults.baseURL}/admin/savings/${row.id}/soporte`} target="_blank" rel="noreferrer" title={`Descargar soporte`} className="inline-flex items-center gap-1 text-brand-primary hover:text-brand-dark transition-colors font-medium tooltip-trigger">
-                                                     <Download className="h-4 w-4" /> Ver
-                                                 </a>
-                                             ) : <span className="text-gray-300 italic text-xs">—</span>
-                                         ) :
-                                         col.key === 'externalId' || col.key === 'clientCustomerId' ? <span className="font-semibold text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded">{fmtVal(row[col.key])}</span> :
-                                         col.key === 'status' ? <span className={`px-2 py-1 rounded-full text-[10px] font-bold tracking-wide ${row[col.key] === 'Abono' ? 'bg-emerald-100 text-emerald-800' : row[col.key] === 'Distribucion Intereses Ahorros Mensuales' ? 'bg-brand-primary/20 text-brand-dark' : row[col.key] === 'Descuento Total Anual Penalizacion' ? 'bg-amber-200 text-amber-900' : (row[col.key]?.trim() === 'Devolucion Total Intereses Ahorros Mensuales' || row[col.key]?.includes('Devolucion Total Intereses')) ? 'bg-purple-200 text-purple-900' : 'bg-amber-100 text-amber-800'}`}>{row[col.key] || '—'}</span> :
-                                         <span className="text-gray-600">{fmtVal(row[col.key])}</span>}
-                                    </td>
-                                ))}
-                            </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
-            </div>
-            <div className="px-6 py-4 bg-white border-t border-gray-100 flex justify-between items-center shrink-0">
-                <span className="text-sm text-gray-500 font-medium">Total Registros Históricos: <strong className="text-brand-primary text-base">{data.length}</strong></span>
-                <button onClick={onClose} className="px-6 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-lg transition-colors text-sm">
-                    Cerrar Lista
-                </button>
-            </div>
-        </div>
-    </div>
-);
-
-// El "Ranking de Ahorro" que vivía aquí —podio de tres puestos incluido— quedó
-// reemplazado por la pantalla de Reparto de Utilidades (pages/shared/
-// RepartoUtilidadesPage.jsx), que es lo que este cálculo siempre estuvo
-// intentando ser.
-//
-// Se borró en vez de dejarse convivir con la nueva, y por una razón concreta:
-// ponderaba cada movimiento por el MES QUE ACREDITA en lugar del día en que el
-// dinero entró, así que a quien pagaba el año entero en enero le reconocía lo
-// mismo que a quien pagaba esas doce cuotas en diciembre. Dos pantallas
-// mostrando repartos distintos de la misma ganancia es exactamente el problema
-// que este proyecto ya arrastró con la ganancia del fondo, y por el que existe
-// utils/fundProjection.js. Un solo cálculo, en un solo sitio.
-const RankingModal = ({ onClose }) => (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
-        <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
-        <div className="relative bg-[#f0f4f8] w-full max-w-5xl h-[96vh] rounded-[2rem] shadow-2xl overflow-y-auto border border-white/30">
-            <button onClick={onClose}
-                className="sticky top-3 left-full -ml-12 z-10 bg-white/90 hover:bg-white text-gray-500 hover:text-gray-800 rounded-full p-2 shadow-md transition-colors"
-                aria-label="Cerrar">
-                <X className="h-4 w-4" />
-            </button>
-            <div className="p-4 sm:p-6 -mt-10">
-                <RepartoUtilidadesPage />
-            </div>
-        </div>
-    </div>
-);
-
-const SavingsDetail = ({ title, icon: Icon, data, fullData, loading, emptyMsg }) => {
-    const [showModal, setShowModal] = useState(false);
+const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg }) => {
     return (
         <>
             <div className="flex items-center justify-between mb-4 shrink-0">
@@ -313,12 +217,7 @@ const SavingsDetail = ({ title, icon: Icon, data, fullData, loading, emptyMsg })
                     </h2>
                     <p className="text-xs text-gray-400 mt-0.5">Mostrando todos los registros ({data.length}) para el periodo seleccionado</p>
                 </div>
-                <button onClick={() => setShowModal(true)}
-                    className="flex items-center gap-1 text-xs font-semibold text-brand-primary hover:text-brand-dark transition-colors bg-brand-primary/5 px-3 py-1.5 rounded-lg hover:bg-brand-primary/10 print:hidden">
-                    Ver lista completa <ArrowUpRight className="h-3.5 w-3.5" />
-                </button>
             </div>
-            {showModal && <FullListModal title={`${title} - Lista Completa`} icon={Icon} columns={SAVINGS_COLS} data={fullData} onClose={() => setShowModal(false)} />}
             {loading ? <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-brand-primary/30" /></div> : data.length === 0 ? <div className="text-center py-16 text-gray-400">{emptyMsg || 'Sin registros para mostrar'}</div> : (
                 <div className="overflow-auto print:overflow-visible rounded-lg border border-gray-100 print:border-0 max-h-[500px] print:max-h-none">
                     <table className="text-xs border-collapse w-full" style={{ minWidth: `100%` }}>
@@ -391,128 +290,6 @@ const AportesDetail = ({ data, loading }) => {
     );
 };
 
-// ─── Power BI Style Tooltip ──────────────────────────────────────────────────
-const PowerBITooltip = ({ active, payload, label, showLabel = true }) => {
-    if (!active || !payload || !payload.length) return null;
-    const fmt = pesos;
-    return (
-        <div className="bg-white/95 backdrop-blur-md rounded-xl shadow-2xl border border-gray-100 overflow-hidden" style={{ minWidth: 180 }}>
-            {showLabel && label && <div className="px-4 py-2 bg-gray-50 border-b border-gray-100"><p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{label}</p></div>}
-            <div className="px-4 py-3 space-y-1.5">
-                {payload.map((entry, i) => (
-                    <div key={i} className="flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: entry.color || entry.payload?.color }} />
-                            <span className="text-xs text-gray-500 font-medium">{entry.name || entry.payload?.name || entry.dataKey}</span>
-                        </div>
-                        <span className="text-sm font-bold text-gray-900 tabular-nums">{fmt(entry.value)}</span>
-                    </div>
-                ))}
-            </div>
-        </div>
-    );
-};
-
-export const AccountSummaryChart = ({ stats }) => {
-    // Solo los componentes del patrimonio: el total va en el centro de la dona
-    // (mostrarlo como tercera barra duplicaba visualmente sus componentes).
-    const barData = useMemo(() => [
-        { name: 'Capital Ahorrado', valor: stats?.totalSavings || 0 },
-        { name: 'Aportes Iniciales', valor: stats?.totalInitialContributions || 0 },
-    ].filter((item) => item.valor > 0), [stats]);
-
-    // Paleta corporativa consistente con el resto de la app: ahorro = verde, aportes = dorado
-    const pieData = useMemo(() => [
-        { name: 'Capital', value: stats?.totalSavings || 0, color: COLOR_MARCA.primario },
-        { name: 'Aportes', value: stats?.totalInitialContributions || 0, color: COLOR_CONCEPTO.aporte.hex },
-    ].filter(d => d.value > 0), [stats]);
-
-    const fmtShort = pesos;
-
-    const renderPieLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
-        if (percent < 0.07) return null;
-        const RADIAN = Math.PI / 180;
-        const r = innerRadius + (outerRadius - innerRadius) * 0.5;
-        const x = cx + r * Math.cos(-midAngle * RADIAN);
-        const y = cy + r * Math.sin(-midAngle * RADIAN);
-        return (
-            <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central"
-                fontSize={11} fontWeight={800} style={{ pointerEvents: 'none' }}>
-                {`${Math.round(percent * 100)}%`}
-            </text>
-        );
-    };
-
-    if (!stats || stats.totalAhorradoGeneral === 0) return null;
-
-    return (
-        <div className="w-full h-full flex gap-2">
-            <div className="flex-1 min-w-0">
-                <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={barData} margin={{ top: 36, right: 10, left: 0, bottom: 8 }} barSize={56} barGap={8}>
-                        <CartesianGrid {...PROPS_GRILLA} />
-                        <XAxis dataKey="name" axisLine={false} tickLine={false}
-                            tick={{ fill: '#64748b', fontSize: 10, fontWeight: 600 }} dy={6} />
-                        <YAxis tickFormatter={fmtShort} axisLine={false} tickLine={false}
-                            tick={{ fill: '#94a3b8', fontSize: 10 }} width={80} domain={[0, 'auto']} />
-                        <RechartsTooltip cursor={{ fill: 'rgba(22,101,52,0.05)', radius: 8 }}
-                            content={<PowerBITooltip showLabel={false} />} />
-                        <Bar dataKey="valor" radius={[4, 4, 0, 0]} maxBarSize={48} isAnimationActive={false}
-                            label={{ position: 'top', fill: '#1e293b', fontSize: 11, fontWeight: 800,
-                                formatter: fmtShort, offset: 10 }}>
-                            {barData.map((d) => <Cell key={d.name} fill={d.name === 'Capital Ahorrado' ? COLOR_MARCA.primario : COLOR_CONCEPTO.aporte.hex} />)}
-                        </Bar>
-                    </BarChart>
-                </ResponsiveContainer>
-            </div>
-            {pieData.length > 1 && (
-                <div className="w-[132px] sm:w-[170px] shrink-0 flex flex-col items-center justify-center gap-2">
-                    <div className="relative w-full h-[150px]">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie data={pieData} cx="50%" cy="50%" innerRadius="58%" outerRadius="88%"
-                                    paddingAngle={3} dataKey="value" isAnimationActive={false} stroke="none"
-                                    labelLine={false} label={renderPieLabel}>
-                                    {pieData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                                </Pie>
-                                <RechartsTooltip content={<PowerBITooltip showLabel={false} />} />
-                            </PieChart>
-                        </ResponsiveContainer>
-                        {/* Total del patrimonio en el centro de la dona */}
-                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                            <span className="text-[8px] font-bold uppercase tracking-wider text-gray-400">Total</span>
-                            <span className="text-[11px] sm:text-xs font-black text-gray-800 tabular-nums">
-                                {fmtShort(stats.totalAhorradoGeneral)}
-                            </span>
-                        </div>
-                    </div>
-                    <div className="flex flex-col gap-2 w-full px-2 sm:px-3">
-                        {pieData.map((d) => (
-                            <div key={d.name} className="flex items-center gap-2">
-                                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
-                                <span className="text-[11px] text-gray-500 font-semibold flex-1 truncate">{d.name}</span>
-                                <span className="text-[11px] text-gray-800 font-bold tabular-nums">
-                                    {Math.round((d.value / (stats?.totalAhorradoGeneral || 1)) * 100)}%
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-};
-
-/**
- * Ahorro mensual del socio por mes de la cuota (rehecho el 15 dic 2026 con las reglas de `dataviz` y ChartKit).
- *   · Un año (o «Todos» sin años): barras del primario de la marca, radio de 4 px solo en el extremo de datos, una
- *     devolución (negativo) en el rojo de mora. Etiqueta en pesos completos solo en el máximo y el último mes.
- *   · Varios años: una línea por año, color por AÑO (el más reciente en el verde de la marca, luego oro, cian y
- *     magenta: paleta validada con `validate_palette.js`, modo claro). Máximo 4 líneas: los años más antiguos quedan
- *     en la tabla gemela. Leyenda arriba; color por entidad, no por rango.
- * API sin cambios para DetalleCuentaPage: `data` [{name, monthInt, monto, [año]}], `availableYears`, `selectedYear`.
- * Opcionales: `mesesMarcados` (1–12; los demás se atenúan) y `onMesClick(monthInt)`.
- */
 const PALETA_ANIOS = ['#166534', '#d97706', '#0891b2', '#be185d'];
 
 const TooltipTendencia = ({ active, payload, label }) => {
@@ -628,8 +405,7 @@ const DefaultDetail = () => (
 
 // ─── Main SavingsSummaryPage ───────────────────────────────────────────────────
 
-const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloadedData = null }) => {
-    const user = (() => { try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; } })();
+const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
     const { toast } = useUi();
     const [activeCard, setActiveCard] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -640,12 +416,16 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
     const selectedYear = selectedYears.length === 1 ? selectedYears[0] : 'Todos';
     const textoAnios = selectedYears.length === 0 ? null : [...selectedYears].sort().join(' + ');
     const [availableYears, setAvailableYears] = useState([]);
+    // El filtro de año ofrece también los años del fondo que aún no tienen ahorro del socio (2027, 2028…): así se
+    // ve de una vez que un año futuro está vacío o qué cuotas adelantadas ya tiene. El gráfico, sin año marcado,
+    // dibuja solo los años con ahorro para no llenarse de líneas en cero.
+    const fondo = useAniosFondo();
+    const opcionesAnio = React.useMemo(() => [...new Set([...availableYears.map(String), ...fondo.anios.map(String)])]
+        .sort((a, b) => Number(b) - Number(a)), [availableYears, fondo.anios]);
     // Filtros nuevos (15 dic 2026), también de selección múltiple: mes y estado de la cuota. Todos los filtros miran
     // el PERIODO DE LA CUOTA (anioAbonado/mesAbonado), no la fecha de consignación: así coinciden con Gestión de Ahorros.
     const [selectedMonths, setSelectedMonths] = useState([]);
     const [selectedEstados, setSelectedEstados] = useState([]);
-    const location = useLocation();
-    const isTotalView = new URLSearchParams(location.search).get('view') === 'total' || hideControls;
     
     // Partner Selection
     const [clients, setClients] = useState([]);
@@ -664,8 +444,6 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
     const [loanAnalysis, setLoanAnalysis] = useState(null);
     const [loadingAnalysis, setLoadingAnalysis] = useState(false);
 
-    const [showRankingModal, setShowRankingModal] = useState(false);
-    const [expandAccountChart, setExpandAccountChart] = useState(false);
     const [expandTrendChart, setExpandTrendChart] = useState(false);
     // Año en curso por el reloj de Bogotá (antes salía del reloj del equipo).
     const hoy = hoyISO();
@@ -675,7 +453,6 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
 
     // Load initial client list (skip if socio is locked)
     useEffect(() => {
-        if (hideControls) return;
         const fetchClients = async () => {
             try {
                 const res = await api.get('/admin/clients/list');
@@ -683,7 +460,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             } catch (err) { console.error('Error fetching clients:', err.message); }
         };
         fetchClients();
-    }, [hideControls]);
+    }, []);
 
 
     // Fetch data for selected socio
@@ -692,12 +469,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
         setLoading(true);
         try {
             let mySavings, myAportes;
-
-            if (preloadedData) {
-                // Use preloaded data directly (for authenticated user view)
-                mySavings = preloadedData.savings || [];
-                myAportes = preloadedData.aportes || [];
-            } else {
+            {
                 const [resSavings, resAportes] = await Promise.all([
                     api.get('/admin/savings/list'),
                     api.get('/admin/savings/list?type=Aporte Inicial')
@@ -728,7 +500,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
         } finally {
             setLoading(false);
         }
-    }, [toast, preloadedData]);
+    }, [toast]);
 
     const handleSelectSocio = ( socio ) => {
         setSelectedSocio(socio);
@@ -739,14 +511,9 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
         setSelectedEstados([]);
         setActiveCard('savings');
         fetchData(socio.cedula);
+        if (onSocioChange) onSocioChange(socio);
 
-        if (preloadedData) {
-            // Use preloaded loans and payments from the user-accessible endpoints
-            setSocioLoans(preloadedData.loans || []);
-            setSocioPayments(preloadedData.payments || []);
-            setLoadingLoans(false);
-            setLoadingPayments(false);
-        } else {
+        {
             // Fetch loans for this socio (admin endpoints)
             setSocioLoans([]);
             setLoadingLoans(true);
@@ -779,13 +546,14 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             .finally(() => setLoadingAnalysis(false));
     };
 
-    // Auto-select locked socio on mount (must be after handleSelectSocio is defined)
+    // El socio llega por la dirección (?socio=<id>, desde la tabla de supervisión): se elige en cuanto carga la lista.
     useEffect(() => {
-        if (lockedSocio && lockedSocio.cedula) {
-            handleSelectSocio(lockedSocio);
-        }
+        if (!socioId || !clients.length) return;
+        if (selectedSocio && String(selectedSocio.id) === String(socioId)) return;
+        const socio = clients.find(c => String(c.id) === String(socioId));
+        if (socio) handleSelectSocio(socio);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [lockedSocio?.cedula]);
+    }, [socioId, clients]);
 
     const filteredClients = clients.filter(c => {
         const fullName = `${c.name || ''} ${c.surname1 || ''} ${c.surname2 || ''}`.toLowerCase();
@@ -896,11 +664,10 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
         { id: 'aportes', title: 'Total Aportes Iniciales', value: loading ? '…' : fmt(userStats.totalInitialContributions), icon: Database, color: 'text-amber-600', bgColor: 'bg-amber-50', panel: 'aportes' },
         { id: 'promedioMensual', title: 'Promedio mensual', value: loading ? '…' : fmt(userStats.promedioMensual), description: `${userStats.mesesConAhorro} mes(es) con ahorro`, icon: BarChart3, color: 'text-sky-700', bgColor: 'bg-sky-50' },
         { id: 'crecimiento', title: `Crecimiento ${cre.anio} vs ${cre.anioPrevio}`, value: loading ? '…' : (cre.pct === null ? 'Sin base' : `${cre.pct >= 0 ? '+' : ''}${cre.pct.toFixed(1)} %`), description: cre.pct === null ? `Sin ahorro en ${cre.anioPrevio} para comparar` : `Mismo tramo: ${cre.tramo}`, icon: TrendingUp, color: cre.pct !== null && cre.pct < 0 ? 'text-rose-600' : 'text-emerald-600', bgColor: cre.pct !== null && cre.pct < 0 ? 'bg-rose-50' : 'bg-emerald-50' },
-        { id: 'diasPenalizacion', title: 'Días de penalización', value: loading ? '…' : `${userStats.totalDiasPenalizacion} días`, description: periodoTxt, icon: Clock, color: 'text-amber-600', bgColor: 'bg-amber-50', panel: 'diasPenalizacion' },
-        { id: 'valorPenalizacion', title: 'Penalización', value: loading ? '…' : fmt(userStats.totalValorPenalizarAnual), description: periodoTxt, icon: ShieldAlert, color: 'text-rose-600', bgColor: 'bg-rose-50', panel: 'valorPenalizacion' },
+        { id: 'penalizacion', title: 'Penalización', value: loading ? '…' : fmt(userStats.totalValorPenalizarAnual), description: `${userStats.totalDiasPenalizacion} días de mora · ${periodoTxt}`, icon: ShieldAlert, color: 'text-rose-600', bgColor: 'bg-rose-50', panel: 'penalizacion' },
     ];
 
-    const statusCards = Object.keys(userStats.statusMap || {}).filter(n => n !== 'Activo').map(stName => {
+    const statusCards = Object.keys(userStats.statusMap || {}).filter(n => n !== 'Activo' && n !== 'Abono').map(stName => {
         let style = { icon: AlertTriangle, color: 'text-slate-500', bgColor: 'bg-slate-50' };
         if (stName === 'Abono') style = { icon: CheckCircle, color: 'text-emerald-600', bgColor: 'bg-emerald-50' };
         else if (stName === 'Distribucion Intereses Ahorros Mensuales') style = { icon: Landmark, color: 'text-amber-700', bgColor: 'bg-amber-50' };
@@ -912,32 +679,31 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             description: `Neto · ${periodoTxt}`,
             ...style 
         };
-    }).sort((a,b) => b.title === 'Abono' ? 1 : -1);
+    });
 
     const renderDetail = () => {
         if (!selectedSocio) return <DefaultDetail />;
         
         if (activeCard === 'savings') {
-            return <SavingsDetail title="Capital Ahorrado" icon={PiggyBank} data={filteredSavings} fullData={filteredSavings} loading={loading} emptyMsg="Sin registros de ahorro para este socio" />;
+            return <SavingsDetail title="Capital Ahorrado" icon={PiggyBank} data={filteredSavings} loading={loading} emptyMsg="Sin registros de ahorro para este socio" />;
         }
         
         if (activeCard === 'aportes') {
             return <AportesDetail data={filteredAportes} loading={loading} />;
         }
 
-        if (activeCard === 'diasPenalizacion' || activeCard === 'valorPenalizacion') {
+        if (activeCard === 'penalizacion') {
             const recordsWithPenalty = filteredSavings.filter(s => 
                 (parseInt(s.diasPenalizacion) > 0) || (parseFloat(s.valorAPenalizar) > 0)
             );
-            const title = activeCard === 'diasPenalizacion' ? 'Detalle de Días Penalizados' : 'Detalle de Valores Penalizados';
-            const icon = activeCard === 'diasPenalizacion' ? Clock : ShieldAlert;
+            const title = 'Cuotas con penalización';
+            const icon = ShieldAlert;
 
             return (
                 <SavingsDetail 
                     title={title} 
                     icon={icon} 
-                    data={recordsWithPenalty} 
-                    fullData={recordsWithPenalty} 
+                    data={recordsWithPenalty}  
                     loading={loading} 
                     emptyMsg="No hay registros con penalizaciones en este periodo" 
                 />
@@ -956,8 +722,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                 <SavingsDetail 
                     title={`Detalle: ${stName}`} 
                     icon={style.icon} 
-                    data={recordsWithStatus} 
-                    fullData={recordsWithStatus} 
+                    data={recordsWithStatus}  
                     loading={loading} 
                     emptyMsg={`No hay registros con estado "${stName}"`} 
                 />
@@ -978,7 +743,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                     {/* Sin título propio: lo da el encabezado del layout. Queda el
                         nombre del socio consultado, que es justo lo que cambia de
                         una consulta a otra y el encabezado no puede saber. */}
-                    <h1 className="text-xl font-black text-gray-900 leading-none">{!lockedSocio && user?.name ? `${user.name} ${user.surname1 || ''} ${user.surname2 || ''}`.trim() : (lockedSocio && lockedSocio.name ? lockedSocio.name : 'Socio')}</h1>
+                    <h1 className="text-xl font-black text-gray-900 leading-none">{selectedSocio ? `${selectedSocio.name || ''} ${selectedSocio.surname1 || ''} ${selectedSocio.surname2 || ''}`.trim() : 'Elige un socio'}</h1>
                     <p className="text-[11px] text-gray-400 font-semibold mt-0.5 uppercase tracking-wide">Estado de cuenta individual</p>
                 </div>
             </div>
@@ -1064,50 +829,6 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                 )}
             </div>
             
-            {/* Hero del socio — solo en la vista de socio (hideControls) */}
-            {hideControls && selectedSocio && (
-                <div className="rounded-2xl overflow-hidden shadow-card print:hidden"
-                     style={{ background: 'linear-gradient(135deg, #052e16 0%, #166534 70%, #14532d 100%)' }}>
-                    <div className="p-5 lg:p-6 text-white">
-                        <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-full bg-white/15 ring-2 ring-white/20 flex items-center justify-center font-black text-lg flex-shrink-0">
-                                {(selectedSocio.name || '?')[0].toUpperCase()}
-                            </div>
-                            <div className="min-w-0">
-                                <p className="text-lg font-extrabold leading-tight truncate">
-                                    {selectedSocio.name} {selectedSocio.surname1} {selectedSocio.surname2 || ''}
-                                </p>
-                                <p className="text-xs text-white/60 font-mono mt-0.5">
-                                    C.C. {selectedSocio.cedula}{selectedSocio.customerId ? ` · ${selectedSocio.customerId}` : ''}
-                                </p>
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-white/10">
-                            <div>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">
-                                    {textoAnios === null ? 'Total en el fondo' : `Total en ${textoAnios}`}
-                                </p>
-                                <p className="text-base lg:text-xl font-extrabold text-brand-gold tabular-nums">
-                                    {pesos(userStats.totalAhorradoGeneral || 0)}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">Ahorros mensuales</p>
-                                <p className="text-base lg:text-xl font-extrabold tabular-nums">
-                                    {pesos(userStats.totalSavings || 0)}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-white/50">Aportes iniciales</p>
-                                <p className="text-base lg:text-xl font-extrabold tabular-nums">
-                                    {pesos(userStats.totalInitialContributions || 0)}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
             {/* Filtros: el socio (sujeto de la página), año, mes y estado (selección múltiple), arriba de las tarjetas,
                 gráficas y detalle; todos los recortan a la vez. «Limpiar» quita año, mes y estado pero deja al socio elegido: sin socio la página queda vacía, y elegir
                 a otro es cambiar de pantalla, no quitar un filtro. */}
@@ -1115,7 +836,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                 activos={filtrosActivos}
                 onLimpiar={limpiarFiltros}
                 className="relative z-50"
-                nota={!selectedSocio && !hideControls ? 'Elige un socio para ver su estado de cuenta' : 'Año, mes y estado de la cuota · tocar un mes del gráfico también filtra'}
+                nota={!selectedSocio ? 'Elige un socio para ver su estado de cuenta' : 'Año, mes y estado de la cuota · tocar un mes del gráfico también filtra'}
                 acciones={<>
                     <button
                         onClick={() => window.print()}
@@ -1123,22 +844,12 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                     >
                         <Download className="h-4 w-4 group-hover:-translate-y-1 transition-transform" /> Informe PDF
                     </button>
-                    {!hideControls && (
-                        <button
-                            onClick={() => setShowRankingModal(true)}
-                            className="bg-amber-400 hover:bg-amber-500 text-amber-950 px-4 h-9 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg shadow-amber-400/20 transition-all active:scale-95 flex items-center gap-2 group"
-                        >
-                            <Coins className="h-4 w-4 group-hover:rotate-12 transition-transform" /> Reparto
-                        </button>
-                    )}
                     <button onClick={() => selectedSocio && fetchData(selectedSocio.cedula)} title="Recargar" className="h-9 px-3 rounded-xl bg-brand-primary text-white hover:bg-brand-dark transition-all shadow-lg shadow-brand-primary/20 active:scale-95"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button>
                 </>}
             >
-                {!hideControls && (
-                    <SocioSelect clients={clients} selectedSocio={selectedSocio} onSelect={handleSelectSocio} />
-                )}
+                <SocioSelect clients={clients} selectedSocio={selectedSocio} onSelect={handleSelectSocio} />
                 <MultiSelect label="Año" icon={Calendar} selected={selectedYears} onChange={setSelectedYears}
-                    options={availableYears.map(y => ({ value: String(y), label: String(y) }))} />
+                    options={opcionesAnio.map(y => ({ value: y, label: y }))} />
                 <MultiSelect label="Mes" icon={Calendar} selected={selectedMonths} onChange={setSelectedMonths}
                     options={MESES_NOMBRE.map((m, i) => ({ value: String(i + 1), label: m }))} />
                 <MultiSelect label="Estado" icon={CheckCircle} selected={selectedEstados} onChange={setSelectedEstados}
@@ -1150,18 +861,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
             ) : (
                 <>
                     {userStats.totalAhorradoGeneral > 0 && (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-5 w-full print:break-inside-avoid">
-                            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 flex flex-col print:h-[300px] print:shadow-none print:border-gray-200 transition-all duration-500"
-                                style={{ height: Math.max(trendChartHeight * 0.65, 280) }}>
-                                <h2 className="text-lg font-bold text-brand-primary mb-4 flex items-center gap-2">
-                                    <BarChart3 className="h-5 w-5" /> Composición del Patrimonio
-                                    <button onClick={() => setExpandAccountChart(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-primary hover:bg-brand-dark text-white text-xs font-bold shadow-sm active:scale-95 transition-all duration-200 print:hidden" title="Ampliar y analizar">
-                                        <Maximize2 className="h-3.5 w-3.5" />
-                                        <span>Ampliar y analizar</span>
-                                    </button>
-                                </h2>
-                                <div className="flex-1 min-h-[200px]"><AccountSummaryChart stats={userStats} /></div>
-                            </div>
+                        <div className="w-full print:break-inside-avoid">
                             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 flex flex-col print:h-[400px] print:shadow-none print:border-gray-200 transition-all duration-500"
                                 style={{ height: trendChartHeight }}>
                                 <h2 className="text-lg font-bold text-brand-primary mb-4 flex items-center gap-2">
@@ -1175,14 +875,6 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                             </div>
                         </div>
                     )}
-                    <ChartExpandModal
-                        isOpen={expandAccountChart}
-                        onClose={() => setExpandAccountChart(false)}
-                        title="Composición del Patrimonio — Capital Ahorrado vs Aportes"
-                        analysisResult={analyzeSavingsComposition({ totalSavings: userStats.totalSavings, totalInitialContributions: userStats.totalInitialContributions, totalAhorradoGeneral: userStats.totalAhorradoGeneral })}
-                    >
-                        <AccountSummaryChart stats={userStats} />
-                    </ChartExpandModal>
                     <ChartExpandModal
                         isOpen={expandTrendChart}
                         onClose={() => setExpandTrendChart(false)}
@@ -1222,7 +914,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                     </div>
 
                     {/* ── Préstamos del Socio ──────────────────────────────── */}
-                    {isTotalView && (loadingLoans || socioLoans.length > 0) && (
+                    {(loadingLoans || socioLoans.length > 0) && (
                         <div className="w-full mt-5 bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
                             <div className="flex items-center justify-between mb-4">
                                 <div>
@@ -1297,7 +989,7 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                     )}
 
                     {/* ── Estado de Préstamos (Cuotas) ────────────────────────── */}
-                    {isTotalView && (loadingPayments || socioPayments.length > 0) && (
+                    {(loadingPayments || socioPayments.length > 0) && (
                         <EstadoPrestamosSection
                             payments={socioPayments}
                             loans={socioLoans}
@@ -1313,7 +1005,6 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
                                 title="Capital Ahorrado - Lista Completa"
                                 icon={PiggyBank}
                                 data={filteredSavings}
-                                fullData={filteredSavings}
                                 loading={loading}
                                 emptyMsg="Sin registros de ahorro para este socio"
                             />
@@ -1328,7 +1019,6 @@ const SavingsSummaryPage = ({ lockedSocio = null, hideControls = false, preloade
 
                 </>
             )}
-            {showRankingModal && <RankingModal onClose={() => setShowRankingModal(false)} />}
         </div>
     );
 };

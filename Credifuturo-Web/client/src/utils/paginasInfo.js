@@ -276,18 +276,17 @@ export const PAGINAS_INFO = {
             'Filtros por socio, período y estado',
         ],
     },
-    '/admin/savings/summary': {
-        icono: Wallet,
-        // El menú lo llama "Resumen Total Socio" y la página es el estado de
-        // cuenta completo de UN socio, no el agregado del fondo: el encabezado
-        // anterior describía otra pantalla.
+    '/admin/resumen-socios': {
+        icono: Users,
+        // Módulo de supervisión de los administradores: todos los socios de un vistazo y, al tocar uno, su ficha
+        // completa (antes «Resumen Total Socio» dentro de Ahorros, un socio a la vez).
         titulo: 'Resumen Total Socio',
-        descripcion: 'El estado de cuenta completo de un socio: su ahorro, sus aportes y, con la vista total, sus préstamos.',
+        descripcion: 'El estado de todos los socios: quién está al día, quién debe meses de ahorro o cuotas de préstamo, y lo que falta por cobrar cada año, también en los años que vienen.',
         encontraras: [
-            'El detalle de ahorros y aportes del socio, en neto',
-            'Filtros de año, mes y estado de la cuota, que mueven tarjetas, gráfico y detalle a la vez',
-            'Su ahorro por mes de la cuota, el promedio mensual y el crecimiento frente al mismo tramo del año anterior',
-            'La versión imprimible del estado de cuenta',
+            'Tarjetas de socios al día, con meses vencidos, ahorro de los años elegidos, deuda y cuotas por cobrar',
+            'Ahorro y cuotas por cobrar de cada año del fondo, futuros incluidos',
+            'La tabla de socios, primero los que tienen algo vencido; tocar uno abre su ficha completa',
+            'En la ficha: ahorros, aportes, préstamos, cuotas y la versión imprimible del estado de cuenta',
         ],
     },
     '/admin/savings/ranking': {

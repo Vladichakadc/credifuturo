@@ -20,7 +20,6 @@ import {
     PlusCircle,
     BarChart2,
     Search,
-    TrendingUp,
     Scale,
     AlertTriangle,
     Banknote,
@@ -292,6 +291,14 @@ const DashboardLayout = ({ user, onLogout }) => {
             type: 'label',
             label: 'GESTIÓN PRINCIPAL'
         },
+        // Supervisión de todos los socios (ahorro, préstamos, años futuros). Entrada propia, fuera de Ahorros: es un
+        // módulo de administradores, no una vista de ahorro (Vladi, 15 dic 2026).
+        {
+            type: 'link',
+            icon: ClipboardList,
+            label: 'Resumen Total Socio',
+            path: '/admin/resumen-socios'
+        },
         {
             type: 'submenu',
             key: 'socios',
@@ -332,7 +339,6 @@ const DashboardLayout = ({ user, onLogout }) => {
                 { icon: List, label: 'Lista de Aportes', path: '/admin/initial-contributions/list' },
                 { icon: PlusCircle, label: 'Nuevo Aporte', path: '/admin/initial-contributions/new' },
                 { icon: CreditCard, label: 'Detalle de Cuenta (Visor)', path: '/admin/account-detail' },
-                { icon: TrendingUp, label: 'Resumen Total Socio', path: '/admin/savings/summary?view=total' },
             ]
         },
         {
