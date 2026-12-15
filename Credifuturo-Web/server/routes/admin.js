@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const { verifyToken, requireRole, requireFreshPassword } = require('../middleware/authMiddleware');
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
 const { hoyISOFondo } = require('../services/fechaFondo');
+const datosSocio = require('../services/datosSocio');
 const { valorMoraAhorro } = require('../services/moraAhorro');
 const { datosDeAhorro, datosDePrestamo } = require('../services/comprobanteRegistro');
 const { correoConfigurado } = require('../services/correo');
@@ -404,16 +405,29 @@ router.post('/clients', async (req, res) => {
             porcentajePrestamo
         } = req.body;
 
-        if (estatus !== undefined && estatus !== null && estatus !== '' && !VALID_ESTATUS.includes(estatus)) {
-            return res.status(400).json({ error: `Estatus inválido. Valores permitidos: ${VALID_ESTATUS.join(', ')}.` });
+        // Cada dato con su formato (services/datosSocio.js, espejo del formulario):
+        // cédula solo con dígitos —es el usuario del login, que la busca tal
+        // cual—, nombres y ciudad con mayúscula inicial, correo en minúsculas.
+        const hoy = hoyISOFondo();
+        const datos = datosSocio.normalizarSocio({
+            cedula, name, surname1, surname2, email, genero, pais, ciudad,
+            socioFundador, referido, cargo, fechaIngreso, fechaBaja, estatus,
+            customerId, porcentajePrestamo,
+        });
+        if (!datos.fechaIngreso) datos.fechaIngreso = hoy;
+        if (!datos.estatus) datos.estatus = 'Activo';
+        if (!datos.socioFundador) datos.socioFundador = datosSocio.fundadorPorFecha(datos.fechaIngreso);
+        const errores = datosSocio.validarSocio(datos, { nuevo: true, hoy });
+        if (Object.keys(errores).length) {
+            return res.status(400).json({ error: Object.values(errores).join(' '), errores });
         }
 
-        const existing = await Client.findOne({ where: { cedula } });
+        const existing = await Client.findOne({ where: { cedula: datos.cedula } });
         if (existing) {
             return res.status(400).json({ error: 'Ya existe un socio registrado con esta cédula.' });
         }
 
-        let nextCustomerId = customerId;
+        let nextCustomerId = datos.customerId;
         if (!nextCustomerId) {
             const lastClient = await Client.findOne({
                 where: { customerId: { [require('sequelize').Op.ne]: null } },
@@ -438,46 +452,40 @@ router.post('/clients', async (req, res) => {
         }
         const hashedPassword = await bcrypt.hash(providedPassword || tempPasswordForResponse, 10);
 
-        let resolvedEmail = (email === '' || email === 'null' || email === 'undefined') ? null : email;
+        let resolvedEmail = (datos.email === '' || datos.email === 'null' || datos.email === 'undefined') ? null : datos.email;
         if (!resolvedEmail) {
-            resolvedEmail = await generateUniqueEmail(name, surname1);
+            resolvedEmail = await generateUniqueEmail(datos.name, datos.surname1);
         }
 
         const newClient = await Client.create({
             customerId: nextCustomerId,
-            cedula,
-            name,
-            surname1,
-            surname2,
+            cedula: datos.cedula,
+            name: datos.name,
+            surname1: datos.surname1,
+            surname2: datos.surname2 || null,
             email: resolvedEmail,
             password: hashedPassword,
             role: 'user',
-            genero,
-            pais,
-            ciudad,
+            genero: datos.genero || null,
+            pais: datos.pais || null,
+            ciudad: datos.ciudad || null,
             tipoCliente,
-            socioFundador,
-            referido,
-            cargo,
-            fechaIngreso: fechaIngreso || new Date(),
-            fechaBaja: (fechaBaja === '' || fechaBaja === 'Invalid date') ? null : fechaBaja,
-            // Ensure strictly Activo or Inactivo
-            estatus: estatus || 'Activo',
+            socioFundador: datos.socioFundador,
+            referido: datos.referido || null,
+            cargo: datos.cargo || null,
+            fechaIngreso: datos.fechaIngreso,
+            fechaBaja: datos.fechaBaja || null,
+            estatus: datos.estatus,
             // La tasa de perfil del socio (la que usa el Simulador) faltaba en
             // esta lista: el formulario de alta la enviaba y Client.create la
             // descartaba en silencio, así que el socio quedaba creado siempre
-            // sin tasa y sin ningún aviso de que se había perdido. En el UPDATE
-            // sí estaba contemplada (ALLOWED_CLIENT_FIELDS), de ahí que editar
-            // funcionara y crear no.
+            // sin tasa y sin ningún aviso de que se había perdido.
             //
-            // Se normaliza igual que en el update: número finito y no negativo,
-            // o null. Un texto vacío o basura no debe guardarse como 0, que
-            // significaría "0% de interés" en vez de "sin tasa asignada".
-            porcentajePrestamo: (() => {
-                if (porcentajePrestamo === undefined || porcentajePrestamo === null || porcentajePrestamo === '') return null;
-                const n = Number(porcentajePrestamo);
-                return Number.isFinite(n) && n >= 0 ? n : null;
-            })(),
+            // Ya viene validada (decimal entre 0 y 0,10). Vacío es "sin tasa
+            // asignada" (null), no 0 %, que sería una tasa real de cero.
+            porcentajePrestamo: (datos.porcentajePrestamo === undefined || datos.porcentajePrestamo === null || datos.porcentajePrestamo === '')
+                ? null
+                : Number(datos.porcentajePrestamo),
             mustChangePassword: true
         });
         logSecurityEvent('CLIENT_CREATED', { actorId: req.user?.id, newClientId: newClient.id, ip: getClientIp(req) });
@@ -617,9 +625,9 @@ const ALLOWED_CLIENT_FIELDS = [
     'porcentajePrestamo'
 ];
 
-// Vocabulario controlado de `estatus`. SQLite no fuerza el ENUM del modelo, así
-// que se valida a mano en create/update para evitar valores libres ("Inactivo").
-const VALID_ESTATUS = ['Activo', 'Desactivado'];
+// El vocabulario de `estatus` (Activo, Desactivado) y el formato del resto de
+// campos del socio viven en services/datosSocio.js: SQLite no fuerza el ENUM del
+// modelo, así que se valida a mano en create/update.
 
 const ALLOWED_DISBURSED_LOAN_FIELDS = [
     'clientId', 'estado', 'fechaPrestamo', 'mesDesembolso', 'anioDesembolso',
@@ -655,15 +663,24 @@ router.put('/clients/:id', async (req, res) => {
         }
 
         const tasaAnterior = client.porcentajePrestamo;
-        const updates = pickFields(req.body, ALLOWED_CLIENT_FIELDS);
-        if (updates.fechaBaja === '' || updates.fechaBaja === 'Invalid date') updates.fechaBaja = null;
-        if (updates.email === '' || updates.email === 'null') updates.email = null;
-        if (updates.estatus !== undefined && !VALID_ESTATUS.includes(updates.estatus)) {
-            return res.status(400).json({ error: `Estatus inválido. Valores permitidos: ${VALID_ESTATUS.join(', ')}.` });
-        }
-
         // Snapshot previo (solo campos editables) para la traza de auditoría
         const beforeSnapshot = pickFields(client.toJSON(), ALLOWED_CLIENT_FIELDS);
+
+        // Solo se toca —y se valida— lo que cambió (services/datosSocio.js). Un
+        // formulario reenvía todos los campos; un dato heredado que nadie editó
+        // no debe frenar la corrección de otro ni reescribirse en silencio.
+        const recibidos = pickFields(req.body, ALLOWED_CLIENT_FIELDS);
+        if (recibidos.fechaBaja === 'Invalid date') recibidos.fechaBaja = '';
+        const updates = datosSocio.normalizarSocio(datosSocio.soloCambios(recibidos, beforeSnapshot));
+        const errores = datosSocio.validarSocio(updates, { hoy: hoyISOFondo(), original: beforeSnapshot });
+        if (Object.keys(errores).length) {
+            return res.status(400).json({ error: Object.values(errores).join(' '), errores });
+        }
+        for (const k of ['fechaBaja', 'email', 'surname2', 'genero', 'pais', 'ciudad', 'referido', 'cargo', 'socioFundador']) {
+            if (updates[k] === '' || updates[k] === 'null') updates[k] = null;
+        }
+        if (updates.porcentajePrestamo === '') updates.porcentajePrestamo = null;
+        if (updates.porcentajePrestamo != null) updates.porcentajePrestamo = Number(updates.porcentajePrestamo);
         await client.update(updates);
 
         // Auditoría: registra qué campos cambiaron (antes → después), sin secretos

@@ -4,11 +4,22 @@ import { notifyUpdate } from '../../utils/sync';
 import { Save, Search, X, AlertCircle, CheckCircle, Download, KeyRound, Bell, XCircle, FileText, User, MapPin, Percent, PowerOff } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { Button } from '../../components/ui/Button';
-import { Input, Label, FormField } from '../../components/ui/Input';
+import { Input, FormField } from '../../components/ui/Input';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import { useUi } from '../../context/UiContext';
 import { hoyISO } from '../../utils/fechas';
+import {
+    normalizarSocio, validarSocio, limpiarCedula, limpiarCorreo, nombrePropio, tasaADecimal,
+    fundadorPorFecha, GENEROS, ESTATUS, SI_NO, FECHA_CONSTITUCION, CEDULA_MAX, NOMBRE_MAX,
+    TEXTO_MAX, CORREO_MAX, TASA_MAX_PCT,
+} from '../../utils/datosSocio';
+
+// Opciones ya usadas en la base, para que el admin elija «Bogotá» de la lista
+// en vez de teclear una variante que la lista de socios filtraría aparte.
+const opcionesDe = (clients, campo) => [...new Set(
+    clients.map(c => nombrePropio(c[campo])).filter(Boolean)
+)].sort((a, b) => a.localeCompare(b, 'es'));
 
 const clientNormalizeEmailPart = (str) => {
     if (!str) return '';
@@ -56,7 +67,11 @@ const ClientsPage = () => {
         pais: 'Colombia',
         ciudad: '',
         tipoCliente: 'Final',
-        socioFundador: 'SI',
+        // Fundador solo quien ingresó hasta el 31 dic 2024 (estatutos). Antes
+        // venía «SI» por defecto, así que todo socio nuevo quedaba como fundador
+        // si nadie cambiaba el desplegable. Se deriva de la fecha de ingreso
+        // mientras el admin no lo elija a mano.
+        socioFundador: fundadorPorFecha(hoyISO()),
         referido: '',
         cargo: '',
         fechaIngreso: hoyISO(),
@@ -69,6 +84,18 @@ const ClientsPage = () => {
     const [porcentajeDesdePrestamo, setPorcentajeDesdePrestamo] = useState(null);
 
     const [formData, setFormData] = useState(initialFormState);
+    // Errores por campo (utils/datosSocio.js) y el socio tal como se cargó al
+    // buscarlo, para validar en la edición solo lo que cambió.
+    const [errores, setErrores] = useState({});
+    const [original, setOriginal] = useState(null);
+    const [fundadorManual, setFundadorManual] = useState(false);
+
+    const setCampo = (campo, valor) => {
+        setFormData(prev => ({ ...prev, [campo]: valor }));
+        if (errores[campo]) setErrores(prev => { const n = { ...prev }; delete n[campo]; return n; });
+    };
+    // Al salir del campo se ve ya el formato con que se va a guardar.
+    const alSalir = (campo, formatear) => () => setFormData(prev => ({ ...prev, [campo]: formatear(prev[campo]) }));
 
     const fetchClients = async () => {
         try {
@@ -87,7 +114,8 @@ const ClientsPage = () => {
 
     const handleSearch = async (e) => {
         e.preventDefault();
-        if (!searchCedula.trim()) {
+        const cedulaBuscada = limpiarCedula(searchCedula);
+        if (!cedulaBuscada) {
             toast.error('Ingrese una cédula para buscar.');
             return;
         }
@@ -95,7 +123,7 @@ const ClientsPage = () => {
         setIsSearching(true);
         try {
             // GET /clients/cedula/:cedula
-            const res = await api.get(`/admin/clients/cedula/${searchCedula}`);
+            const res = await api.get(`/admin/clients/cedula/${encodeURIComponent(cedulaBuscada)}`);
             const client = res.data;
 
             // Verificar si tiene préstamo activo este año para mostrar tasa auto-calculada
@@ -116,7 +144,7 @@ const ClientsPage = () => {
             } catch { /* sin préstamos — mostrar campo manual */ }
 
             // Populate form with existing data
-            setFormData({
+            const cargado = {
                 ...client,
                 password: '', // Don't show hash
                 surname1: client.surname1 || '',
@@ -128,7 +156,10 @@ const ClientsPage = () => {
                 porcentajePrestamo: client.porcentajePrestamo != null
                     ? String(parseFloat((client.porcentajePrestamo * 100).toFixed(4)))
                     : ''
-            });
+            };
+            setFormData(cargado);
+            setOriginal(cargado);
+            setErrores({});
             setIsEditing(true);
             toast.success('Socio encontrado. Modo edición activado.');
         } catch (error) {
@@ -150,25 +181,40 @@ const ClientsPage = () => {
         setSearchCedula('');
         setEmailManuallySet(false);
         setPorcentajeDesdePrestamo(null);
+        setErrores({});
+        setOriginal(null);
+        setFundadorManual(false);
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        // Basic Frontend Validation
-        if (!formData.cedula) return toast.error('La Cédula es obligatoria.');
-        if (!formData.name) return toast.error('El Nombre es obligatorio.');
-        if (!formData.surname1) return toast.error('El Primer Apellido es obligatorio.');
+        // Cada campo con su formato y validado con las mismas reglas que el
+        // servidor (utils/datosSocio.js). Los errores salen debajo de su campo.
+        const datos = normalizarSocio(formData);
+        const encontrados = validarSocio(datos, {
+            nuevo: !isEditing,
+            hoy: hoyISO(),
+            tasaEnPorcentaje: true,
+            original: isEditing ? original : null,
+        });
+        setFormData(datos);
+        setErrores(encontrados);
+        if (Object.keys(encontrados).length) {
+            toast.error('Revisa los campos marcados en rojo.');
+            return;
+        }
 
         setLoading(true);
         try {
-            // Convertir % a decimal para almacenar (1.5 → 0.015)
-            const pctRaw = parseFloat(formData.porcentajePrestamo);
-            const porcentajeDecimal = !isNaN(pctRaw) && pctRaw > 0 ? pctRaw / 100 : null;
+            // Convertir % a decimal para almacenar (1.5 → 0.015). Vacío es
+            // «sin tasa asignada» (null); 0 es una tasa real de cero, igual que
+            // en el formulario de edición de la ficha.
+            const porcentajeDecimal = tasaADecimal(datos.porcentajePrestamo);
 
             if (isEditing) {
                 // UPDATE (PUT)
-                const payload = { ...formData, porcentajePrestamo: porcentajeDecimal };
+                const payload = { ...datos, porcentajePrestamo: porcentajeDecimal };
                 delete payload.password;
                 delete payload.id;
 
@@ -176,7 +222,12 @@ const ClientsPage = () => {
                 toast.success('Socio actualizado exitosamente.');
             } else {
                 // CREATE (POST)
-                const payload = { ...formData, porcentajePrestamo: porcentajeDecimal };
+                const payload = { ...datos, porcentajePrestamo: porcentajeDecimal };
+                // El correo sugerido (nombre.apellido@credifuturo.com) se deja
+                // al servidor, que es el que sabe si ya existe y le agrega un
+                // número (juan.perez2@…). Mandado desde aquí, un segundo Juan
+                // Pérez fallaba con «el valor … ya está registrado».
+                if (!emailManuallySet) payload.email = '';
                 // Cinturón: el backend solo valida la contraseña si se la mandan,
                 // así que una cadena vacía no debe viajar. Si algún día se añade
                 // un campo de contraseña opcional al formulario, esto sigue
@@ -189,7 +240,8 @@ const ClientsPage = () => {
                 // UNA SOLA VEZ al admin para que se la comunique al socio.
                 if (res.data?.tempPassword) {
                     window.alert(
-                        `Socio creado.\n\nContraseña temporal: ${res.data.tempPassword}\n\n` +
+                        `Socio creado.\n\nUsuario (cédula): ${res.data.cedula}\nCorreo: ${res.data.email || '—'}\n` +
+                        `Contraseña temporal: ${res.data.tempPassword}\n\n` +
                         `Anote este valor y entréguelo al socio.\nEl socio deberá cambiarla en su primer ingreso.`
                     );
                 }
@@ -199,6 +251,10 @@ const ClientsPage = () => {
         } catch (error) {
             console.error("Error saving client:", error);
             const msg = error.response?.data?.error || error.message;
+            // El servidor devuelve los errores por campo con las mismas llaves.
+            if (error.response?.data?.errores) setErrores(error.response.data.errores);
+            else if (/cédula|cedula/i.test(msg)) setErrores(prev => ({ ...prev, cedula: msg }));
+            else if (/email|correo/i.test(msg)) setErrores(prev => ({ ...prev, email: msg }));
             toast.error(`Error: ${msg}`);
         } finally {
             setLoading(false);
@@ -480,29 +536,44 @@ const ClientsPage = () => {
                                 Identificación
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <FormField label="Customer ID (Auto-gen.)">
+                                <FormField label="Customer ID (Auto-gen.)" error={errores.customerId}>
                                     <Input
                                         value={formData.customerId}
-                                        onChange={(e) => setFormData({ ...formData, customerId: e.target.value })}
+                                        onChange={(e) => setCampo('customerId', e.target.value.replace(/\D/g, ''))}
                                         disabled={!isEditing} // Auto-generated on create, editable on update if needed
                                         placeholder="(Automático)"
+                                        inputMode="numeric"
+                                        error={!!errores.customerId}
                                         className="font-mono font-bold text-brand-primary"
                                     />
                                 </FormField>
-                                <FormField label="Cédula *">
+                                <FormField label="Cédula *" error={errores.cedula}>
+                                    {/* Solo dígitos: es el usuario con el que el socio entra, y el
+                                        login la busca tal cual. Pegar «14.297.227» deja «14297227». */}
                                     <Input
                                         value={formData.cedula}
-                                        onChange={(e) => setFormData({ ...formData, cedula: e.target.value })}
+                                        onChange={(e) => setCampo('cedula', e.target.value.replace(/\D/g, ''))}
                                         required
-                                        placeholder="Ej: 1234567890"
+                                        inputMode="numeric"
+                                        autoComplete="off"
+                                        maxLength={CEDULA_MAX}
+                                        error={!!errores.cedula}
+                                        placeholder="Ej: 1234567890 (solo números)"
                                     />
                                 </FormField>
-                                <FormField label="Fecha Ingreso *">
+                                <FormField label="Fecha Ingreso *" error={errores.fechaIngreso}>
                                     <Input
                                         type="date"
                                         value={formData.fechaIngreso}
-                                        onChange={(e) => setFormData({ ...formData, fechaIngreso: e.target.value })}
+                                        min={FECHA_CONSTITUCION}
+                                        max={hoyISO()}
+                                        onChange={(e) => {
+                                            const fecha = e.target.value;
+                                            setCampo('fechaIngreso', fecha);
+                                            if (!isEditing && !fundadorManual) setCampo('socioFundador', fundadorPorFecha(fecha));
+                                        }}
                                         required
+                                        error={!!errores.fechaIngreso}
                                     />
                                 </FormField>
                             </div>
@@ -514,53 +585,71 @@ const ClientsPage = () => {
                                 Datos Personales
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <FormField label="Nombres *">
+                                <FormField label="Nombres *" error={errores.name}>
                                     <Input
                                         value={formData.name}
-                                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                        onChange={(e) => setCampo('name', e.target.value)}
+                                        onBlur={alSalir('name', nombrePropio)}
                                         required
+                                        maxLength={NOMBRE_MAX}
+                                        autoComplete="off"
+                                        autoCapitalize="words"
+                                        error={!!errores.name}
+                                        placeholder="Ej: María del Pilar"
                                     />
                                 </FormField>
-                                <FormField label="Primer Apellido *">
+                                <FormField label="Primer Apellido *" error={errores.surname1}>
                                     <Input
                                         value={formData.surname1}
-                                        onChange={(e) => setFormData({ ...formData, surname1: e.target.value })}
+                                        onChange={(e) => setCampo('surname1', e.target.value)}
+                                        onBlur={alSalir('surname1', nombrePropio)}
                                         required
+                                        maxLength={NOMBRE_MAX}
+                                        autoComplete="off"
+                                        autoCapitalize="words"
+                                        error={!!errores.surname1}
                                     />
                                 </FormField>
-                                <FormField label="Segundo Apellido">
+                                <FormField label="Segundo Apellido" error={errores.surname2}>
                                     <Input
                                         value={formData.surname2}
-                                        onChange={(e) => setFormData({ ...formData, surname2: e.target.value })}
+                                        onChange={(e) => setCampo('surname2', e.target.value)}
+                                        onBlur={alSalir('surname2', nombrePropio)}
+                                        maxLength={NOMBRE_MAX}
+                                        autoComplete="off"
+                                        autoCapitalize="words"
+                                        error={!!errores.surname2}
                                     />
                                 </FormField>
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label>Género</Label>
+                                <FormField label="Género" error={errores.genero}>
                                     <select
                                         aria-label="Género"
                                         className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary outline-none"
-                                        value={formData.genero}
-                                        onChange={(e) => setFormData({ ...formData, genero: e.target.value })}
+                                        value={formData.genero || ''}
+                                        onChange={(e) => setCampo('genero', e.target.value)}
                                     >
-                                        <option value="M">Masculino</option>
-                                        <option value="F">Femenino</option>
-                                        <option value="O">Otro</option>
+                                        {isEditing && !formData.genero && <option value="">—</option>}
+                                        {GENEROS.map(g => <option key={g.valor} value={g.valor}>{g.etiqueta}</option>)}
                                     </select>
-                                </div>
-                                <FormField label="Correo Electrónico">
+                                </FormField>
+                                <FormField label="Correo Electrónico" error={errores.email}>
                                     <Input
                                         type="email"
                                         value={formData.email}
                                         onChange={(e) => {
                                             setEmailManuallySet(true);
-                                            setFormData({ ...formData, email: e.target.value });
+                                            setCampo('email', e.target.value);
                                         }}
+                                        onBlur={alSalir('email', limpiarCorreo)}
+                                        maxLength={CORREO_MAX}
+                                        autoComplete="off"
+                                        error={!!errores.email}
                                         placeholder="correo@credifuturo.com"
                                     />
                                     {!isEditing && !emailManuallySet && formData.email && (
-                                        <p className="text-xs text-green-600 mt-1">Generado automáticamente</p>
+                                        <p className="text-xs text-green-600 mt-1">Generado automáticamente. Si ya existe, se le agrega un número.</p>
                                     )}
                                 </FormField>
                             </div>
@@ -572,59 +661,101 @@ const ClientsPage = () => {
                                 Ubicación y Perfil
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <FormField label="País">
+                                <FormField label="País" error={errores.pais}>
                                     <Input
                                         value={formData.pais}
-                                        onChange={(e) => setFormData({ ...formData, pais: e.target.value })}
+                                        onChange={(e) => setCampo('pais', e.target.value)}
+                                        onBlur={alSalir('pais', nombrePropio)}
+                                        list="opciones-pais"
+                                        maxLength={NOMBRE_MAX}
+                                        autoComplete="off"
+                                        error={!!errores.pais}
                                     />
                                 </FormField>
-                                <FormField label="Ciudad">
+                                <FormField label="Ciudad" error={errores.ciudad}>
                                     <Input
                                         value={formData.ciudad}
-                                        onChange={(e) => setFormData({ ...formData, ciudad: e.target.value })}
+                                        onChange={(e) => setCampo('ciudad', e.target.value)}
+                                        onBlur={alSalir('ciudad', nombrePropio)}
+                                        list="opciones-ciudad"
+                                        maxLength={NOMBRE_MAX}
+                                        autoComplete="off"
+                                        error={!!errores.ciudad}
+                                        placeholder="Elija de la lista o escriba una nueva"
                                     />
                                 </FormField>
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label>Socio Fundador</Label>
+                                <FormField label="Socio Fundador" error={errores.socioFundador}>
                                     <select
                                         aria-label="Socio Fundador"
                                         className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary outline-none"
-                                        value={formData.socioFundador}
-                                        onChange={(e) => setFormData({ ...formData, socioFundador: e.target.value })}
+                                        value={formData.socioFundador || ''}
+                                        onChange={(e) => { setFundadorManual(true); setCampo('socioFundador', e.target.value); }}
                                     >
-                                        <option value="SI">SI</option>
-                                        <option value="NO">NO</option>
+                                        {isEditing && !formData.socioFundador && <option value="">—</option>}
+                                        {SI_NO.map(v => <option key={v} value={v}>{v}</option>)}
                                     </select>
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Estatus</Label>
+                                    {!isEditing && !fundadorManual && (
+                                        <p className="text-[11px] text-gray-400 mt-1">Según la fecha de ingreso: fundador solo quien ingresó hasta el 31 dic 2024.</p>
+                                    )}
+                                </FormField>
+                                <FormField label="Estatus" error={errores.estatus}>
+                                    {/* Antes ofrecía «Inactivo», que el servidor rechaza: el socio
+                                        se da de baja como «Desactivado». */}
                                     <select
                                         aria-label="Estatus"
                                         className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-brand-primary/20 focus:border-brand-primary outline-none"
                                         value={formData.estatus}
-                                        onChange={(e) => setFormData({ ...formData, estatus: e.target.value })}
+                                        onChange={(e) => setCampo('estatus', e.target.value)}
                                     >
-                                        <option value="Activo">Activo</option>
-                                        <option value="Inactivo">Inactivo</option>
+                                        {ESTATUS.map(v => <option key={v} value={v}>{v}</option>)}
                                     </select>
-                                </div>
+                                </FormField>
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <FormField label="Cargo">
+                                <FormField label="Cargo" error={errores.cargo}>
                                     <Input
                                         value={formData.cargo}
-                                        onChange={(e) => setFormData({ ...formData, cargo: e.target.value })}
+                                        onChange={(e) => setCampo('cargo', e.target.value)}
+                                        onBlur={alSalir('cargo', nombrePropio)}
+                                        list="opciones-cargo"
+                                        maxLength={TEXTO_MAX}
+                                        autoComplete="off"
+                                        error={!!errores.cargo}
+                                        placeholder="Vacío si no tiene cargo en la Junta"
                                     />
                                 </FormField>
-                                <FormField label="Referido Por">
+                                <FormField label="Referido Por" error={errores.referido}>
                                     <Input
                                         value={formData.referido}
-                                        onChange={(e) => setFormData({ ...formData, referido: e.target.value })}
+                                        onChange={(e) => setCampo('referido', e.target.value)}
+                                        onBlur={alSalir('referido', nombrePropio)}
+                                        list="opciones-referido"
+                                        maxLength={TEXTO_MAX}
+                                        autoComplete="off"
+                                        error={!!errores.referido}
+                                        placeholder="Socio que lo recomendó"
                                     />
                                 </FormField>
                             </div>
+                            <datalist id="opciones-pais">
+                                {opcionesDe(clients, 'pais').map(v => <option key={v} value={v} />)}
+                            </datalist>
+                            <datalist id="opciones-ciudad">
+                                {opcionesDe(clients, 'ciudad').map(v => <option key={v} value={v} />)}
+                            </datalist>
+                            <datalist id="opciones-cargo">
+                                {opcionesDe(clients, 'cargo').map(v => <option key={v} value={v} />)}
+                            </datalist>
+                            <datalist id="opciones-referido">
+                                {[...new Set(clients
+                                    .filter(c => c.estatus === 'Activo')
+                                    .map(c => nombrePropio([c.name, c.surname1, c.surname2].filter(Boolean).join(' ')))
+                                    .filter(Boolean))]
+                                    .sort((a, b) => a.localeCompare(b, 'es'))
+                                    .map(v => <option key={v} value={v} />)}
+                            </datalist>
                         </div>
 
                         {/* % Préstamos */}
@@ -653,16 +784,18 @@ const ClientsPage = () => {
                                 </div>
                             )}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <FormField label="% Interés Mensual — Tasa de Perfil (Simulador)">
+                                <FormField label="% Interés Mensual — Tasa de Perfil (Simulador)" error={errores.porcentajePrestamo}>
                                     <div className="relative">
                                         <Input
                                             type="number"
                                             step="0.01"
                                             min="0"
-                                            max="100"
+                                            max={TASA_MAX_PCT}
+                                            inputMode="decimal"
                                             value={formData.porcentajePrestamo}
-                                            onChange={(e) => setFormData({ ...formData, porcentajePrestamo: e.target.value })}
+                                            onChange={(e) => setCampo('porcentajePrestamo', e.target.value)}
                                             placeholder="Ej: 1.5"
+                                            error={!!errores.porcentajePrestamo}
                                             className="pr-8"
                                         />
                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-sm">%</span>
