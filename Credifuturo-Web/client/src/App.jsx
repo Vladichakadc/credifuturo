@@ -17,8 +17,7 @@ import PaymentsListPage from './pages/admin/PaymentsListPage';
 import InitialContributionsListPage from './pages/admin/InitialContributionsListPage';
 import InitialContributionsPage from './pages/admin/InitialContributionsPage'; // Added this import
 import InformesViewerPage from './pages/admin/InformesViewerPage';
-import AccountDetailPage from './pages/admin/AccountDetailPage';
-import SavingsSummaryPage from './pages/admin/SavingsSummaryPage';
+import ResumenSociosPage from './pages/admin/ResumenSociosPage';
 import RankingAhorroPage from './pages/admin/RankingAhorroPage';
 import DevolucionesAhorrosPage from './pages/admin/DevolucionesAhorrosPage';
 import LoanAnalyzerPage from './pages/admin/LoanAnalyzerPage';
@@ -124,7 +123,10 @@ function App() {
                     <Route path="savings/list" element={<SavingsListPage />} />
                     <Route path="savings/matriz" element={<SavingsMatrixPage />} />
                     <Route path="payments/matriz" element={<LoansMatrixPage />} />
-                    <Route path="savings/summary" element={<SavingsSummaryPage />} />
+                    {/* Resumen de Socios: módulo propio de supervisión, solo administradores (antes «Resumen Total Socio»
+                        dentro de Ahorros). La dirección vieja lleva a la nueva para no romper enlaces guardados. */}
+                    <Route path="resumen-socios" element={<ResumenSociosPage />} />
+                    <Route path="savings/summary" element={<Navigate to="/admin/resumen-socios" replace />} />
                     <Route path="savings/ranking" element={<RankingAhorroPage />} />
                     {/* Evolución de Ahorros (beta): tríada stock/flujo/composición con negativos visibles */}
                     <Route path="savings/evolution" element={<SavingsEvolutionPage />} />
@@ -137,7 +139,8 @@ function App() {
                     <Route path="payments/list" element={<PaymentsListPage />} />
                     <Route path="reports" element={<ReportsPage />} />
                     <Route path="informes/:filename" element={<InformesViewerPage />} />
-                    <Route path="account-detail" element={<AccountDetailPage />} />
+                    {/* El Visor se quitó: repetía la ficha del socio en Resumen Total Socio. */}
+                    <Route path="account-detail" element={<Navigate to="/admin/resumen-socios" replace />} />
                     <Route path="statutes" element={<UserStatutesPage />} />
                     <Route path="resolutions" element={<UserResolutionsPage />} />
                     <Route path="logs" element={<AccessLogsPage />} />

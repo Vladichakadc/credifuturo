@@ -6008,6 +6008,62 @@ router.get('/anios-fondo', async (req, res) => {
     }
 });
 
+/**
+ * «Resumen de Socios» (Vladi, 15 dic 2026): lo que el administrador necesita para supervisar a TODOS los socios en
+ * una pantalla: sus ahorros, sus préstamos y las cuotas de esos préstamos, con los años futuros incluidos. Las
+ * cuentas las hace el cliente con las mismas reglas que el socio ve en su panel (client/src/utils/resumenSocios.js).
+ *
+ * Solo administradores, dos veces: la ruta no está en ninguna tabla de acceso (cae en el requireRole('admin') por
+ * defecto) y además lo pide en su propia línea (tests/resumenSocios.test.js lo comprueba). Sin el tope de 3000 filas
+ * de /payments/list: con cuotas hasta 2028 ese tope podía dejar fuera las últimas, justo las de los años futuros.
+ * Solo los campos que hacen falta; nada de contraseñas, correos ni soportes. La fecha de cada cuota sale corregida de
+ * día/mes invertidos (importación histórica), igual que en /my/payments.
+ */
+const supervisionSociosLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Demasiadas consultas seguidas. Espere unos minutos.' },
+});
+router.get('/socios/supervision', supervisionSociosLimiter, verifyToken, requireFreshPassword, requireRole('admin'), async (req, res) => {
+    try {
+        const aISO = (d) => (d instanceof Date && !Number.isNaN(d.getTime())
+            ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+            : null);
+        const [socios, ahorrosFondo, prestamos, cuotas] = await Promise.all([
+            Client.findAll({
+                attributes: ['id', 'customerId', 'cedula', 'name', 'surname1', 'surname2', 'estatus', 'fechaIngreso', 'fechaBaja'],
+                raw: true,
+            }),
+            Saving.findAll({
+                attributes: ['id', 'clientId', 'amount', 'valorAhorrado', 'valorAPenalizar', 'penalizacion', 'diasPenalizacion',
+                    'status', 'type', 'mesAbonado', 'anioAbonado', 'year', 'month', 'monthInt', 'date'],
+                raw: true,
+            }),
+            DisbursedLoan.findAll({
+                attributes: ['id', 'clientId', 'idVm', 'estado', 'valorPrestado', 'monto', 'fechaPrestamo', 'interesMensual', 'cuotas'],
+                raw: true,
+            }),
+            LoanPayment.findAll({
+                attributes: ['id', 'clientId', 'idVm', 'estado', 'esPrepago', 'itemQuantity', 'saldoInicial', 'valorInteresesAmortizados',
+                    'valorCuotaVariable', 'valorCuotaPago', 'fechaPagoMax', 'mesPago'],
+                raw: true,
+            }),
+        ]);
+        res.json({
+            hoy: hoyISOFondo(),
+            socios,
+            ahorros: ahorrosFondo,
+            prestamos,
+            cuotas: cuotas.map((c) => ({ ...c, fechaPagoMax: aISO(safeParseDateAdmin(c.fechaPagoMax, c.mesPago)) || c.fechaPagoMax })),
+        });
+    } catch (err) {
+        console.error('socios/supervision error:', err);
+        res.status(500).json({ error: 'No se pudo armar el resumen de socios.' });
+    }
+});
+
 router.get('/dashboard-stats', async (req, res) => {
     try {
         const now = new Date();
