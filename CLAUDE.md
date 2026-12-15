@@ -696,6 +696,18 @@ Manager's request (13 Dec 2026): a more interactive panel with multi-select filt
 - Under the bar, active filters show as removable chips. `contarFiltrosPanel` counts them (years count only when not the default). **Limpiar** resets the year to its default and empties the other four.
 - The bar's `nota` (`NOTA_FILTROS`) lists what each filter moves and what never moves (veredicto and «El fondo hoy», vencimientos, ganancia del año and its composition, Resultados del año, diagnóstico). Each theme's header repeats it for its own cards. Keep both true when you add a card.
 
+### Gestión de Ahorros + Resumen Total Socio (`utils/gestionAhorros.js`, 15 Dec 2026)
+Both pages filter and add through the same pure helpers (tests in `server/tests/gestionAhorros.test.js`):
+- **Period = the cuota's period** (`periodoDeAhorro`: anioAbonado/mesAbonado, then year/monthInt), never the deposit date. Filters, cards and charts all use it, so a December cuota paid in January stays in December.
+- **Net, never gross** (`netoDeAhorro`): `valorAhorrado`, or amount − valorAPenalizar when it is missing. Do not go back to `valorAhorrado || amount` (a real net of 0 fell to the gross).
+- Status cards in Resumen Total Socio add the net of their **own** rows; there is no synthetic «Descuento Total Anual Penalizacion» bucket any more (penalties live in the Penalización card, which follows the filters; no filter = whole history).
+- «Crecimiento» compares the **same stretch** of both years (`crecimientoMismoTramo`), never a partial year against a full one.
+- Every filter is a `MultiSelect`; charts drawn from the rows omit their own filter (`filtrarAhorros(…, { omitir })`) and dim instead of cutting; clicking a bar toggles that filter.
+- «Evolución Ahorros» left the admin menu (Vladi, 15 Dec 2026): it opens from **Cambios** (`seccionesVisibles.js` entry `menu.evolucionAhorros`, field `abrirEn`). The route still exists, and Panel Ejecutivo still links to it.
+
+### Loan quota detail in the approvals Historial (15 Dec 2026)
+`GET /admin/loan-requests/:id/cuotas` (Junta + admin, read-only, in `JUNTA_ROUTES`) returns the real LoanPayment rows of the request's DisbursedLoan (`fuente: 'real'`) or the projected schedule (`fuente: 'proyectado'`). `components/admin/DetalleCuotasPrestamo.jsx` + `utils/cuotasPrestamo.js` (tests in `server/tests/cuotasPrestamo.test.js`) draw it; both `LoanApprovalsPage` and `JuntaAprobacionesPage` open it by tapping the socio's name in the Historial.
+
 ## Documentation
 - `Credifuturo-Web/README.md` — installation and startup guide (Spanish)
 - `Informes/` — 50+ markdown files documenting architecture, past bug fixes, data migrations, and planning decisions; consult these before making structural changes
