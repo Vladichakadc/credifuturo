@@ -8652,8 +8652,17 @@ router.get('/loan-requests', verifyToken, requireFreshPassword, async (req, res)
 //   · Desembolsada y con préstamo enlazado → las cuotas REALES (LoanPayment del idVm), en el orden del cronograma.
 //   · Aprobada sin desembolsar, rechazada, o desembolsada sin préstamo enlazado → el cronograma PROYECTADO, con la misma
 //     ley que aplicará el desembolso (services/amortizacion.proyectarCronograma), marcado `fuente: 'proyectado'`.
-// Solo lectura. Junta y gerente (JUNTA_ROUTES).
-router.get('/loan-requests/:id/cuotas', verifyToken, requireFreshPassword, async (req, res) => {
+// Solo lectura. Junta y gerente (JUNTA_ROUTES). Cada clic en un socio del Historial la llama, así que lleva un límite
+// holgado propio (CodeQL: js/missing-rate-limiting): no estorba a quien revisa y acota un cliente en bucle.
+const cuotasSolicitudLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos.' },
+});
+
+router.get('/loan-requests/:id/cuotas', cuotasSolicitudLimiter, verifyToken, requireFreshPassword, async (req, res) => {
     try {
         const LoanRequest = require('../models/LoanRequest');
         const { proyectarCronograma, ordenarCuotas } = require('../services/amortizacion');
