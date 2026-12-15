@@ -277,6 +277,16 @@ const CambiosPage = () => {
                                         </p>
                                     )}
 
+                                    {/* Páginas que salieron de los menús y solo se abren desde aquí. */}
+                                    {seccion.abrirEn && (
+                                        <button
+                                            onClick={() => navigate(seccion.abrirEn.ruta)}
+                                            className="mt-2.5 mr-2 inline-flex items-center gap-1.5 text-[11px] font-bold text-white bg-brand-primary hover:bg-brand-dark px-3 py-1.5 rounded-lg transition-colors"
+                                        >
+                                            <TrendingUp className="h-3.5 w-3.5" /> {seccion.abrirEn.etiqueta}
+                                        </button>
+                                    )}
+
                                     {/* Vista previa: solo para lo que hoy está oculto — ver cómo
                                         luciría antes de decidir si se vuelve a mostrar. */}
                                     {!visible && (

@@ -230,9 +230,9 @@ const UserDashboardLayout = ({ user, onLogout }) => {
                 // La misma rejilla de control que mira la Junta, con los datos
                 // del socio y de nadie más: mes a mes, cuál pagó y cuál no.
                 { icon: Grid3x3, label: 'Mi Matriz de Ahorros', path: '/dashboard/mi-matriz-ahorros' },
-                // Visible para el socio solo si el comité lo habilita desde admin →
-                // Cambios, mismo patrón que "Panel Principal": el admin siempre lo ve.
-                ...(user?.role === 'admin' || esVisible('menu.evolucionAhorros') ? [
+                // Solo si el comité lo habilita desde admin → Cambios. Desde el 15 dic 2026
+                // tampoco el admin lo ve sin habilitarlo: lo abre desde la tarjeta de Cambios.
+                ...(esVisible('menu.evolucionAhorros') ? [
                     { icon: TrendingUp, label: 'Evolución', path: '/dashboard/savings-evolution' }
                 ] : []),
             ]
