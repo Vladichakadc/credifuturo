@@ -36,14 +36,37 @@ export const isExentoPenalizacionNuevoSocio = (fechaIngreso, mesAbonado, anioAbo
     return diff >= 0 && diff <= 1;
 };
 
-// Si el socio ya tiene un ahorro Mensual registrado para el mismo mes/año de pago,
+/**
+ * El año de la CUOTA de una fila: el período acreditado (`anioAbonado`), con `year` de respaldo
+ * para filas viejas que no lo traen. No es el año de la fecha de pago: un socio puede pagar en
+ * diciembre de 2026 la cuota de enero de 2027. Debe coincidir con el filtro del servidor
+ * (`server/routes/admin.js`, pago adicional en POST/PUT /savings).
+ */
+export const anioDeLaCuota = (s) => {
+    const n = parseInt(s?.anioAbonado, 10) || parseInt(s?.year, 10);
+    return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * El año de la cuota que el formulario escribe: entero entre 2000 y 2100, o null si lo escrito
+ * no sirve. Mismo rango que valida el servidor.
+ */
+export const anioCuotaValido = (valor) => {
+    const texto = String(valor ?? '').trim();
+    if (!/^\d{4}$/.test(texto)) return null;
+    const n = parseInt(texto, 10);
+    return n >= 2000 && n <= 2100 ? n : null;
+};
+
+// Si el socio ya tiene un ahorro Mensual registrado para el mismo mes/año de la CUOTA,
 // cualquier pago adicional ese mes no genera penalización (la cuota ya está cubierta).
+// Se compara el período acreditado, no el año de la fecha de pago.
 const detectarPagoAdicional = ({ savings, clientId, anio, month, isEditing, externalId }) => {
     if (isEditing || !clientId) return null;
     const mesTexto = (month || '').trim().toLowerCase();
     const existente = savings.find(s =>
         String(s.clientId) === String(clientId) &&
-        String(s.year) === String(anio) &&
+        anioDeLaCuota(s) === anio &&
         (s.month || '').trim().toLowerCase() === mesTexto &&
         s.type !== 'Aporte Inicial' &&
         !esAbonoSaldoAFavor(s.status) && // un saldo a favor pasado al ahorro no es su ahorro del mes
@@ -60,7 +83,7 @@ const detectarMesesAdeudados = ({ savings, clientId, anio, mes, isEditing, exter
 
     const yaTieneAhorroEsteAnio = savings.some(s =>
         String(s.clientId) === String(clientId) &&
-        String(s.year) === String(anio) &&
+        anioDeLaCuota(s) === anio &&
         s.type !== 'Aporte Inicial' &&
         !esAbonoSaldoAFavor(s.status) &&
         String(s.externalId) !== String(externalId)
@@ -98,7 +121,7 @@ const detectarMesesAdeudados = ({ savings, clientId, anio, mes, isEditing, exter
  * resultado que se va a guardar.
  *
  * @returns {{
- *   year: number|undefined, mesAbonado: number,
+ *   anioFecha: number|undefined, anioCuota: number, mesAbonado: number,
  *   penalizacion: 'SI'|'NO', diasPenalizacion: number,
  *   valorAPenalizar: number, valorAhorrado: number,
  *   pagoAdicionalInfo: {existingId: string}|null,
@@ -119,7 +142,7 @@ export const calcularAhorro = ({ date, month, anioAbonado, amount, clientId, isE
     const isPagoAdelantado = (anioAbonadoUser > anio) || (anioAbonadoUser === anio && mesAbonadoCalc > mes);
     const isPagoAtrasado = (anioAbonadoUser < anio) || (anioAbonadoUser === anio && mesAbonadoCalc < mes);
     const isNuevoSocioExento = isExentoPenalizacionNuevoSocio(fechaIngresoCliente, mesAbonadoCalc, anioAbonadoUser);
-    const pagoAdicionalInfo = detectarPagoAdicional({ savings, clientId, anio, month, isEditing, externalId });
+    const pagoAdicionalInfo = detectarPagoAdicional({ savings, clientId, anio: anioAbonadoUser, month, isEditing, externalId });
 
     let penalizacion = 'NO';
     let diasPenalizacion = 0;
@@ -152,7 +175,10 @@ export const calcularAhorro = ({ date, month, anioAbonado, amount, clientId, isE
     }
 
     return {
-        year: isNaN(anio) ? undefined : anio,
+        // El año de la FECHA de pago, solo para avisos. El año de la cuota lo escribe el
+        // administrador (el formulario ya no lo saca de la fecha).
+        anioFecha: isNaN(anio) ? undefined : anio,
+        anioCuota: anioAbonadoUser,
         mesAbonado: mesAbonadoCalc,
         penalizacion,
         diasPenalizacion,
