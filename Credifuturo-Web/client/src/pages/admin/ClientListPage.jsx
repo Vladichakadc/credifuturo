@@ -175,11 +175,11 @@ const RowActions = ({ client, onView, onEdit, onToggleStatus }) => {
                     </button>
                     <div className="border-t border-gray-100" />
                     {isActive ? (
-                        <button type="button" className={`${item} text-red-600`} onClick={() => { setOpen(false); onToggleStatus(client, 'deactivate'); }}>
+                        <button type="button" className={cn(item, 'text-red-600')} onClick={() => { setOpen(false); onToggleStatus(client, 'deactivate'); }}>
                             <PowerOff className="h-4 w-4" /> Desactivar
                         </button>
                     ) : (
-                        <button type="button" className={`${item} text-emerald-700`} onClick={() => { setOpen(false); onToggleStatus(client, 'reactivate'); }}>
+                        <button type="button" className={cn(item, 'text-emerald-700')} onClick={() => { setOpen(false); onToggleStatus(client, 'reactivate'); }}>
                             <Power className="h-4 w-4" /> Reactivar
                         </button>
                     )}
