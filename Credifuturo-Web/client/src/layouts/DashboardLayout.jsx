@@ -299,6 +299,14 @@ const DashboardLayout = ({ user, onLogout }) => {
             label: 'Resumen Total Socio',
             path: '/admin/resumen-socios'
         },
+        // El Reparto de Utilidades es un módulo propio, fuera de «Propuestas»: no es una propuesta sino el cálculo
+        // de lo que le toca a cada socio (pedido de Vladi, 15 dic 2026).
+        {
+            type: 'link',
+            icon: Coins,
+            label: 'Reparto de Utilidades',
+            path: '/admin/savings/ranking'
+        },
         {
             type: 'submenu',
             key: 'socios',
@@ -348,7 +356,6 @@ const DashboardLayout = ({ user, onLogout }) => {
             icon: Lightbulb,
             label: 'Propuestas',
             children: [
-                { icon: Coins,              label: 'Reparto de Utilidades', path: '/admin/savings/ranking' },
                 { icon: MessageSquareMore,  label: 'Buzón de Propuestas', path: '/admin/propuestas' },
             ]
         },
