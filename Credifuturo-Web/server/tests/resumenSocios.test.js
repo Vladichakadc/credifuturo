@@ -187,3 +187,11 @@ test('la pantalla vive bajo /admin (ProtectedRoute role="admin") y no en el pane
     assert.equal(entrada.length, 1, 'una entrada propia en el menú');
     assert.ok(!menu.includes("label: 'Resumen Total Socio', path: '/admin/savings/summary"), 'ya no cuelga de Ahorros y Aportes');
 });
+
+test('el Visor de cuenta salió del menú y su dirección lleva al Resumen Total Socio', () => {
+    const app = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'src', 'App.jsx'), 'utf8');
+    const menu = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'src', 'layouts', 'DashboardLayout.jsx'), 'utf8');
+    assert.ok(!/path:\s*'\/admin\/account-detail'/.test(menu), 'sin entrada del Visor en el menú');
+    assert.ok(!app.includes('AccountDetailPage'), 'la página del Visor ya no se importa');
+    assert.match(app, /path="account-detail" element=\{<Navigate to="\/admin\/resumen-socios" replace \/>\}/);
+});

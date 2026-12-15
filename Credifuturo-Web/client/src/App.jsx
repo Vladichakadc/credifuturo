@@ -17,7 +17,6 @@ import PaymentsListPage from './pages/admin/PaymentsListPage';
 import InitialContributionsListPage from './pages/admin/InitialContributionsListPage';
 import InitialContributionsPage from './pages/admin/InitialContributionsPage'; // Added this import
 import InformesViewerPage from './pages/admin/InformesViewerPage';
-import AccountDetailPage from './pages/admin/AccountDetailPage';
 import ResumenSociosPage from './pages/admin/ResumenSociosPage';
 import RankingAhorroPage from './pages/admin/RankingAhorroPage';
 import DevolucionesAhorrosPage from './pages/admin/DevolucionesAhorrosPage';
@@ -140,7 +139,8 @@ function App() {
                     <Route path="payments/list" element={<PaymentsListPage />} />
                     <Route path="reports" element={<ReportsPage />} />
                     <Route path="informes/:filename" element={<InformesViewerPage />} />
-                    <Route path="account-detail" element={<AccountDetailPage />} />
+                    {/* El Visor se quitó: repetía la ficha del socio en Resumen Total Socio. */}
+                    <Route path="account-detail" element={<Navigate to="/admin/resumen-socios" replace />} />
                     <Route path="statutes" element={<UserStatutesPage />} />
                     <Route path="resolutions" element={<UserResolutionsPage />} />
                     <Route path="logs" element={<AccessLogsPage />} />

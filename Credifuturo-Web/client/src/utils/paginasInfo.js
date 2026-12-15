@@ -337,12 +337,6 @@ export const PAGINAS_INFO = {
         descripcion: 'Las descargas y respaldos de la información del fondo.',
         encontraras: ['La exportación de cada tabla a Excel', 'El respaldo de la base de datos'],
     },
-    '/admin/account-detail': {
-        icono: Wallet,
-        titulo: 'Detalle de Cuenta',
-        descripcion: 'El movimiento completo de un socio: ahorros, aportes y pagos.',
-        encontraras: ['El detalle por socio con su capital acumulado'],
-    },
     '/admin/logs': {
         icono: ShieldCheck,
         titulo: 'Registros de Acceso',

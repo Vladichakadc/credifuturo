@@ -338,7 +338,8 @@ const DashboardLayout = ({ user, onLogout }) => {
                 { icon: Banknote, label: 'Devoluciones Ahorros', path: '/admin/savings/devoluciones' },
                 { icon: List, label: 'Lista de Aportes', path: '/admin/initial-contributions/list' },
                 { icon: PlusCircle, label: 'Nuevo Aporte', path: '/admin/initial-contributions/new' },
-                { icon: CreditCard, label: 'Detalle de Cuenta (Visor)', path: '/admin/account-detail' },
+                // «Detalle de Cuenta (Visor)» salió del menú (pedido de Vladi, 15 dic 2026): repetía la
+                // ficha del socio en Resumen Total Socio. /admin/account-detail redirige allá.
             ]
         },
         {
