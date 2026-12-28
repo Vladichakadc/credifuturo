@@ -293,18 +293,29 @@ if (setupEnabled) {
         }
     });
 
+    // Restablece la clave de UNA cuenta. Se identifica por cédula (única e inequívoca) o, como antes,
+    // por correo: el correo puede estar escrito distinto de como lo recuerda el administrador, y
+    // probar direcciones a ciegas contra una ruta que cambia contraseñas podía tocar otra cuenta.
+    // La clave nueva debe cumplir la política y el socio la cambia en su primer ingreso.
     app.post('/api/setup/reset-password', express.json(), async (req, res) => {
         if (req.headers['x-setup-key'] !== process.env.SETUP_KEY) {
             return res.status(403).json({ error: 'Forbidden' });
         }
-        const { email, newPassword } = req.body;
-        if (!email || !newPassword) return res.status(400).json({ error: 'email y newPassword requeridos' });
+        const { email, cedula, newPassword } = req.body || {};
+        const cedulaLimpia = typeof cedula === 'string' ? cedula.trim() : (typeof cedula === 'number' ? String(cedula) : '');
+        if ((!email && !cedulaLimpia) || !newPassword) {
+            return res.status(400).json({ error: 'cedula (o email) y newPassword requeridos' });
+        }
+        const { validatePassword } = require('./services/passwordPolicy');
+        const policyError = validatePassword(newPassword);
+        if (policyError) return res.status(400).json({ error: policyError });
         try {
-            const user = await Client.findOne({ where: { email } });
+            const user = await Client.findOne({ where: cedulaLimpia ? { cedula: cedulaLimpia } : { email } });
             if (!user) return res.status(404).json({ error: 'Usuario no encontrado' });
             const hash = await bcrypt.hash(newPassword, 10);
             await user.update({ password: hash, mustChangePassword: true });
-            res.json({ ok: true, message: `Contraseña de ${email} actualizada. mustChangePassword=true.` });
+            require('./services/securityLogger').logSecurityEvent('SETUP_PASSWORD_RESET', { userId: user.id, por: cedulaLimpia ? 'cedula' : 'email' });
+            res.json({ ok: true, message: `Contraseña de ${cedulaLimpia ? `la cédula ${cedulaLimpia}` : email} actualizada. mustChangePassword=true.` });
         } catch (e) {
             res.status(500).json({ error: e.message });
         }
