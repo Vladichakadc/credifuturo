@@ -59,10 +59,16 @@ const entrar = async (cedula) => {
     comprobar('el patrimonio de los socios SÍ sube 150.000 con el ahorro acreditado',
         b.totalAhorradoGeneral === a.totalAhorradoGeneral + 150000, `${a.totalAhorradoGeneral} → ${b.totalAhorradoGeneral}`);
 
+    console.log('\n══ UNA DISTRIBUCIÓN HISTÓRICA (importada) NO SE TOCA ══');
+    await fila({ externalId: 'DI0', status: 'Distribucion Intereses Ahorros Mensuales', amount: 70000, valorAhorrado: 70000 });
+    const h = await stats();
+    comprobar('la histórica sigue sumando a la caja como antes', h.saldoEnBanco === b.saldoEnBanco + 70000, `${b.saldoEnBanco} → ${h.saldoEnBanco}`);
+    comprobar('y no se informa como no efectivo (solo las de Repartir)', h.distribucionesNoEfectivo === 150000, String(h.distribucionesNoEfectivo));
+
     console.log('\n══ UNA DEVOLUCIÓN SÍ SACA PLATA ══');
     await fila({ externalId: 'DA1', status: 'Devolución Ahorros Anuales', amount: -100000, valorAhorrado: -100000 });
     const c = await stats();
-    comprobar('la devolución baja la caja en 100.000', c.saldoEnBanco === b.saldoEnBanco - 100000, `${b.saldoEnBanco} → ${c.saldoEnBanco}`);
+    comprobar('la devolución baja la caja en 100.000', c.saldoEnBanco === h.saldoEnBanco - 100000, `${h.saldoEnBanco} → ${c.saldoEnBanco}`);
     comprobar('y no se cuenta como distribución', c.distribucionesNoEfectivo === 150000, String(c.distribucionesNoEfectivo));
 
     console.log(`\n${fallos ? '✗' : '✓'} ${ok} comprobaciones correctas · ${fallos} fallidas`);
