@@ -448,14 +448,17 @@ function esPorSocio(regla) {
  * le descuenta a cada uno, que es lo que hace que un valor fijo sea una cuota
  * por cabeza y no una tajada del pastel.
  */
-function calcularRetencion(ganancia, retencion) {
+function calcularRetencion(ganancia, retencion, excluir = 0) {
     const G = Math.max(0, Math.round(Number(ganancia) || 0));
+    // `excluir`: parte de la ganancia que NO entra en la base de un porcentaje (la penalización descontada a los socios
+    // en el reparto: es plata que se redistribuye entre ellos, no una ganancia nueva que el fondo retenga).
+    const base = Math.max(0, G - Math.max(0, Math.round(Number(excluir) || 0)));
     const v = Number(retencion?.valor);
     if (!G || !Number.isFinite(v) || v <= 0) return { retenido: 0, aRepartir: G };
     if (esPorSocio(retencion)) return { retenido: 0, aRepartir: G };
 
     const retenido = retencion.tipo === 'porcentaje'
-        ? Math.round(G * Math.min(100, v) / 100)
+        ? Math.round(base * Math.min(100, v) / 100)
         : Math.min(G, Math.round(v));
     return { retenido, aRepartir: G - retenido };
 }
@@ -511,9 +514,9 @@ function calcularAporteSocio(utilidadBruta, retencion) {
  * `tests/utilidadesSocio.test.js` compara las dos implementaciones sobre datos aleatorios: si una cambia y la otra no,
  * la prueba falla.
  */
-function construirReparto(socios = [], { factorPermanencia = 1, monto = 0, retencion = null, descuentos = {} } = {}) {
+function construirReparto(socios = [], { factorPermanencia = 1, monto = 0, retencion = null, descuentos = {}, excluirDeRetencion = 0 } = {}) {
     const ganancia = Math.max(0, Math.round(Number(monto) || 0));
-    const { retenido, aRepartir } = calcularRetencion(ganancia, retencion);
+    const { retenido, aRepartir } = calcularRetencion(ganancia, retencion, excluirDeRetencion);
     const filas = socios.map((s) => {
         const { base, premioPermanencia } = resolverBase(s, factorPermanencia);
         return { ...s, base, premioPermanencia };

@@ -23,7 +23,7 @@ const fmt = pesos;
  * quiera —eso no toca nada— pero el valor que rige el reparto lo escribe una sola
  * persona, que es como estaba antes y no algo que corresponda ampliar de paso.
  */
-export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGuardado, onRetencionRegistrada, periodo, diagnostico, anomalias, origenMonto, retencion, descuentos, reparto, onCambioReparto, irAAjustes, versionReparto }) {
+export default function PanelJunta({ socios, guardado, monto, penalizacion = 0, puedeGuardar, onGuardado, onRetencionRegistrada, periodo, diagnostico, anomalias, origenMonto, retencion, descuentos, reparto, onCambioReparto, irAAjustes, versionReparto }) {
     const { toast } = useUi();
     const factorGuardado = guardado.factorPermanencia ?? 1;
     const [factor, setFactor] = useState(factorGuardado);
@@ -33,11 +33,11 @@ export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGu
     // el efecto del premio sobre un reparto sin ellos compararía contra algo que
     // ya no existe.
     const actual = useMemo(
-        () => construirReparto(socios, { factorPermanencia: factorGuardado, monto, retencion, descuentos }),
-        [socios, factorGuardado, monto, retencion, descuentos]);
+        () => construirReparto(socios, { factorPermanencia: factorGuardado, monto, retencion, descuentos, excluirDeRetencion: penalizacion }),
+        [socios, factorGuardado, monto, penalizacion, retencion, descuentos]);
     const simulado = useMemo(
-        () => construirReparto(socios, { factorPermanencia: factor, monto, retencion, descuentos }),
-        [socios, factor, monto, retencion, descuentos]);
+        () => construirReparto(socios, { factorPermanencia: factor, monto, retencion, descuentos, excluirDeRetencion: penalizacion }),
+        [socios, factor, monto, penalizacion, retencion, descuentos]);
 
     const hayCambio = factor !== factorGuardado;
 

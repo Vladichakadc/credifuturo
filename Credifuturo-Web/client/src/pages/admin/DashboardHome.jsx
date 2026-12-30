@@ -556,6 +556,7 @@ const DashboardHome = () => {
                     ahorroPorAnio: res.data.ahorroPorAnio || [],
                     totalPenaltyDays: res.data.totalPenaltyDays || 0,
                     totalPenaltyValue: res.data.totalPenaltyValue || 0,
+                    recargosMora: res.data.recargosMora ?? res.data.totalPenaltyValue ?? 0,
                     descuentoAnualVigente: res.data.descuentoAnualVigente || 0,
                     rentabilidadCajaNU: res.data.rentabilidadCajaNU || 0,
                     saldoEnBanco: res.data.saldoEnBanco || 0,
@@ -1400,7 +1401,7 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Recargos por Mora"
-                        value={loading ? '...' : `${pesos(stats?.totalPenaltyValue || 0)}`}
+                        value={loading ? '...' : `${pesos(stats?.recargosMora ?? stats?.totalPenaltyValue ?? 0)}`}
                         description="Cobros por pagar tarde el ahorro · año en curso"
                         icon={DollarSign}
                         color={COLOR_CONCEPTO.mora.texto}
