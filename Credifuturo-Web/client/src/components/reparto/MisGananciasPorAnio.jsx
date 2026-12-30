@@ -205,6 +205,13 @@ const MisGananciasPorAnio = ({ savings = [], aportes = [], baselines = null, est
                 </div>
             )}
 
+            {hayDesglose && (
+                <p className="text-[11px] text-gray-500 leading-snug">
+                    <b className="text-gray-600">Recargos por mora de otros socios:</b> es lo que pagan los socios que se atrasan en su ahorro. El fondo lo cuenta
+                    como ganancia y lo reparte entre todos; no es un descuento a ti. Si te atrasas, tu propia penalización se resta de tu utilidad y aparece en tu extracto, no aquí.
+                </p>
+            )}
+
             {datos.length === 0 ? (
                 <p className="text-sm text-gray-600">
                     {todas.length > 0
