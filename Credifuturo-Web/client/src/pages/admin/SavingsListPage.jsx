@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../config/api';
-import { RefreshCw, PiggyBank, AlertTriangle, Inbox, Download, DollarSign, AlertCircle, Users, X, Calendar, Activity, UserCheck } from 'lucide-react';
+import { RefreshCw, PiggyBank, AlertTriangle, Inbox, Download, DollarSign, AlertCircle, Users, X, Calendar, Activity, UserCheck, Pencil } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
+import SavingFormModal from '../../components/admin/SavingFormModal';
 import MultiSelect from '../../components/ui/MultiSelect';
 import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
 import { hoyISO } from '../../utils/fechas';
@@ -353,6 +354,9 @@ const SavingsListPage = () => {
     const [soportesInfo, setSoportesInfo] = useState({}); // { savingId: { exists: true, name: '...' } }
     const [showMoraModal, setShowMoraModal] = useState(false);
     const [showPenaltyModal, setShowPenaltyModal] = useState(false);
+    // Edición de un registro: el mismo formulario que usa «Ahorros», contra PUT /admin/savings/:id.
+    const [clients, setClients] = useState([]);
+    const [editingSaving, setEditingSaving] = useState(null);
 
     const fetchSavings = useCallback(async () => {
         setLoading(true);
@@ -374,6 +378,12 @@ const SavingsListPage = () => {
         } finally {
             setLoading(false);
         }
+    }, []);
+
+    useEffect(() => {
+        api.get('/admin/clients')
+            .then((res) => setClients(Array.isArray(res.data) ? res.data : []))
+            .catch((err) => console.error('Error fetching clients:', err));
     }, []);
 
     const fetchDashboardStats = useCallback(async () => {
@@ -731,6 +741,7 @@ const SavingsListPage = () => {
                                                 <span className="inline-flex items-center gap-1">{col.label}<SortIcon colKey={col.key} sortConfig={savingsSort} /></span>
                                             </th>
                                         ))}
+                                        <th style={{ textAlign: 'center', minWidth: '80px' }}>Acciones</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -741,6 +752,17 @@ const SavingsListPage = () => {
                                                     <CellWrapper column={col} row={saving} onDownload={handleDownloadSoporte} />
                                                 </td>
                                             ))}
+                                            <td style={{ textAlign: 'center', minWidth: '80px' }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setEditingSaving(saving)}
+                                                    className="inline-flex items-center justify-center p-1.5 text-brand-primary hover:bg-brand-primary/10 rounded-md transition-colors"
+                                                    title={`Editar ${saving.externalId || 'registro'}`}
+                                                    aria-label={`Editar ${saving.externalId || 'registro'}`}
+                                                >
+                                                    <Pencil className="h-4 w-4" />
+                                                </button>
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -759,6 +781,15 @@ const SavingsListPage = () => {
                     </div>
                 </>
             )}
+            <SavingFormModal
+                isOpen={!!editingSaving}
+                onClose={() => setEditingSaving(null)}
+                isEditing
+                initialSaving={editingSaving}
+                clients={clients}
+                savings={savings}
+                onSaved={() => { fetchSavings(); fetchDashboardStats(); }}
+            />
             {showMoraModal && <MoraModal details={moraFiltrada ? moraFiltrada.socios : dashboardStats?.detalleMora} onClose={() => setShowMoraModal(false)} />}
             {showPenaltyModal && <PenaltyModal details={detallePenalidadFiltrado} nota={hayFiltros ? 'Registros con penalización según los filtros' : 'Registros con penalización'} onClose={() => setShowPenaltyModal(false)} />}
         </div>
