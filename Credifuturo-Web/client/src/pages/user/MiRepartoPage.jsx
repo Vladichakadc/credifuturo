@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarDays, Coins, Info, Percent, RefreshCw, Users } from 'lucide-react';
+import { CalendarDays, Coins, Info, RefreshCw, Users } from 'lucide-react';
 import BarraFiltros, { contarFiltros, FiltroSelect } from '../../components/ui/BarraFiltros';
 import MiReparto from '../../components/reparto/MiReparto';
 import ComoSeCalcula from '../../components/reparto/ComoSeCalcula';
@@ -21,7 +21,6 @@ const enLetras = (iso) => {
     const [a, m, d] = String(iso).split('-');
     return `${Number(d)} de ${MESES_LARGO[Number(m)] || ''} de ${a}`;
 };
-const pct = (v) => (v == null || !Number.isFinite(v) ? '—' : `${(v * 100).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`);
 
 export default function MiRepartoPage() {
     const [anio, setAnio] = useState(null);
@@ -67,7 +66,8 @@ export default function MiRepartoPage() {
                         <div className="bg-gradient-to-br from-brand-dark via-brand-primary to-brand-dark text-white px-6 py-5">
                             <p className="text-sm font-bold text-white/90">Tu reparto de {periodo.anio}</p>
                             <p className="text-[11px] text-white/70">Arriba, el fondo en conjunto. Debajo, solo lo tuyo: nadie más ve tu parte.</p>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                                {/* El rendimiento promedio del fondo no va aquí: ya sale como «Promedio del fondo» bajo «Te rindió lo que ahorraste» (Vladi, 30 dic 2026). */}
                                 {[
                                     {
                                         icono: Coins, etiqueta: 'Ganancia del fondo', valor: pesos(fondo.ganancia),
@@ -77,10 +77,6 @@ export default function MiRepartoPage() {
                                                 : { texto: periodo.cerrado ? `en ${periodo.anio}` : `en ${periodo.anio} hasta hoy` },
                                             fondo.totalRetenido > 0 ? { texto: `se reparten ${pesos(fondo.totalRepartido)}` } : null,
                                         ],
-                                    },
-                                    {
-                                        icono: Percent, etiqueta: 'Rindió lo ahorrado, en promedio', valor: pct(fondo.rendimientoSobreAhorro),
-                                        pies: [{ texto: 'lo repartido sobre lo que ahorraron todos los socios' }],
                                     },
                                     {
                                         icono: Users, etiqueta: 'Se reparte entre', valor: `${fondo.receptores} ${fondo.receptores === 1 ? 'socio' : 'socios'}`,
