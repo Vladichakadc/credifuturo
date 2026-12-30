@@ -20,6 +20,8 @@ export default function ComoSeCalcula({ dias = 365, totalRetenido = 0 }) {
                 <li>· Lo que traías de años anteriores y <strong>no retiraste</strong> pesa el año completo, porque estuvo desde el primer día.</li>
                 <li>· Un retiro —total o parcial— <strong>descuenta con el peso de su propio mes</strong>: hasta ese mes ese dinero sí estuvo trabajando.</li>
                 <li>· Las <strong>utilidades que el fondo te abonó</strong> cuentan como capital tuyo <strong>siempre y cuando no retires</strong> tus ahorros durante el año. Si retiras —total o parcialmente— dejan de contar en este reparto.</li>
+                <li>· Si un socio tiene una <strong>cuota de ahorro atrasada</strong>, su penalización se descuenta de su utilidad (nunca más de lo que le corresponde) y esa plata se suma a lo que se reparte entre todos. La cuota atrasada sigue pendiente.</li>
+                <li>· Con el <strong>Aporte Anual</strong>, el socio puede dejar parte de su utilidad como aporte del año siguiente: el resto queda en su ahorro como distribución. Es un movimiento interno, no entra ni sale plata de la caja.</li>
                 <li>· Los pesos que sobran del redondeo se reparten uno a uno, así que la suma de todas las partes da exactamente lo que se reparte, sin sobrar ni faltar un peso.</li>
                 {totalRetenido > 0 && (
                     <li>· De la ganancia se apartan <strong>{pesos(totalRetenido)}</strong> que no se reparten y se quedan en el fondo. Se reparte el resto.</li>

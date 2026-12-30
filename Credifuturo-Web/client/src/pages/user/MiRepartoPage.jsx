@@ -75,7 +75,7 @@ export default function MiRepartoPage() {
                                             periodo.esAnioActual === false
                                                 ? { texto: `⚠ es la del año en curso, no la de ${periodo.anio}`, aviso: true }
                                                 : { texto: periodo.cerrado ? `en ${periodo.anio}` : `en ${periodo.anio} hasta hoy` },
-                                            fondo.totalRetenido > 0 ? { texto: `se reparten ${pesos(fondo.totalRepartido)}` } : null,
+                                            fondo.totalRetenido > 0 ? { texto: `se reparten ${pesos(fondo.totalRepartido)}; ${pesos(fondo.totalRetenido)} se quedan en el fondo` } : null,
                                         ],
                                     },
                                     {

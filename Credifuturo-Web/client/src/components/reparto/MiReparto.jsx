@@ -125,14 +125,11 @@ export default function MiReparto({ m, anio = null }) {
                     pie={`de ${pesos(yo.capitalBase)} ahorrado · trabajó el ${pct(yo.pesoEfectivo, 0)} del año`} />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Dato etiqueta="Traías del año anterior" valor={pesos(yo.capitalApertura)}
                     pie={yo.aperturaPermanente > 0 ? `${pesos(yo.aperturaPermanente)} sigue en el fondo` : 'retirado durante el año'} />
                 <Dato etiqueta={`Ahorraste en ${periodo.anio}`} valor={pesos(yo.ahorroPeriodo)}
                     pie={yo.fondoPeriodo !== 0 ? `${yo.fondoPeriodo < 0 ? 'menos' : 'más'} ${pesos(Math.abs(yo.fondoPeriodo))} movidos por el fondo` : 'sin movimientos del fondo'} />
-                <Dato etiqueta="Así se reparte este año"
-                    valor={`${fondo?.receptores ?? '—'} socios`}
-                    pie={fondo ? `promedio de ${pesos(fondo.promedio)} por socio${fondo.totalRetenido > 0 ? ` · ${pesos(fondo.totalRetenido)} se quedan en el fondo` : ''}` : ''} />
             </div>
 
             {yo.descuento > 0 && (
