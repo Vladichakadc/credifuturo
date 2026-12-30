@@ -109,6 +109,30 @@ const api = (metodo, ruta, cuerpo) => fetch(`${BASE}/admin${ruta}`, { method: me
     comprobar('los recargos cobrados NO se duplican', s1.totalPenaltyValue === s0.totalPenaltyValue, `${s0.totalPenaltyValue} → ${s1.totalPenaltyValue}`);
     comprobar('la cartera mora de Ana quedó saldada', s1.carteraMora === 0, String(s1.carteraMora));
     comprobar('la caja no se mueve por descontar (es un asiento, no efectivo)', s1.saldoEnBanco === cajaInicial, `${cajaInicial} → ${s1.saldoEnBanco}`);
+    // «Disponible total» = caja + NU − lo retenido. La penalización no toca la caja; solo puede mover lo retenido, y
+    // únicamente si la regla es un % (el % de una ganancia que subió). Con una retención fija no se mueve nada.
+    const ponerRet = (regla) => api('PUT', '/settings/reparto.retencion', { value: regla });
+    await ponerRet({ tipo: 'porcentaje', valor: 10, alcance: 'general', destino: 'Reserva' });
+    const rAntes = await api('POST', '/reparto/retenciones', { anio: 2026, monto: GANANCIA });
+    const sAntes = await stats();
+    const rDespues = await api('POST', '/reparto/retenciones', { anio: 2026, monto: GANANCIA + 10000 });
+    const sDespues = await stats();
+    console.log('   (retención 10 %)', JSON.stringify({ rAntes: rAntes.status, rDespues: rDespues.status, retAntes: sAntes.retenidoReparto, retDespues: sDespues.retenidoReparto, cajaAntes: sAntes.saldoEnBanco, cajaDespues: sDespues.saldoEnBanco }));
+    comprobar('la caja no cambia al registrar la retención de la ganancia con penalización', sAntes.saldoEnBanco === sDespues.saldoEnBanco);
+    comprobar('con un % la retención sube solo su % de la penalización ($1.000 de $10.000)', sDespues.retenidoReparto - sAntes.retenidoReparto === 1000, `${sAntes.retenidoReparto} → ${sDespues.retenidoReparto}`);
+    await ponerRet({ tipo: 'valor', valor: 50000, alcance: 'general', destino: 'Reserva' });
+    const fijaA = await api('POST', '/reparto/retenciones', { anio: 2026, monto: GANANCIA });
+    const sFijaA = await stats();
+    const fijaD = await api('POST', '/reparto/retenciones', { anio: 2026, monto: GANANCIA + 10000 });
+    const sFijaD = await stats();
+    comprobar('con una retención fija la penalización no mueve lo retenido', sFijaA.retenidoReparto === sFijaD.retenidoReparto, `${sFijaA.retenidoReparto} → ${sFijaD.retenidoReparto} (${fijaA.status}/${fijaD.status})`);
+    await ponerRet({ tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+    await api('POST', '/reparto/retenciones', { anio: 2026, monto: GANANCIA + 10000 });
+
+    // «Cobros por Pagos Tardíos» lee year-comparison: la fila de penalización no trae mes abonado y antes quedaba fuera.
+    const yc = await api('GET', '/year-comparison');
+    const serie26 = (yc.series || yc.anios || []).find((x) => Number(x.anio) === 2026);
+    comprobar('«Cobros por Pagos Tardíos» (year-comparison) ya incluye la penalización', (serie26?.ytdAlCorte?.mora || 0) >= 10000 && (serie26?.totalAnio?.mora || 0) >= 10000, JSON.stringify({ ytd: serie26?.ytdAlCorte?.mora, total: serie26?.totalAnio?.mora }));
     const GAN2 = GANANCIA + 10000;
 
     console.log('\n══ REPARTIR SOCIO A SOCIO ══');
