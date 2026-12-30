@@ -18,10 +18,10 @@ const UTILS = path.join(__dirname, '..', '..', 'client', 'src', 'utils');
 const cargar = () => import(pathToFileURL(path.join(UTILS, 'repartoVistas.js')).href);
 const ids = (vs) => vs.map((v) => v.id);
 
-test('vista de administración con panel: cinco vistas, la tabla primero', async () => {
+test('vista de administración con panel: seis vistas, la tabla primero y «Ajustes de ganancias» tras las decisiones', async () => {
     const { vistasDelReparto } = await cargar();
     assert.deepEqual(ids(vistasDelReparto({ esVistaAdmin: true, mostrarPanelJunta: true })),
-        ['reparto', 'lectura', 'fondo', 'decisiones', 'calculo']);
+        ['reparto', 'lectura', 'fondo', 'decisiones', 'ajustes', 'calculo']);
 });
 
 test('vista de administración sin permiso de panel: sin «Decisiones»', async () => {

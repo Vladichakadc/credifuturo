@@ -123,7 +123,8 @@ function siguienteIdVm(filas, estado) {
         // pasado al ahorro, «SF»); el resto, en la
         // serie AM de siempre. En los dos casos, a partir del mayor número de ESA serie en
         // toda la tabla.
-        prefijo = esDevolucionAhorrosAnuales(estado) ? 'DA' : esAbonoSaldoAFavor(estado) ? 'SF' : 'AM';
+        prefijo = esDevolucionAhorrosAnuales(estado) ? 'DA' : esAbonoSaldoAFavor(estado) ? 'SF'
+            : require('./ajustesGanancias').esAporteAnual(estado) ? require('./ajustesGanancias').PREFIJO_APORTE_ANUAL : 'AM';
         const patron = new RegExp(`^${prefijo}(\\d+)$`);
         const nums = filas
             .map((f) => String(f.externalId || '').match(patron))

@@ -16,6 +16,7 @@ import { construirReparto } from '../../utils/reparto';
 import PesoPorMes from '../../components/reparto/PesoPorMes';
 import GraficoReparto from '../../components/reparto/GraficoReparto';
 import PanelJunta from '../../components/reparto/PanelJunta';
+import AjustesGanancias from '../../components/reparto/AjustesGanancias';
 import Retencion from '../../components/reparto/Retencion';
 import RetenidoCard from '../../components/reparto/RetenidoCard';
 import DescuentoSocio from '../../components/reparto/DescuentoSocio';
@@ -82,6 +83,9 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     // Sube cada vez que el panel registra una retención, para que la tarjeta
     // «Total retenido» vuelva a leer la tabla sin recargar la página.
     const [retencionesVersion, setRetencionesVersion] = useState(0);
+    // Sube cuando se descuenta una penalización, se reparte o se ajusta a un socio: las dos pantallas que escriben
+    // (Decisiones de la Junta y Ajustes de ganancias) vuelven a leer el estado de los socios.
+    const [versionReparto, setVersionReparto] = useState(0);
     // La retención y los descuentos se editan en vivo y se guardan aparte: la
     // Junta simula cuanto quiera, y el gerente es quien los deja escritos.
     const [retencion, setRetencion] = useState({ tipo: 'porcentaje', valor: 0, destino: '' });
@@ -299,6 +303,9 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     // La retención y los descuentos se editan en dos vistas y se guardan en «Decisiones de la Junta»: el botón lo
     // avisa, y fuera de esa vista una franja recuerda que lo simulado no está guardado.
     const sinGuardar = mostrarPanelJunta && cambiosSinGuardar({ retencion, descuentos, guardado });
+    // Tras descontar una penalización, repartir o ajustar, la ganancia (que ahora incluye la penalización) y el reparto
+    // se vuelven a leer, y las pantallas que escriben refrescan el estado de cada socio.
+    const alCambiarReparto = () => { setVersionReparto((v) => v + 1); cargar(anio, true); };
     const panel = (id, contenido) => montada(id) && (
         <section key={id} role="tabpanel" id={idPanel(id)} aria-labelledby={idPestana(id)} hidden={id !== activa}
             className="space-y-5">
@@ -626,8 +633,18 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                         retencion={retencion}
                         descuentos={descuentos}
                         reparto={reparto}
+                        onCambioReparto={alCambiarReparto}
+                        irAAjustes={() => cambiarVista('ajustes')}
+                        versionReparto={versionReparto}
                     />
                 </>
+            )}
+
+            {/* «Ajustes de ganancias» (pedido de Vladi, 30 dic 2026): parte de la utilidad de un socio va al aporte anual
+                del año siguiente, escrita a mano. Solo la ve quien gobierna el reparto. */}
+            {mostrarPanelJunta && esVistaAdmin && panel('ajustes',
+                <AjustesGanancias periodo={periodo} reparto={reparto} monto={ganancia.monto} hayCambio={sinGuardar}
+                    abierto={!!periodo.esAnioActual} puedeGuardar={esAdmin} onCambio={alCambiarReparto} version={versionReparto} />
             )}
 
             {panel('calculo', <ComoSeCalcula dias={periodo.dias} totalRetenido={reparto.totalRetenido} />)}

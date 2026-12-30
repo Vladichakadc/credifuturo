@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Sliders, Save, CheckCircle, Loader2, AlertTriangle, ShieldCheck, TrendingUp, TrendingDown, Coins, Lock } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Sliders, Save, CheckCircle, Loader2, AlertTriangle, ShieldCheck, TrendingUp, TrendingDown } from 'lucide-react';
 import api from '../../config/api';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../ui/Button';
 import { construirReparto } from '../../utils/reparto';
 import { pesos } from '../../utils/pesos';
-import { fechaCorta } from '../../utils/repartir';
+import RepartirPorSocio from './RepartirPorSocio';
 
 const fmt = pesos;
 
@@ -23,35 +23,7 @@ const fmt = pesos;
  * quiera —eso no toca nada— pero el valor que rige el reparto lo escribe una sola
  * persona, que es como estaba antes y no algo que corresponda ampliar de paso.
  */
-/**
- * El cuadre de «Repartir»: la utilidad sale de «por distribuir» y entra al ahorro de los socios, por el mismo valor.
- * Es un asiento SIN efectivo (capitalizar): el dinero ya estaba en la caja, así que el disponible no se mueve. Se
- * muestra la identidad completa para que se pueda comprobar de un vistazo, no un visto bueno.
- */
-function CuadreReparto({ reparto, acreditado }) {
-    const aRepartir = Math.round(reparto.totalRepartido || 0);
-    const entra = Math.round(acreditado || 0);
-    const diferencia = aRepartir - entra;
-    const cuadra = Math.abs(diferencia) <= 1;
-    return (
-        <div className="mt-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[11px] leading-snug tabular-nums" data-testid="cuadre-reparto">
-            <p className="font-bold text-emerald-900">Cuadre del reparto (sin mover la caja)</p>
-            <div className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-gray-700">
-                <span>Sale de «utilidades por distribuir»</span><span className="text-right">−{fmt(aRepartir)}</span>
-                <span>Entra al ahorro de los socios</span><span className="text-right">+{fmt(entra)}</span>
-                <span className="font-bold">Diferencia</span>
-                <span className={`text-right font-black ${cuadra ? 'text-emerald-700' : 'text-red-700'}`}>{fmt(diferencia)}</span>
-            </div>
-            <p className="mt-1 text-gray-500">
-                {cuadra
-                    ? 'Salida y entrada coinciden. La plata sigue en la cuenta: el disponible no cambia al repartir.'
-                    : 'Lo acreditado no coincide con lo guardado: vuelve a oprimir «Repartir» para actualizar las líneas.'}
-            </p>
-        </div>
-    );
-}
-
-export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGuardado, onRetencionRegistrada, periodo, diagnostico, anomalias, origenMonto, retencion, descuentos, reparto }) {
+export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGuardado, onRetencionRegistrada, periodo, diagnostico, anomalias, origenMonto, retencion, descuentos, reparto, onCambioReparto, irAAjustes, versionReparto }) {
     const { toast } = useUi();
     const factorGuardado = guardado.factorPermanencia ?? 1;
     const [factor, setFactor] = useState(factorGuardado);
@@ -117,44 +89,12 @@ export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGu
         }
     };
 
-    // ── Repartir: pasar a los ahorros lo que le toca a cada socio ──
-    // Una línea por socio y año, que se actualiza con cada clic hasta que termina el 31 de diciembre (ver
-    // server/services/repartir.js). Solo el gerente; la pantalla pide confirmar con la cifra y el número de socios.
+    // ── Repartir socio a socio ──
+    // Vive en components/reparto/RepartirPorSocio.jsx (30 dic 2026): se marcan uno a uno los socios sin modificaciones,
+    // las penalizaciones por ahorro atrasado se descuentan primero y los demás pasan a «Ajustes de ganancias».
     const esAnioActual = !!periodo?.esAnioActual;
-    const [estadoReparto, setEstadoReparto] = useState(null);
-    const [confirmando, setConfirmando] = useState(false);
-    const [repartiendo, setRepartiendo] = useState(false);
-    const cargarEstado = useCallback(() => {
-        if (!puedeGuardar || !periodo?.anio) return;
-        api.get('/admin/reparto/repartir', { params: { anio: periodo.anio } })
-            .then((r) => setEstadoReparto(r.data))
-            .catch(() => setEstadoReparto(null));
-    }, [puedeGuardar, periodo?.anio]);
-    useEffect(() => { cargarEstado(); }, [cargarEstado]);
-
-    const sociosConParte = (reparto?.filas || []).filter((f) => f.utilidad > 0).length;
-    const yaRepartido = (estadoReparto?.socios || 0) > 0;
-    const abierto = esAnioActual && estadoReparto?.abierto !== false;
-
-    const repartir = async () => {
-        setRepartiendo(true);
-        try {
-            const { data } = await api.post('/admin/reparto/repartir', {
-                anio: periodo.anio, monto, totalEsperado: reparto?.totalRepartido,
-            });
-            const partes = [];
-            if (data.creadas) partes.push(`${data.creadas} ${data.creadas === 1 ? 'línea nueva' : 'líneas nuevas'}`);
-            if (data.actualizadas) partes.push(`${data.actualizadas} ${data.actualizadas === 1 ? 'actualizada' : 'actualizadas'}`);
-            if (data.sinCambio) partes.push(`${data.sinCambio} sin cambio`);
-            toast.success(`Repartido ${fmt(data.total)} en los ahorros: ${partes.join(', ') || 'nada que cambiar'}.`, 8000);
-            setConfirmando(false);
-            cargarEstado();
-        } catch (err) {
-            toast.error(err.response?.data?.error || 'No se pudo repartir.');
-        } finally {
-            setRepartiendo(false);
-        }
-    };
+    // Dentro del año en curso el reparto siempre está abierto: se cierra al terminar el 31 de diciembre.
+    const abierto = esAnioActual;
 
     const calidad = diagnostico?.total ? Math.round((diagnostico.pago / diagnostico.total) * 100) : 100;
 
@@ -303,55 +243,8 @@ export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGu
                 )}
 
                 {puedeGuardar && esAnioActual && (
-                    <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
-                        <div className="flex items-start gap-2">
-                            <Coins className="h-4 w-4 text-emerald-700 flex-shrink-0 mt-0.5" />
-                            <div className="min-w-0">
-                                <p className="text-[10px] font-black uppercase tracking-wider text-emerald-800">Repartir en los ahorros · {periodo.anio}</p>
-                                <p className="text-[11px] text-gray-600 leading-snug mt-0.5">
-                                    Abona a cada socio, como un ahorro, lo que le toca después de lo retenido. Cada vez que repartas
-                                    se actualiza esa misma línea, hasta que <strong>termina el 31 de diciembre</strong>. Después, el año
-                                    queda cerrado y lo siguiente entra como una línea nueva.
-                                </p>
-                                {yaRepartido && reparto && (
-                                    <CuadreReparto reparto={reparto} acreditado={estadoReparto.total} />
-                                )}
-                                {yaRepartido && (
-                                    <p className="text-[11px] text-emerald-800 leading-snug mt-1 tabular-nums">
-                                        Ya repartido: <strong>{fmt(estadoReparto.total)}</strong> en {estadoReparto.socios} socios
-                                        {estadoReparto.ultimaFecha && <> · último reparto el {fechaCorta(estadoReparto.ultimaFecha)}</>}.
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-
-                        {!abierto ? (
-                            <p className="text-[11px] text-gray-500 flex items-center gap-1.5"><Lock className="h-3.5 w-3.5" /> El reparto de {periodo.anio} ya está cerrado.</p>
-                        ) : hayCambio ? (
-                            <p className="text-[11px] text-amber-800">Guarda primero el reparto: se reparte con lo guardado.</p>
-                        ) : confirmando ? (
-                            <div className="rounded-lg border border-emerald-300 bg-white p-3 space-y-2">
-                                <p className="text-xs text-gray-700 leading-snug tabular-nums">
-                                    {yaRepartido ? 'Se actualizarán' : 'Se abonarán'} <strong>{fmt(reparto?.totalRepartido)}</strong> a los ahorros
-                                    de <strong>{sociosConParte} socios</strong>, según el reparto guardado. Cada socio recibe un aviso si su valor cambia.
-                                </p>
-                                <div className="flex justify-end gap-2">
-                                    <Button variant="outline" onClick={() => setConfirmando(false)} disabled={repartiendo}>Cancelar</Button>
-                                    <Button onClick={repartir} disabled={repartiendo} className="gap-2">
-                                        {repartiendo ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />}
-                                        Sí, repartir
-                                    </Button>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="flex justify-end">
-                                <Button onClick={() => setConfirmando(true)} disabled={!(reparto?.totalRepartido > 0)} className="gap-2">
-                                    <Coins className="h-4 w-4" />
-                                    Repartir
-                                </Button>
-                            </div>
-                        )}
-                    </div>
+                    <RepartirPorSocio periodo={periodo} reparto={reparto} monto={monto} hayCambio={hayCambio} abierto={abierto}
+                        puedeGuardar={puedeGuardar} onCambio={onCambioReparto} irAAjustes={irAAjustes} version={versionReparto} />
                 )}
 
                 {puedeGuardar ? (
