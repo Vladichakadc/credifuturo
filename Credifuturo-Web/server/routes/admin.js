@@ -6768,7 +6768,11 @@ router.get('/dashboard-stats', async (req, res) => {
         let distribucionesNoEfectivo = 0;
         try {
             const candidatas = await Saving.findAll({
-                where: { type: NO_ES_APORTE_INICIAL(), status: { [require('sequelize').Op.like]: '%istribuc%' } },
+                // Solo las que escribe «Repartir» (origen 'Repartir'): son las únicas que se sabe que son un asiento. Las
+                // distribuciones históricas (importadas del Excel, años anteriores) se siguen contando como antes: la
+                // caja de producción ya cuadraba con ellas y restarlas la bajó de golpe (30 dic 2026: $32.781.367 →
+                // $30.678.464) sin que nadie hubiera tocado esa plata.
+                where: { type: NO_ES_APORTE_INICIAL(), origen: require('../services/repartir').ORIGEN_REPARTIR, status: { [require('sequelize').Op.like]: '%istribuc%' } },
                 attributes: ['status', 'amount'],
                 include: [{ model: Client, attributes: [], where: effectiveClientWhere, required: true }],
                 raw: true,
