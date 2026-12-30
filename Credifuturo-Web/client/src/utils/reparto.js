@@ -106,8 +106,11 @@ export function esPorSocio(regla) {
     return regla?.alcance === 'porSocio';
 }
 
-export function calcularRetencion(ganancia, retencion) {
+export function calcularRetencion(ganancia, retencion, excluir = 0) {
     const G = Math.max(0, Math.round(Number(ganancia) || 0));
+    // `excluir`: la penalización descontada a los socios en el reparto no entra en la base de un porcentaje: se
+    // redistribuye entre ellos, no es una ganancia nueva que el fondo retenga (espejo de server/services/reparto.js).
+    const base = Math.max(0, G - Math.max(0, Math.round(Number(excluir) || 0)));
     const v = Number(retencion?.valor);
     if (!G || !Number.isFinite(v) || v <= 0) return { retenido: 0, aRepartir: G };
     // Por socio no se aparta nada de la bolsa: se reparte todo y se le cobra a
@@ -115,7 +118,7 @@ export function calcularRetencion(ganancia, retencion) {
     // por cabeza en vez de una tajada del total.
     if (esPorSocio(retencion)) return { retenido: 0, aRepartir: G };
     const retenido = retencion.tipo === 'porcentaje'
-        ? Math.round(G * Math.min(100, v) / 100)
+        ? Math.round(base * Math.min(100, v) / 100)
         : Math.min(G, Math.round(v));
     return { retenido, aRepartir: G - retenido };
 }
@@ -166,9 +169,9 @@ export function calcularAporteSocio(utilidadBruta, retencion) {
  *
  * Nada se pierde y nada aparece.
  */
-export function construirReparto(socios = [], { factorPermanencia = 1, monto = 0, retencion = null, descuentos = {} } = {}) {
+export function construirReparto(socios = [], { factorPermanencia = 1, monto = 0, retencion = null, descuentos = {}, excluirDeRetencion = 0 } = {}) {
     const ganancia = Math.max(0, Math.round(Number(monto) || 0));
-    const { retenido, aRepartir } = calcularRetencion(ganancia, retencion);
+    const { retenido, aRepartir } = calcularRetencion(ganancia, retencion, excluirDeRetencion);
 
     const filas = socios.map(s => {
         const { base, premioPermanencia } = resolverBase(s, factorPermanencia);

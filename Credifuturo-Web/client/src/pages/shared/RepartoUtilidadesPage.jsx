@@ -163,7 +163,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             if (!d.periodo.esAnioActual) {
                 origen = `⚠ Esta cifra es la ganancia del año en curso, no la de ${d.periodo.anio}. El Panel de Administración solo calcula la del año vigente; verifíquela antes de repartir un año cerrado.`;
             }
-            setGanancia({ monto, origen });
+            setGanancia({ monto, origen, penalizacion: d.periodo.esAnioActual ? Math.max(0, Number(stats.status === 'fulfilled' ? stats.value.data?.penalizacionDescontada : 0) || 0) : 0 });
 
             // ── Registro de lo retenido al día, sin oprimir nada (pedido de Vladi, 13 dic 2026) ──
             // Las tarjetas por destino (Nuestro Fondo, panel principal) y «Disponible total» leen lo
@@ -202,8 +202,9 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             monto: ganancia.monto,
             retencion,
             descuentos,
+            excluirDeRetencion: ganancia.penalizacion || 0,
         });
-    }, [datos, guardado, ganancia.monto, retencion, descuentos]);
+    }, [datos, guardado, ganancia.monto, ganancia.penalizacion, retencion, descuentos]);
 
 
     // Las tres cifras de la cabecera (utils/repartoIndicadores.js). La
@@ -623,6 +624,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                         socios={datos.socios}
                         guardado={guardado}
                         monto={ganancia.monto}
+                        penalizacion={ganancia.penalizacion || 0}
                         origenMonto={ganancia.origen}
                         puedeGuardar={esAdmin}
                         onGuardado={(nuevos) => setGuardado(nuevos)}

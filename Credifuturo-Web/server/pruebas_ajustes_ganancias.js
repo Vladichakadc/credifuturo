@@ -119,7 +119,9 @@ const api = (metodo, ruta, cuerpo) => fetch(`${BASE}/admin${ruta}`, { method: me
     const sDespues = await stats();
     console.log('   (retención 10 %)', JSON.stringify({ rAntes: rAntes.status, rDespues: rDespues.status, retAntes: sAntes.retenidoReparto, retDespues: sDespues.retenidoReparto, cajaAntes: sAntes.saldoEnBanco, cajaDespues: sDespues.saldoEnBanco }));
     comprobar('la caja no cambia al registrar la retención de la ganancia con penalización', sAntes.saldoEnBanco === sDespues.saldoEnBanco);
-    comprobar('con un % la retención sube solo su % de la penalización ($1.000 de $10.000)', sDespues.retenidoReparto - sAntes.retenidoReparto === 1000, `${sAntes.retenidoReparto} → ${sDespues.retenidoReparto}`);
+    comprobar('con un % la penalización NO entra en la base: se retiene 10 % de la ganancia SIN ella ($100.000), como antes de descontarla', sDespues.retenidoReparto === Math.round(GANANCIA * 0.1), `esperado ${Math.round(GANANCIA * 0.1)} → ${sDespues.retenidoReparto}`);
+    comprobar('«Recargos por Mora» = recargos cobrados + penalización descontada', sDespues.recargosMora === sDespues.totalPenaltyValue + 10000, `${sDespues.totalPenaltyValue} + 10.000 → ${sDespues.recargosMora}`);
+    comprobar('el detalle del valor penalizado trae la línea del reparto', (sDespues.detallePenalidad || []).some((d) => Number(d.valor) === 10000 && d.dias === 10), JSON.stringify(sDespues.detallePenalidad));
     await ponerRet({ tipo: 'valor', valor: 50000, alcance: 'general', destino: 'Reserva' });
     const fijaA = await api('POST', '/reparto/retenciones', { anio: 2026, monto: GANANCIA });
     const sFijaA = await stats();

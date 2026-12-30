@@ -123,7 +123,7 @@ export const TarjetasRentabilidad = ({ stats, exec, ind = null, selectedYears = 
             />
             <TarjetaInteligente
                 title="Recargos por mora"
-                value={cargando(loading, pesos(stats?.totalPenaltyValue || 0))}
+                value={cargando(loading, pesos(stats?.recargosMora ?? stats?.totalPenaltyValue ?? 0))}
                 description="Cobros por pagar tarde el ahorro · año en curso"
                 icon={DollarSign}
                 color={COLOR_CONCEPTO.ganancia.texto}

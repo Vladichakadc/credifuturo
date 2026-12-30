@@ -2120,7 +2120,7 @@ router.get('/my/utilidades', utilidadesLimiter, verifyToken, requireFreshPasswor
 
         // Sin monto no hay pesos que repartir, pero la participación (qué fracción es del socio) sí se puede dar: se calcula
         // con un monto nominal y los pesos salen en null, para que ninguna pantalla muestre un 0 que parezca un resultado.
-        const r = reparto.construirReparto(socios, { factorPermanencia, monto: monto ?? 1_000_000, retencion, descuentos });
+        const r = reparto.construirReparto(socios, { factorPermanencia, monto: monto ?? 1_000_000, retencion, descuentos, excluirDeRetencion: await penalizacionRepartoDe(anio) });
         const mi = r.filas.find((f) => f.id === req.user.id);
         const pesos = (v) => (monto === null ? null : v);
         resultado.miParte = {
@@ -2205,7 +2205,7 @@ router.get('/my/reparto', miRepartoLimiter, verifyToken, requireFreshPassword, r
         const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
         const descuentos = await leerJson('reparto.descuentos', {});
 
-        const r = reparto.construirReparto(socios, { factorPermanencia, monto: monto ?? 0, retencion, descuentos });
+        const r = reparto.construirReparto(socios, { factorPermanencia, monto: monto ?? 0, retencion, descuentos, excluirDeRetencion: await penalizacionRepartoDe(anio) });
         const mio = resumenMiReparto(r, userId);
 
         // El capital de los años anteriores, uno por uno. El del año pedido ya está cargado.
@@ -2276,6 +2276,20 @@ router.get('/my/reparto', miRepartoLimiter, verifyToken, requireFreshPassword, r
 // GET lo leen el gerente y la Junta para la tarjeta «Total retenido».
 // Las dos cargan los ahorros de todo el fondo o consultan la base, así que llevan
 // límite de frecuencia (CodeQL: js/missing-rate-limiting).
+// Penalización por ahorro atrasado descontada a los socios en el reparto de `anio` (origen PenalizacionReparto). Se
+// redistribuye entre los socios: no cuenta en la base de un porcentaje de retención, así que ni sube lo retenido ni baja el
+// disponible total (30 dic 2026). Cero si no hay.
+async function penalizacionRepartoDe(anio) {
+    try {
+        const { ORIGEN_PENALIZACION } = require('../services/ajustesGanancias');
+        const total = await Saving.sum('amount', {
+            where: { origen: ORIGEN_PENALIZACION, numeroTransaccion: `PENALIZACION-${anio}` },
+            include: [{ model: Client, attributes: [], where: { estatus: 'Activo' }, required: true }],
+        });
+        return Math.abs(Number(total) || 0);
+    } catch { return 0; }
+}
+
 // 120 por 5 min: la pantalla del Reparto lee varias rutas por cada acción (deudas, ajustes, estado, retenciones) y con
 // 30 el propio gerente se topaba con el 429 tras cuatro clics seguidos (30 dic 2026). Siguen siendo rutas de admin.
 const retencionesLimiter = rateLimit({
@@ -2374,7 +2388,7 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
         // y no se acepta de la pantalla: así la cifra guardada es la que de verdad
         // salió de las utilidades con la regla que quedó guardada.
         const { socios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId: req.user.id, puedeVerTodo: false });
-        const resultado = reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos });
+        const resultado = reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos, excluirDeRetencion: await penalizacionRepartoDe(anio) });
         const foto = fotoDeRetencion(resultado, retencion);
 
         const vigente = await RetencionReparto.findOne({ where: { anio, vigente: true }, order: [['id', 'DESC']] });
@@ -2452,7 +2466,7 @@ router.post('/reparto/repartir', retencionesLimiter, async (req, res) => {
         const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
 
         const { socios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId: req.user.id, puedeVerTodo: false });
-        const resultadoTodos = reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos });
+        const resultadoTodos = reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos, excluirDeRetencion: await penalizacionRepartoDe(anio) });
         if (!(resultadoTodos.totalRepartido > 0)) {
             return res.status(400).json({ ok: false, error: 'Con lo guardado ningún socio recibiría nada. Revisa el reparto antes de repartir.' });
         }
@@ -2648,7 +2662,7 @@ async function repartoConLoGuardado({ anio, anioActual, hoy, userId, monto }) {
     const factorLeido = Number(filaFactor?.value);
     const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
     const { socios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId, puedeVerTodo: false });
-    return { socios, resultado: reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos }) };
+    return { socios, resultado: reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos, excluirDeRetencion: await penalizacionRepartoDe(anio) }) };
 }
 
 /** Validación común de las rutas del reparto que escriben: año en curso, abierto y ganancia válida. */
@@ -6933,6 +6947,27 @@ router.get('/dashboard-stats', async (req, res) => {
             mes: p.month
         }));
 
+        // La penalización que «Repartir» descuenta de las utilidades también es un recargo por ahorro atrasado: aparece en
+        // el detalle y en la tarjeta «Recargos por Mora». NO se suma a `totalPenaltyValue` (la ganancia ya la cuenta por
+        // `descuentoAnualVigente`; sumarla ahí la duplicaría): la tarjeta lee `recargosMora`.
+        let recargosRepartoAnio = 0;
+        try {
+            const ajustesGanDet = require('../services/ajustesGanancias');
+            const filasPen = await Saving.findAll({
+                where: { origen: ajustesGanDet.ORIGEN_PENALIZACION, anioAbonado: currentYear },
+                include: [{ model: Client, attributes: ['name', 'surname1', 'cedula'], where: effectiveClientWhere, required: true }],
+                attributes: ['id', 'diasPenalizacion', 'amount', 'date', 'month'],
+            });
+            for (const p of filasPen) {
+                const valor = Math.abs(Number(p.amount) || 0);
+                recargosRepartoAnio += valor;
+                detallePenalidad.push({ id: p.id, nombre: `${p.Client.name} ${p.Client.surname1 || ''}`.trim(), cedula: p.Client.cedula,
+                    dias: p.diasPenalizacion, valor, fecha: p.date, mes: p.month });
+            }
+        } catch (err) {
+            console.error('[DASHBOARD] No se pudo leer la penalización del reparto:', err.message);
+        }
+
         // ── 4. TOTAL PRÉSTAMOS (AÑOS SELECCIONADOS) ─────────────────────────────
         // Sum of all loans disbursed in the selected years
         const prestamosEsteAno = await DisbursedLoan.findAll({
@@ -7313,6 +7348,7 @@ router.get('/dashboard-stats', async (req, res) => {
             distribucionesNoEfectivo: Math.round(distribucionesNoEfectivo),
             aporteAnualDeUtilidades: Math.round(aporteAnualDeUtilidades),
             penalizacionDescontada: Math.round(penalizacionDescontada),
+            recargosMora: Math.round(totalPenaltyValue + recargosRepartoAnio),
             carteraMora,
             moraCarteraEP: Math.round(moraCarteraEP),
             moraCarteraEPFiltro: Math.round(moraCarteraEPFiltro),

@@ -730,7 +730,7 @@ const ExecutivePanelPage = () => {
                             <DetailCard title="Días en Retraso" value={stats.totalPenaltyDays || 0} sub="Mora en ahorros · año en curso"
                                 icon={Clock} tone={(stats.totalPenaltyDays || 0) > 0 ? 'risk' : 'neutral'}
                                 onClick={goToAdmin('/admin/savings/list', { penalty: 'SI' })} />
-                            <DetailCard title="Recargos por Mora" value={fmt(stats.totalPenaltyValue)} sub="Cobrados en el año" icon={DollarSign} tone="gold"
+                            <DetailCard title="Recargos por Mora" value={fmt(stats.recargosMora ?? stats.totalPenaltyValue)} sub="Cobrados en el año" icon={DollarSign} tone="gold"
                                 customBg="linear-gradient(135deg, #FEFDE8 0%, #FEF9C3 100%)"
                                 onClick={goToAdmin('/admin/savings/list', { penalty: 'SI' })} />
                         </div>
