@@ -154,6 +154,13 @@ const api = (metodo, ruta, cuerpo) => fetch(`${BASE}/admin${ruta}`, { method: me
     comprobar('repartir no mueve la caja', s2.saldoEnBanco === cajaInicial, `${cajaInicial} → ${s2.saldoEnBanco}`);
     comprobar('el patrimonio de los socios sí sube lo repartido', s2.totalAhorradoGeneral === s1.totalAhorradoGeneral + utilBeto + utilCarla);
 
+    const movio = Object.keys(s2).filter((k) => typeof s2[k] === 'number' && s1[k] !== s2[k]).map((k) => `${k}: ${s1[k]} → ${s2[k]}`);
+    console.log('   (cifras de dashboard-stats que se mueven al repartir)', movio.join(' | '));
+    for (const k of ['saldoEnBanco', 'totalPenaltyValue', 'recargosMora', 'descuentoAnualVigente', 'totalInteresesPagados', 'rentabilidadCajaNU', 'retenidoReparto', 'carteraMora', 'totalPenaltyDays', 'capitalPonderadoTotal']) {
+        comprobar(`repartir no mueve «${k}»`, s1[k] === s2[k], `${s1[k]} → ${s2[k]}`);
+    }
+    comprobar('«Ahorro por año» no cuenta la distribución como ahorro consignado', JSON.stringify(s1.ahorroPorAnio) === JSON.stringify(s2.ahorroPorAnio), JSON.stringify([s1.ahorroPorAnio, s2.ahorroPorAnio]));
+
     console.log('\n══ AJUSTES DE GANANCIAS ══');
     const e0 = await api('GET', '/reparto/ajustes?anio=2026');
     comprobar('el aporte es del año siguiente (2027)', e0.anioAporte === 2027);
