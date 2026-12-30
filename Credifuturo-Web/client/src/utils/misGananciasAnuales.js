@@ -21,7 +21,7 @@ const num = (v) => {
 export const FUENTES_GANANCIA = [
     { clave: 'intereses', etiqueta: 'Intereses de préstamos' },
     { clave: 'nu', etiqueta: 'Rendimiento cuenta NU' },
-    { clave: 'mora', etiqueta: 'Recargos por mora' },
+    { clave: 'mora', etiqueta: 'Recargos por mora de otros socios' },
 ];
 
 /** Tramo de un año sin mezcla del fondo conocida: se dibuja entero, sin desglose. */
