@@ -132,6 +132,10 @@ const api = (metodo, ruta, cuerpo) => fetch(`${BASE}/admin${ruta}`, { method: me
     await api('POST', '/reparto/retenciones', { anio: 2026, monto: GANANCIA + 10000 });
 
     // «Cobros por Pagos Tardíos» lee year-comparison: la fila de penalización no trae mes abonado y antes quedaba fuera.
+    for (const q of ['?years=2026', '?years=2026,2027&status=Activo', '?status=Todos']) {
+        const sq = await fetch(`${BASE}/admin/dashboard-stats${q}`, { headers: H }).then((r) => r.json());
+        comprobar(`«Recargos por Mora» con filtros ${q} también suma la penalización`, sq.recargosMora === sq.totalPenaltyValue + 10000, `${sq.totalPenaltyValue} / ${sq.recargosMora}`);
+    }
     const yc = await api('GET', '/year-comparison');
     const serie26 = (yc.series || yc.anios || []).find((x) => Number(x.anio) === 2026);
     comprobar('«Cobros por Pagos Tardíos» (year-comparison) ya incluye la penalización', (serie26?.ytdAlCorte?.mora || 0) >= 10000 && (serie26?.totalAnio?.mora || 0) >= 10000, JSON.stringify({ ytd: serie26?.ytdAlCorte?.mora, total: serie26?.totalAnio?.mora }));

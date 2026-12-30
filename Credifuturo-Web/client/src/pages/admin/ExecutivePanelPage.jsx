@@ -517,7 +517,7 @@ const ExecutivePanelPage = () => {
     const ingresosFondoData = [
         { name: 'Intereses de préstamos', value: Number(stats?.totalInteresesPagados || 0), color: '#166534' },
         { name: 'Rendimientos NU', value: Number(stats?.rentabilidadCajaNU || 0), color: '#8A05BE' },
-        { name: 'Recargos por mora', value: Number(stats?.totalPenaltyValue || 0), color: '#f59e0b' },
+        { name: 'Recargos por mora', value: Number(stats?.totalPenaltyValue || 0) + Number(stats?.descuentoAnualVigente || 0), color: '#f59e0b' },
     ].filter(d => d.value > 0);
 
     return (
@@ -931,7 +931,7 @@ const ExecutivePanelPage = () => {
                 const ingresos = [
                     { name: 'Intereses de préstamos', value: Number(stats.totalInteresesPagados || 0), color: '#166534' },
                     { name: 'Rendimientos NU', value: Number(stats.rentabilidadCajaNU || 0), color: '#8A05BE' },
-                    { name: 'Recargos por mora', value: Number(stats.totalPenaltyValue || 0), color: '#f59e0b' },
+                    { name: 'Recargos por mora', value: Number(stats.totalPenaltyValue || 0) + Number(stats.descuentoAnualVigente || 0), color: '#f59e0b' },
                 ].filter(d => d.value > 0);
                 const totalIngresos = ingresos.reduce((s, d) => s + d.value, 0);
                 const retornoCapital = patrimonio > 0 ? (totalIngresos / patrimonio) * 100 : 0;
@@ -1311,7 +1311,7 @@ const ExecutivePanelPage = () => {
                 analysisResult={analyzeIncomeDistribution({
                     totalInteresesPagados: stats?.totalInteresesPagados,
                     rentabilidadCajaNU: stats?.rentabilidadCajaNU,
-                    totalPenaltyValue: stats?.totalPenaltyValue,
+                    totalPenaltyValue: Number(stats?.totalPenaltyValue || 0) + Number(stats?.descuentoAnualVigente || 0),
                 })}
             >
                 <ResponsiveContainer width="100%" height="100%">
