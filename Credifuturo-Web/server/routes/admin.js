@@ -10,6 +10,7 @@ const { hoyISOFondo } = require('../services/fechaFondo');
 const datosSocio = require('../services/datosSocio');
 const datosAporte = require('../services/datosAporte');
 const { valorMoraAhorro } = require('../services/moraAhorro');
+const { calcularMoraAhorros } = require('../services/moraAhorroSocios');
 const { datosDeAhorro, datosDePrestamo } = require('../services/comprobanteRegistro');
 const { correoConfigurado } = require('../services/correo');
 
@@ -1874,6 +1875,7 @@ async function cargarSociosParaReparto({ anio, anioActual, hoy, userId, puedeVer
     // La línea que dejó el botón Repartir para ESTE año es el resultado de este reparto, no su base: si entrara al
     // capital, cada clic movería el reparto que la produjo. Desde el año siguiente sí cuenta (services/repartir.js).
     const { esLineaDeRepartir } = require('../services/repartir');
+    const { esLineaDeAjuste } = require('../services/ajustesGanancias');
 
     // valorAhorrado es el neto acreditado y amount el bruto recibido; se
     // prefiere el neto y se cae al bruto cuando no está, que es el mismo
@@ -1883,7 +1885,7 @@ async function cargarSociosParaReparto({ anio, anioActual, hoy, userId, puedeVer
     for (const m of movimientos) {
         const lista = porSocio.get(m.clientId);
         if (!lista) continue;
-        if (esLineaDeRepartir(m, anio)) continue;
+        if (esLineaDeRepartir(m, anio) || esLineaDeAjuste(m, anio)) continue;
         const neto = parseFloat(m.valorAhorrado > 0 ? m.valorAhorrado : m.amount) || 0;
         const esAporteInicial = String(m.type || '') === 'Aporte Inicial';
         if (esAporteInicial) diagnostico.aportesIniciales += 1;
@@ -2274,9 +2276,11 @@ router.get('/my/reparto', miRepartoLimiter, verifyToken, requireFreshPassword, r
 // GET lo leen el gerente y la Junta para la tarjeta «Total retenido».
 // Las dos cargan los ahorros de todo el fondo o consultan la base, así que llevan
 // límite de frecuencia (CodeQL: js/missing-rate-limiting).
+// 120 por 5 min: la pantalla del Reparto lee varias rutas por cada acción (deudas, ajustes, estado, retenciones) y con
+// 30 el propio gerente se topaba con el 429 tras cuatro clics seguidos (30 dic 2026). Siguen siendo rutas de admin.
 const retencionesLimiter = rateLimit({
     windowMs: 5 * 60 * 1000,
-    max: 30,
+    max: 120,
     standardHeaders: true,
     legacyHeaders: false,
     message: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos.' },
@@ -2448,16 +2452,54 @@ router.post('/reparto/repartir', retencionesLimiter, async (req, res) => {
         const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
 
         const { socios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId: req.user.id, puedeVerTodo: false });
-        const resultado = reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos });
-        if (!(resultado.totalRepartido > 0)) {
+        const resultadoTodos = reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos });
+        if (!(resultadoTodos.totalRepartido > 0)) {
             return res.status(400).json({ ok: false, error: 'Con lo guardado ningún socio recibiría nada. Revisa el reparto antes de repartir.' });
         }
+
+        // Socio a socio (30 dic 2026): se reparte solo a los socios marcados, que no pidieron ninguna modificación.
+        // Sin `clientIds` se reparte a todos, como antes. Los socios que ya tienen un AJUSTE de ganancias (parte de su
+        // utilidad fue al aporte anual) no se reparten aquí: su línea la mantiene el ajuste.
+        const ajustes = require('../services/ajustesGanancias');
+        let seleccion = null;
+        if (req.body?.clientIds !== undefined) {
+            if (!Array.isArray(req.body.clientIds) || req.body.clientIds.length > 2000) {
+                return res.status(400).json({ ok: false, error: 'La selección de socios no es válida.' });
+            }
+            seleccion = new Set(req.body.clientIds.map((x) => parseInt(x, 10)).filter(Number.isInteger));
+            if (seleccion.size === 0) return res.status(400).json({ ok: false, error: 'Marca al menos un socio para repartir.' });
+        }
+        const conAjusteIds = new Set((await Saving.findAll({
+            where: { origen: ajustes.ORIGEN_AJUSTE, numeroTransaccion: ajustes.marcaAjuste(anio), status: ajustes.ESTADO_APORTE_ANUAL },
+            attributes: ['clientId'], raw: true,
+        })).map((r) => r.clientId));
+        const filasARepartir = resultadoTodos.filas.filter((f) => (!seleccion || seleccion.has(f.id)) && !conAjusteIds.has(f.id));
+        const omitidosPorAjuste = resultadoTodos.filas.filter((f) => (!seleccion || seleccion.has(f.id)) && conAjusteIds.has(f.id)).length;
+        if (!filasARepartir.length) {
+            return res.status(400).json({ ok: false, error: 'Los socios marcados ya tienen un ajuste de ganancias: se actualizan desde «Ajustes de ganancias».' });
+        }
+
+        // Antes de repartir hay que descontar las penalizaciones: esa plata suma a la ganancia que se reparte.
+        const deudas = await penalizacionesPendientes(anio, hoy);
+        const deudasDeLosElegidos = deudas.filter((d) => (!seleccion || seleccion.has(d.clientId)) && !conAjusteIds.has(d.clientId));
+        if (deudasDeLosElegidos.length) {
+            return res.status(409).json({
+                ok: false,
+                requiereDescuento: true,
+                error: `Hay ${deudasDeLosElegidos.length} socio(s) con penalización por ahorro atrasado. Descuéntala primero: suma a la ganancia que se reparte.`,
+                deudas: deudasDeLosElegidos,
+            });
+        }
+
+        const resultado = { ...resultadoTodos, filas: filasARepartir };
+        const totalSeleccion = filasARepartir.reduce((t, f) => t + (Number(f.utilidad) || 0), 0);
+        resultado.totalRepartido = totalSeleccion;
         const esperado = Number(req.body?.totalEsperado);
-        if (Number.isFinite(esperado) && Math.abs(esperado - resultado.totalRepartido) > Math.max(1, socios.length)) {
+        if (Number.isFinite(esperado) && Math.abs(esperado - totalSeleccion) > Math.max(1, socios.length)) {
             return res.status(409).json({
                 ok: false,
                 error: 'Lo que ves en pantalla tiene cambios sin guardar. Guarda el reparto y vuelve a oprimir Repartir.',
-                totalGuardado: resultado.totalRepartido,
+                totalGuardado: totalSeleccion,
             });
         }
 
@@ -2528,6 +2570,7 @@ router.post('/reparto/repartir', retencionesLimiter, async (req, res) => {
             actualizadas: resumen.plan.actualizar.length,
             sinCambio: resumen.plan.sinCambio.length,
             sinTocar: resumen.plan.sinTocar.length,
+            omitidosPorAjuste,
         });
     } catch (err) {
         console.error('Error en POST /reparto/repartir:', err);
@@ -2567,6 +2610,328 @@ router.get('/reparto/repartir', retencionesLimiter, async (req, res) => {
     } catch (err) {
         console.error('Error en GET /reparto/repartir:', err);
         res.status(500).json({ ok: false, error: 'No se pudo leer el estado del reparto.' });
+    }
+});
+
+// ─── Penalizaciones, ajustes de ganancias y reparto socio a socio (30 dic 2026) ───────────────────────────────────
+// Ver services/ajustesGanancias.js y services/moraAhorroSocios.js: las reglas viven ahí; aquí se carga y se escribe.
+
+/** Los socios activos con penalización por ahorro atrasado, con la MISMA definición que la «Cartera mora» del panel. */
+async function penalizacionesPendientes(anio, hoy) {
+    const { Op } = require('sequelize');
+    const clientes = await Client.findAll({ where: { estatus: { [Op.like]: '%Activo%' } } });
+    const ahorrosDelAnio = await Saving.findAll({
+        where: { clientId: { [Op.in]: clientes.map((c) => c.id) }, anioAbonado: anio, type: NO_ES_APORTE_INICIAL() },
+        attributes: ['clientId', 'mesAbonado', 'anioAbonado', 'type', 'date', 'valorAPenalizar', 'status', 'amount'],
+    });
+    const mes = Number(String(hoy).slice(5, 7));
+    const { detalleMora } = calcularMoraAhorros({ clientes, ahorros: ahorrosDelAnio, anio, mes, ahora: new Date(), hoyISO: hoy });
+    return detalleMora.map((d) => ({
+        clientId: d.clientId, nombre: d.nombre, cedula: d.cedula,
+        penalizacion: d.penalizacion, dias: d.diasDesdeDia11, mesesPendientes: d.mesesPendientes,
+    }));
+}
+
+/** El reparto con lo GUARDADO (factor, retención y descuentos) para el año en curso, y los socios que lo componen. */
+async function repartoConLoGuardado({ anio, anioActual, hoy, userId, monto }) {
+    const reparto = require('../services/reparto');
+    const AppSetting = require('../models/AppSetting');
+    const leerJson = async (clave, porDefecto) => {
+        try {
+            const fila = await AppSetting.findOne({ where: { key: clave } });
+            return fila?.value ? JSON.parse(fila.value) : porDefecto;
+        } catch { return porDefecto; }
+    };
+    const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+    const descuentos = await leerJson('reparto.descuentos', {});
+    const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
+    const factorLeido = Number(filaFactor?.value);
+    const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
+    const { socios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId, puedeVerTodo: false });
+    return { socios, resultado: reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos }) };
+}
+
+/** Validación común de las rutas del reparto que escriben: año en curso, abierto y ganancia válida. */
+function validarEntradaDeReparto(req, hoy) {
+    const repartir = require('../services/repartir');
+    const anioActual = Number(hoy.slice(0, 4));
+    const anio = parseInt(req.body?.anio, 10);
+    if (anio !== anioActual) return { error: `Solo se trabaja el año en curso (${anioActual}).` };
+    if (!repartir.anioAbierto(anio, hoy)) return { error: `El reparto de ${anio} ya se cerró al terminar el 31 de diciembre.` };
+    const crudo = req.body?.monto;
+    const montoPedido = (crudo === null || crudo === undefined || crudo === '') ? NaN : Number(crudo);
+    if (!Number.isFinite(montoPedido) || montoPedido <= 0 || montoPedido > 1e13) return { error: 'La ganancia a repartir no es válida.' };
+    return { anio, anioActual, monto: Math.round(montoPedido) };
+}
+
+const MESES_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const pesosAvisoReparto = (n) => `$${Math.round(Math.abs(Number(n) || 0)).toLocaleString('es-CO')}`;
+
+// GET /reparto/deudas?anio= — qué socios deben penalización por ahorro atrasado y cuáles ya se descontaron.
+router.get('/reparto/deudas', retencionesLimiter, async (req, res) => {
+    try {
+        const ajustes = require('../services/ajustesGanancias');
+        const hoy = hoyISOFondo();
+        const anioActual = Number(hoy.slice(0, 4));
+        const anioPedido = parseInt(req.query.anio, 10);
+        const anio = (anioPedido >= 2000 && anioPedido <= 2100) ? anioPedido : anioActual;
+        const pendientes = anio === anioActual ? await penalizacionesPendientes(anio, hoy) : [];
+        const lineas = await Saving.findAll({
+            where: { origen: ajustes.ORIGEN_PENALIZACION, numeroTransaccion: ajustes.marcaPenalizacion(anio) },
+            attributes: ['clientId', 'amount', 'diasPenalizacion', 'date'],
+            include: [{ model: Client, attributes: ['name', 'surname1', 'cedula'], required: true }],
+        });
+        const descontadas = lineas.map((l) => ({
+            clientId: l.clientId,
+            nombre: `${l.Client?.name || ''} ${l.Client?.surname1 || ''}`.trim(),
+            cedula: l.Client?.cedula,
+            monto: Math.round(Math.abs(Number(l.amount) || 0)),
+            dias: l.diasPenalizacion || 0,
+            fecha: l.date,
+        }));
+        res.json({
+            ok: true, anio, pendientes,
+            totalPendiente: pendientes.reduce((t, d) => t + d.penalizacion, 0),
+            descontadas,
+            totalDescontado: descontadas.reduce((t, d) => t + d.monto, 0),
+        });
+    } catch (err) {
+        console.error('Error en GET /reparto/deudas:', err);
+        res.status(500).json({ ok: false, error: 'No se pudieron leer las deudas de ahorro.' });
+    }
+});
+
+// POST /reparto/penalizaciones — descuenta de las utilidades de cada socio con ahorro atrasado SOLO la penalización
+// (la cuota sigue pendiente). Una fila negativa «Descuento Total Anual Penalizacion»: el mecanismo que el fondo ya usa y
+// que sube la ganancia del año, que luego se reparte entre todos. Nunca más que la utilidad del socio.
+let descontandoPenalizaciones = false;
+router.post('/reparto/penalizaciones', retencionesLimiter, async (req, res) => {
+    if (descontandoPenalizaciones) return res.status(409).json({ ok: false, error: 'Ya se están descontando las penalizaciones. Espera un momento.' });
+    descontandoPenalizaciones = true;
+    try {
+        const ajustes = require('../services/ajustesGanancias');
+        const sequelize = require('../config/database');
+        const hoy = hoyISOFondo();
+        const entrada = validarEntradaDeReparto(req, hoy);
+        if (entrada.error) return res.status(400).json({ ok: false, error: entrada.error });
+        const { anio, anioActual, monto } = entrada;
+
+        const pendientes = await penalizacionesPendientes(anio, hoy);
+        if (!pendientes.length) return res.json({ ok: true, anio, creadas: 0, total: 0, detalle: [], mensaje: 'No hay penalizaciones por descontar.' });
+
+        const { resultado } = await repartoConLoGuardado({ anio, anioActual, hoy, userId: req.user.id, monto });
+        const utilidadDe = new Map(resultado.filas.map((f) => [f.id, Number(f.utilidad) || 0]));
+
+        const [, mesHoy] = hoy.split('-').map((x) => parseInt(x, 10));
+        const detalle = await sequelize.transaction(async (transaction) => {
+            const filasId = await Saving.findAll({ attributes: ['id', 'externalId', 'status'], raw: true, transaction });
+            let idFalso = Number.MAX_SAFE_INTEGER;
+            const hechas = [];
+            for (const d of pendientes) {
+                const cobro = ajustes.penalizacionADescontar({ penalizacion: d.penalizacion, utilidad: utilidadDe.has(d.clientId) ? utilidadDe.get(d.clientId) : 0 });
+                if (cobro.descontar <= 0) { hechas.push({ ...d, descontado: 0, limitada: true, sinCobrar: d.penalizacion }); continue; }
+                const { externalId } = ahorros.siguienteIdVm(filasId, ajustes.ESTADO_PENALIZACION);
+                filasId.push({ id: idFalso--, externalId, status: ajustes.ESTADO_PENALIZACION });
+                await Saving.create({
+                    clientId: d.clientId, externalId, date: hoy, year: anio, month: MESES_ES[mesHoy - 1], monthInt: mesHoy,
+                    // Sin mes abonado: esta fila cobra una penalización, no cubre ninguna cuota de ahorro.
+                    mesAbonado: null, anioAbonado: anio, type: 'Mensual', status: ajustes.ESTADO_PENALIZACION,
+                    amount: -cobro.descontar, valorAhorrado: -cobro.descontar,
+                    // valorAPenalizar queda en 0 a propósito: el valor vive negativo en `amount` y entra a la ganancia por
+                    // `descuentoAnualVigente`; ponerlo también ahí lo contaría dos veces.
+                    penalizacion: 'NO', diasPenalizacion: d.dias, valorAPenalizar: 0, itemQuantity: 1, banco: 'N/A',
+                    numeroTransaccion: ajustes.marcaPenalizacion(anio), origen: ajustes.ORIGEN_PENALIZACION,
+                    observaciones: `Penalización por ${d.dias} día(s) de retraso en el ahorro, descontada de las utilidades de ${anio}. La cuota de ahorro atrasada sigue pendiente.`,
+                }, { transaction });
+                hechas.push({ ...d, descontado: cobro.descontar, limitada: cobro.limitada, sinCobrar: cobro.sinCobrar });
+            }
+            return hechas;
+        });
+
+        try {
+            const { createNotification } = require('../services/NotificationService');
+            for (const h of detalle.filter((x) => x.descontado > 0)) {
+                await createNotification({
+                    clientId: h.clientId, type: 'saving_registered',
+                    title: 'Penalización descontada de tus utilidades',
+                    message: `Se descontaron ${pesosAvisoReparto(h.descontado)} de tus utilidades de ${anio} por ${h.dias} día(s) de retraso en tu ahorro mensual. Tu cuota de ahorro atrasada sigue pendiente.`,
+                    link: '/dashboard/cuenta',
+                });
+            }
+        } catch (err) { console.error('Penalizaciones: no se pudieron enviar los avisos:', err); }
+
+        const total = detalle.reduce((t, h) => t + h.descontado, 0);
+        console.log(`⚖️ Penalizaciones ${anio}: ${detalle.filter((h) => h.descontado > 0).length} socio(s), $${total}, por ${req.user?.cedula || 'admin'}`);
+        res.json({ ok: true, anio, creadas: detalle.filter((h) => h.descontado > 0).length, total, detalle });
+    } catch (err) {
+        console.error('Error en POST /reparto/penalizaciones:', err);
+        if (err.name === 'SequelizeUniqueConstraintError') return res.status(409).json({ ok: false, error: 'Se cruzó con otro registro de ahorros. Intenta de nuevo.' });
+        res.status(500).json({ ok: false, error: 'No se pudieron descontar las penalizaciones.' });
+    } finally {
+        descontandoPenalizaciones = false;
+    }
+});
+
+// GET /reparto/ajustes?anio= — el estado de cada socio frente al reparto: repartido, con ajuste o pendiente.
+router.get('/reparto/ajustes', retencionesLimiter, async (req, res) => {
+    try {
+        const ajustes = require('../services/ajustesGanancias');
+        const repartir = require('../services/repartir');
+        const hoy = hoyISOFondo();
+        const anioActual = Number(hoy.slice(0, 4));
+        const anioPedido = parseInt(req.query.anio, 10);
+        const anio = (anioPedido >= 2000 && anioPedido <= 2100) ? anioPedido : anioActual;
+        const [lineasReparto, lineasAporte] = await Promise.all([
+            Saving.findAll({ where: { origen: repartir.ORIGEN_REPARTIR, numeroTransaccion: repartir.marcaDelAnio(anio) }, attributes: ['clientId', 'amount'], raw: true }),
+            Saving.findAll({ where: { origen: ajustes.ORIGEN_AJUSTE, numeroTransaccion: ajustes.marcaAjuste(anio), status: ajustes.ESTADO_APORTE_ANUAL }, attributes: ['clientId', 'amount'], raw: true }),
+        ]);
+        const repartido = new Map(lineasReparto.map((l) => [l.clientId, Math.round(Number(l.amount) || 0)]));
+        const aporte = new Map(lineasAporte.map((l) => [l.clientId, Math.round(Number(l.amount) || 0)]));
+        res.json({
+            ok: true, anio, anioAporte: ajustes.anioDelAporte(anio),
+            repartido: [...repartido].map(([clientId, monto]) => ({ clientId, monto })),
+            conAjuste: [...aporte].map(([clientId, aporteAnual]) => ({ clientId, aporteAnual, ahorro: repartido.get(clientId) ?? null })),
+        });
+    } catch (err) {
+        console.error('Error en GET /reparto/ajustes:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo leer el estado de los ajustes.' });
+    }
+});
+
+// POST /reparto/ajustes — «Ajustes de ganancias»: del reparto de un socio, una parte va al APORTE ANUAL del año
+// siguiente (valor escrito a mano, siempre menor que su utilidad disponible) y el resto queda como ahorro.
+// Sirve también para un socio ya repartido: su línea de ahorro se reduce en el valor del aporte. Oprimirlo otra vez
+// actualiza las mismas dos líneas (no crea otras). Mientras el año siga abierto.
+let ajustando = false;
+router.post('/reparto/ajustes', retencionesLimiter, async (req, res) => {
+    if (ajustando) return res.status(409).json({ ok: false, error: 'Ya se está registrando un ajuste. Espera un momento.' });
+    ajustando = true;
+    try {
+        const ajustes = require('../services/ajustesGanancias');
+        const repartir = require('../services/repartir');
+        const sequelize = require('../config/database');
+        const { Op } = require('sequelize');
+        const hoy = hoyISOFondo();
+        const entrada = validarEntradaDeReparto(req, hoy);
+        if (entrada.error) return res.status(400).json({ ok: false, error: entrada.error });
+        const { anio, anioActual, monto } = entrada;
+
+        const clientId = parseInt(req.body?.clientId, 10);
+        if (!Number.isInteger(clientId)) return res.status(400).json({ ok: false, error: 'Elige el socio.' });
+
+        const deudas = await penalizacionesPendientes(anio, hoy);
+        if (deudas.some((d) => d.clientId === clientId)) {
+            return res.status(409).json({ ok: false, requiereDescuento: true, error: 'Este socio tiene una penalización por ahorro atrasado. Descuéntala primero.', deudas: deudas.filter((d) => d.clientId === clientId) });
+        }
+
+        const { resultado } = await repartoConLoGuardado({ anio, anioActual, hoy, userId: req.user.id, monto });
+        const fila = resultado.filas.find((f) => f.id === clientId);
+        if (!fila) return res.status(404).json({ ok: false, error: 'Ese socio no está en el reparto de este año.' });
+        const utilidad = Math.round(Number(fila.utilidad) || 0);
+
+        const descontado = Math.round(Math.abs((await Saving.sum('amount', {
+            where: { clientId, origen: ajustes.ORIGEN_PENALIZACION, numeroTransaccion: ajustes.marcaPenalizacion(anio) },
+        })) || 0));
+        const valida = ajustes.validarAporte(req.body?.aporte, utilidad - descontado);
+        if (!valida.ok) return res.status(400).json({ ok: false, error: valida.error, utilidad, descontado, disponible: utilidad - descontado });
+        const plan = ajustes.planDelSocio({ utilidad, penalizacion: descontado, aporte: valida.aporte });
+
+        const anioAporte = ajustes.anioDelAporte(anio);
+        const [, mesHoy] = hoy.split('-').map((x) => parseInt(x, 10));
+        const marcaRep = repartir.marcaDelAnio(anio);
+
+        const resultadoTx = await sequelize.transaction(async (transaction) => {
+            const filasId = await Saving.findAll({ attributes: ['id', 'externalId', 'status'], raw: true, transaction });
+            let idFalso = Number.MAX_SAFE_INTEGER;
+            const nuevoId = (estado) => {
+                const { externalId } = ahorros.siguienteIdVm(filasId, estado);
+                filasId.push({ id: idFalso--, externalId, status: estado });
+                return externalId;
+            };
+
+            // 1) La línea de ahorro (distribución): utilidad − aporte.
+            const lineaReparto = await Saving.findOne({ where: { clientId, origen: repartir.ORIGEN_REPARTIR, numeroTransaccion: marcaRep }, transaction });
+            if (lineaReparto) {
+                await lineaReparto.update({ amount: plan.ahorro, valorAhorrado: plan.ahorro, date: hoy }, { transaction });
+            } else if (plan.ahorro > 0) {
+                await Saving.create(repartir.datosDeLinea({ clientId, monto: plan.ahorro, anio, hoy, externalId: nuevoId(repartir.ESTADO_REPARTO) }), { transaction });
+            }
+
+            // 2) La línea del aporte anual del año siguiente.
+            const datosAporte = {
+                date: hoy, year: anioAporte, month: MESES_ES[mesHoy - 1], monthInt: mesHoy, mesAbonado: mesHoy, anioAbonado: anioAporte,
+                amount: plan.aporte, valorAhorrado: plan.aporte,
+                observaciones: `Aporte anual ${anioAporte} tomado de las utilidades de ${anio}, por decisión del socio. Vence el 10 de enero de ${anioAporte}.`,
+            };
+            const lineaAporte = await Saving.findOne({ where: { clientId, origen: ajustes.ORIGEN_AJUSTE, numeroTransaccion: ajustes.marcaAjuste(anio), status: ajustes.ESTADO_APORTE_ANUAL }, transaction });
+            let antes = null;
+            if (lineaAporte) {
+                antes = Math.round(Number(lineaAporte.amount) || 0);
+                await lineaAporte.update(datosAporte, { transaction });
+            } else {
+                await Saving.create({
+                    clientId, externalId: nuevoId(ajustes.ESTADO_APORTE_ANUAL), type: 'Aporte Inicial', status: ajustes.ESTADO_APORTE_ANUAL,
+                    penalizacion: 'NO', diasPenalizacion: 0, valorAPenalizar: 0, itemQuantity: 1, banco: 'N/A',
+                    numeroTransaccion: ajustes.marcaAjuste(anio), origen: ajustes.ORIGEN_AJUSTE, ...datosAporte,
+                }, { transaction });
+            }
+            return { antes, yaRepartido: !!lineaReparto };
+        });
+
+        try {
+            const { createNotification } = require('../services/NotificationService');
+            await createNotification({
+                clientId, type: 'saving_registered',
+                title: `Aporte anual ${anioAporte} tomado de tus utilidades`,
+                message: `De tus utilidades de ${anio} se tomaron ${pesosAvisoReparto(plan.aporte)} para tu aporte anual ${anioAporte}. El resto, ${pesosAvisoReparto(plan.ahorro)}, entró a tu ahorro.`,
+                link: '/dashboard/cuenta',
+            });
+        } catch (err) { console.error('Ajustes: no se pudo enviar el aviso:', err); }
+
+        console.log(`🧾 Ajuste ${anio}: socio ${clientId}, aporte anual ${anioAporte} $${plan.aporte}, ahorro $${plan.ahorro}, por ${req.user?.cedula || 'admin'}`);
+        res.json({ ok: true, anio, anioAporte, clientId, utilidad, descontado, aporte: plan.aporte, ahorro: plan.ahorro, neto: plan.neto, actualizado: resultadoTx.antes !== null });
+    } catch (err) {
+        console.error('Error en POST /reparto/ajustes:', err);
+        if (err.name === 'SequelizeUniqueConstraintError') return res.status(409).json({ ok: false, error: 'Se cruzó con otro registro de ahorros. Intenta de nuevo.' });
+        res.status(500).json({ ok: false, error: 'No se pudo registrar el ajuste.' });
+    } finally {
+        ajustando = false;
+    }
+});
+
+// DELETE /reparto/ajustes — quita el ajuste de un socio: borra su línea de aporte anual y devuelve su línea de ahorro a
+// la utilidad completa. Solo mientras el año siga abierto.
+router.delete('/reparto/ajustes', retencionesLimiter, async (req, res) => {
+    if (ajustando) return res.status(409).json({ ok: false, error: 'Ya se está registrando un ajuste. Espera un momento.' });
+    ajustando = true;
+    try {
+        const ajustes = require('../services/ajustesGanancias');
+        const repartir = require('../services/repartir');
+        const sequelize = require('../config/database');
+        const hoy = hoyISOFondo();
+        const entrada = validarEntradaDeReparto(req, hoy);
+        if (entrada.error) return res.status(400).json({ ok: false, error: entrada.error });
+        const { anio, anioActual, monto } = entrada;
+        const clientId = parseInt(req.body?.clientId, 10);
+        if (!Number.isInteger(clientId)) return res.status(400).json({ ok: false, error: 'Elige el socio.' });
+
+        const lineaAporte = await Saving.findOne({ where: { clientId, origen: ajustes.ORIGEN_AJUSTE, numeroTransaccion: ajustes.marcaAjuste(anio), status: ajustes.ESTADO_APORTE_ANUAL } });
+        if (!lineaAporte) return res.status(404).json({ ok: false, error: 'Este socio no tiene un ajuste de ganancias.' });
+
+        const { resultado } = await repartoConLoGuardado({ anio, anioActual, hoy, userId: req.user.id, monto });
+        const utilidad = Math.round(Number(resultado.filas.find((f) => f.id === clientId)?.utilidad) || 0);
+        await sequelize.transaction(async (transaction) => {
+            await lineaAporte.destroy({ transaction });
+            const lineaReparto = await Saving.findOne({ where: { clientId, origen: repartir.ORIGEN_REPARTIR, numeroTransaccion: repartir.marcaDelAnio(anio) }, transaction });
+            if (lineaReparto) await lineaReparto.update({ amount: utilidad, valorAhorrado: utilidad, date: hoy }, { transaction });
+        });
+        console.log(`🧾 Ajuste ${anio} quitado: socio ${clientId}, por ${req.user?.cedula || 'admin'}`);
+        res.json({ ok: true, anio, clientId, ahorro: utilidad });
+    } catch (err) {
+        console.error('Error en DELETE /reparto/ajustes:', err);
+        res.status(500).json({ ok: false, error: 'No se pudo quitar el ajuste.' });
+    } finally {
+        ajustando = false;
     }
 });
 
@@ -6380,7 +6745,7 @@ router.get('/dashboard-stats', async (req, res) => {
                 anioAbonado: currentYear,
                 type: NO_ES_APORTE_INICIAL() // Don't count "Aporte Inicial" as covering for "Mensual" mora
             },
-            attributes: ['clientId', 'mesAbonado', 'anioAbonado', 'type', 'date', 'valorAPenalizar']
+            attributes: ['clientId', 'mesAbonado', 'anioAbonado', 'type', 'date', 'valorAPenalizar', 'status', 'amount']
         });
 
         // ── 3. TOTAL SAVINGS: suma de amount (bruto, incluye penalizaciones cobradas)
@@ -6394,6 +6759,49 @@ router.get('/dashboard-stats', async (req, res) => {
                 required: true
             }]
         }) || 0;
+
+        // ── 3.5 DISTRIBUCIONES DE UTILIDADES ACREDITADAS AL AHORRO (asiento sin efectivo) ──
+        // Repartir la utilidad la pasa de «utilidades por distribuir» al ahorro del socio, pero el dinero ya estaba en
+        // la caja (entró como interés de cuotas, recargos o NU). Como `totalSavingsResult` suma todo `amount`, esas
+        // líneas inflaban la caja con plata que nunca entró. Se miden aparte para sacarlas de la caja (no del
+        // patrimonio de los socios, que sí sube). Ver services/ahorros.js:esDistribucionDeUtilidades.
+        let distribucionesNoEfectivo = 0;
+        try {
+            const candidatas = await Saving.findAll({
+                where: { type: NO_ES_APORTE_INICIAL(), status: { [require('sequelize').Op.like]: '%istribuc%' } },
+                attributes: ['status', 'amount'],
+                include: [{ model: Client, attributes: [], where: effectiveClientWhere, required: true }],
+                raw: true,
+            });
+            distribucionesNoEfectivo = candidatas
+                .filter((r) => ahorros.esDistribucionDeUtilidades(r.status))
+                .reduce((t, r) => t + (Number(r.amount) || 0), 0);
+        } catch (err) {
+            console.error('[DASHBOARD] No se pudieron medir las distribuciones acreditadas:', err.message);
+        }
+
+        // Lo mismo para los ajustes de ganancias (services/ajustesGanancias.js): el aporte anual que se toma de las
+        // utilidades y la penalización que se descuenta de ellas son asientos entre la utilidad y el ahorro del socio,
+        // sin que entre ni salga efectivo. El aporte (tipo «Aporte Inicial») sumaría a la caja por la vía de los aportes
+        // y el descuento (negativo) la bajaría por la vía de los ahorros; se neutralizan los dos.
+        let aporteAnualDeUtilidades = 0;
+        let penalizacionDescontada = 0;
+        try {
+            const ajustesGan = require('../services/ajustesGanancias');
+            const filasAjuste = await Saving.findAll({
+                where: { origen: { [require('sequelize').Op.in]: [ajustesGan.ORIGEN_AJUSTE, ajustesGan.ORIGEN_PENALIZACION] } },
+                attributes: ['origen', 'amount'],
+                include: [{ model: Client, attributes: [], where: effectiveClientWhere, required: true }],
+                raw: true,
+            });
+            for (const f of filasAjuste) {
+                const v = Number(f.amount) || 0;
+                if (f.origen === ajustesGan.ORIGEN_AJUSTE) aporteAnualDeUtilidades += v;
+                else penalizacionDescontada += Math.abs(v);
+            }
+        } catch (err) {
+            console.error('[DASHBOARD] No se pudieron medir los ajustes de ganancias:', err.message);
+        }
 
         // ── 3.6 AHORRO POR AÑO (no acumulable) ──
         // Lo que los socios ahorraron cada año: ahorro mensual + aportes iniciales.
@@ -6538,91 +6946,11 @@ router.get('/dashboard-stats', async (req, res) => {
         );
         const totalPrestamosCount = prestamosEsteAno.length;
 
-        // Indexar ahorros: Set de "clientId-mes" con ahorro
-        const savingSet = new Set();
-        savingsThisYear.forEach(s => {
-            if (s.mesAbonado) savingSet.add(`${s.clientId}-${s.mesAbonado}`);
+        // La mora del ahorro mensual: una sola definición (services/moraAhorroSocios.js), la misma que usa el
+        // Reparto de Utilidades para saber cuánto descontarle a un socio de sus utilidades.
+        const { carteraMora, sociosMora, detalleMora } = calcularMoraAhorros({
+            clientes: clientsToEvaluate, ahorros: savingsThisYear, anio: currentYear, mes: currentMonth, ahora: now, hoyISO: hoyISOFondo(),
         });
-
-        let carteraMora = 0;
-        let sociosMora = 0;
-        const detalleMora = [];
-
-        for (const client of clientsToEvaluate) {
-            const clientSavings = savingsThisYear.filter(s => s.clientId === client.id);
-
-            // Determinar la fecha de la última vez que el cliente pagó una penalidad
-            const penaltyPayments = clientSavings
-                .filter(s => parseFloat(s.valorAPenalizar || 0) > 0 && s.date)
-                .map(s => new Date(s.date + 'T12:00:00'));
-            const lastPenaltyDate = penaltyPayments.length > 0
-                ? new Date(Math.max(...penaltyPayments))
-                : null;
-
-            // Los socios que ingresaron en el año en curso tienen un mes de gracia para
-            // realizar su primer aporte: su primera cuota vence el día 10 del mes siguiente
-            // al de registro. Por eso se empieza a evaluar desde registration_month + 1.
-            let firstCheckMonth = 1;
-            if (client.createdAt) {
-                const reg = new Date(client.createdAt);
-                if (reg.getFullYear() === currentYear) {
-                    firstCheckMonth = reg.getMonth() + 2; // getMonth() 0-indexed + 1 mes gracia
-                }
-            }
-
-            const mesesPendientes = [];
-            for (let mes = firstCheckMonth; mes <= currentMonth; mes++) {
-                if (!savingSet.has(`${client.id}-${mes}`)) {
-                    const dia10 = new Date(currentYear, mes - 1, 10);
-                    // Si la fecha de corte (día 10) de este mes faltante es anterior al último pago de penalidad,
-                    // asumimos que la mora por este mes ya fue saldada y no debe seguir contando.
-                    if (lastPenaltyDate && lastPenaltyDate > dia10) {
-                        continue;
-                    }
-                    mesesPendientes.push(mes);
-                }
-            }
-
-            if (mesesPendientes.length === 0) continue;
-
-            // La penalización corre desde el día 10 del PRIMER mes sin ahorro hasta hoy (Inclusivo, día 11 = 1 día)
-            const primerMesSinAhorro = mesesPendientes[0];
-            const dia10PrimerMes = new Date(currentYear, primerMesSinAhorro - 1, 10);
-
-            // Solo penalizar si hoy ya pasó el día 10 del primer mes sin ahorro (o sea hoy >= 11)
-            if (now <= dia10PrimerMes) continue;
-
-            // Congelar la penalización si el usuario realizó pagos de ahorro posteriores al día de mora
-            let endDate = now;
-            const clientSavingsDates = savingsThisYear
-                .filter(s => s.clientId === client.id && s.date)
-                .map(s => new Date(s.date + 'T12:00:00'))
-                .filter(d => d >= dia10PrimerMes);
-
-            if (clientSavingsDates.length > 0) {
-                clientSavingsDates.sort((a, b) => a - b);
-                endDate = clientSavingsDates[0];
-            }
-
-            // Diferencia en milisegundos y conversión a días (floor para días completos transcurridos desde el 10)
-            const diffMs = endDate.getTime() - dia10PrimerMes.getTime();
-            const diffDays = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
-            const penalizacionCliente = valorMoraAhorro(diffDays, endDate === now ? hoyISOFondo() : endDate);
-
-            if (penalizacionCliente > 0) {
-                carteraMora += penalizacionCliente;
-                sociosMora++;
-                detalleMora.push({
-                    clientId: client.id,
-                    nombre: `${client.name} ${client.surname1 || ''}`.trim(),
-                    cedula: client.cedula,
-                    penalizacion: penalizacionCliente,
-                    diasDesdeDia11: diffDays,
-                    primerMesSinAhorro,
-                    mesesPendientes
-                });
-            }
-        }
         console.log(`[DEBUG MORA] Total: $${carteraMora}, Socios: ${sociosMora}`);
 
         // ── 2.5 CARTERA MORA EP (Préstamos): Replicated logic from PaymentsListPage ──
@@ -6973,9 +7301,14 @@ router.get('/dashboard-stats', async (req, res) => {
             //     totalCuotasPagadas) — consistencia temporal, excluye datos históricos migrados.
             totalCapitalHistorico: Math.round(totalCapitalHistorico),
             totalAllCuotasPagadas: Math.round(totalAllCuotasPagadas),
+            // Caja = lo que entró en efectivo − lo que salió. Las distribuciones de utilidades acreditadas al ahorro no
+            // son efectivo (ver 3.5): se restan de los ahorros antes de sumar.
             saldoEnBanco: Math.round(
-                (totalSavingsResult + totalInitialContributions - totalPrestamos) + totalCuotasPagadas
+                (totalSavingsResult - distribucionesNoEfectivo + penalizacionDescontada + totalInitialContributions - aporteAnualDeUtilidades - totalPrestamos) + totalCuotasPagadas
             ),
+            distribucionesNoEfectivo: Math.round(distribucionesNoEfectivo),
+            aporteAnualDeUtilidades: Math.round(aporteAnualDeUtilidades),
+            penalizacionDescontada: Math.round(penalizacionDescontada),
             carteraMora,
             moraCarteraEP: Math.round(moraCarteraEP),
             moraCarteraEPFiltro: Math.round(moraCarteraEPFiltro),

@@ -16,6 +16,7 @@ export const VISTAS_REPARTO = {
     lectura: { id: 'lectura', etiqueta: 'Lectura del reparto', descripcion: 'Lo que revisa el comité de un fondo antes de aprobar una distribución.' },
     fondo: { id: 'fondo', etiqueta: 'Cómo va el año', descripcion: 'Comparativo, fuentes de la ganancia y riesgo del año del fondo.' },
     decisiones: { id: 'decisiones', etiqueta: 'Decisiones de la Junta', descripcion: 'Retención, premio por permanencia, comprobaciones, Guardar y Repartir.' },
+    ajustes: { id: 'ajustes', etiqueta: 'Ajustes de ganancias', descripcion: 'Parte de la utilidad de un socio al aporte anual del año siguiente.' },
     calculo: { id: 'calculo', etiqueta: 'Cómo se calcula', descripcion: 'El método del reparto explicado.' },
 };
 
@@ -23,14 +24,14 @@ export const VISTAS_REPARTO = {
  * Las vistas de cada pantalla, en orden. La primera es la que se abre.
  *
  *   · vista="admin" (la herramienta de gobierno): Reparto por socio, Lectura del reparto, Cómo va el año,
- *     Decisiones de la Junta (solo si quien mira puede ver el panel) y Cómo se calcula. Sin «Lo tuyo»: una cifra
+ *     Decisiones de la Junta y Ajustes de ganancias (solo si quien mira puede ver el panel) y Cómo se calcula. Sin «Lo tuyo»: una cifra
  *     personal no va en la pantalla con la que se gobierna el reparto de todos.
  *   · vista="socio" de la Junta: Lo tuyo primero, luego el reparto de todos, las decisiones (solo la Junta que no es
  *     admin, que no tiene otra ruta) y Cómo se calcula. «Lectura» y «Cómo va el año» siguen siendo solo del admin.
  */
 export function vistasDelReparto({ esVistaAdmin = false, mostrarPanelJunta = false } = {}) {
     const ids = esVistaAdmin
-        ? ['reparto', 'lectura', 'fondo', mostrarPanelJunta ? 'decisiones' : null, 'calculo']
+        ? ['reparto', 'lectura', 'fondo', mostrarPanelJunta ? 'decisiones' : null, mostrarPanelJunta ? 'ajustes' : null, 'calculo']
         : ['mio', 'reparto', mostrarPanelJunta ? 'decisiones' : null, 'calculo'];
     return ids.filter(Boolean).map((id) => (
         // En la vista personal la tabla es «la de todos», para no confundirla con lo propio.

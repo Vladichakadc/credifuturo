@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
     esDevolucionAhorrosAnuales, ESTADO_DEVOLUCION_ANUAL, mismoEstado, netoDe, saldoAhorro, siguienteIdVm,
-    ESTADO_SALDO_A_FAVOR, esAbonoSaldoAFavor,
+    ESTADO_SALDO_A_FAVOR, esAbonoSaldoAFavor, esDistribucionDeUtilidades,
 } = require('../services/ahorros');
 
 const fila = (id, externalId, status, extra = {}) => ({ id, externalId, status, ...extra });
@@ -250,4 +250,15 @@ test('un saldo a favor en el mismo mes no cuenta como «ya pagó este mes» (no 
     const r = cliente.calcularAhorro({ date: '2026-12-15', month: 'Diciembre', anioAbonado: 2026, amount: 100000, clientId: 1, isEditing: false, externalId: 'AM9', savings });
     assert.equal(r.pagoAdicionalInfo, null);
     assert.equal(r.penalizacion, 'SI');
+});
+
+test('esDistribucionDeUtilidades: solo la distribución es un asiento sin efectivo', () => {
+    assert.ok(esDistribucionDeUtilidades('Distribucion Intereses Ahorros Mensuales'));
+    assert.ok(esDistribucionDeUtilidades('Distribución  Intereses Ahorros Mensuales'));
+    // Lo que SÍ mueve efectivo o es otra cosa, no.
+    assert.ok(!esDistribucionDeUtilidades('Devolucion Total Intereses Ahorros Mensuales'));
+    assert.ok(!esDistribucionDeUtilidades(ESTADO_DEVOLUCION_ANUAL));
+    assert.ok(!esDistribucionDeUtilidades('Abono'));
+    assert.ok(!esDistribucionDeUtilidades(ESTADO_SALDO_A_FAVOR));
+    assert.ok(!esDistribucionDeUtilidades(null));
 });
