@@ -26,7 +26,7 @@ import MapaPuntualidad from '../../components/user/MapaPuntualidad';
 import {
     MESES_ABR, parseMes, isoDia, clasificarMovimiento, construirMovimientos, filtrarMovimientos, agruparPorAnio,
     resumenCuenta, saldoDelPeriodo, evolucionSaldo, pasosCascada, ahorroDelAnio, mapaPuntualidad, estadoAhorro,
-    rachaAhorro, anioDe, TIPOS_MOVIMIENTO, OPCIONES_PUNTUALIDAD, OPCIONES_SOPORTE,
+    rachaAhorro, anioDe, TIPOS_MOVIMIENTO, OPCIONES_PUNTUALIDAD, OPCIONES_SOPORTE, totalesExtracto,
 } from '../../utils/miCuenta';
 
 // «Mi cuenta» (vista del socio) — rediseño del 13 dic 2026, con los mismos conceptos de «Mis Créditos».
@@ -227,6 +227,7 @@ const DetalleCuentaPage = () => {
         [fAnios, fMeses, fTipos, fPuntualidad, fSoporte]);
     const visibles = useMemo(() => filtrarMovimientos(movimientos, filtros), [movimientos, filtros]);
     const resumen = useMemo(() => resumenCuenta(visibles), [visibles]);
+    const totalExtracto = useMemo(() => totalesExtracto(visibles), [visibles]);
 
     // ── Tendencia mes a mes por MES ABONADO (solo el ahorro mensual: lo que mueve el fondo tiene su lugar en el extracto) ──
     const trendInfo = useMemo(() => {
@@ -668,6 +669,20 @@ const DetalleCuentaPage = () => {
                                         );
                                     })}
                                 </tbody>
+                                {/* Total de todo lo que pasa los filtros (no solo las filas visibles). El saldo es un acumulado: no se suma. */}
+                                <tfoot>
+                                    <tr className="border-t-2 border-gray-200 bg-gray-50 font-bold text-gray-800" data-testid="total-extracto">
+                                        <td className="px-5 py-3 text-xs uppercase tracking-wider" colSpan={2}>
+                                            Total · {plural(totalExtracto.registros, 'registro', 'registros')}{hayFiltros ? ' (con los filtros)' : ''}
+                                        </td>
+                                        <td className="px-3 py-3 text-right tabular-nums">{fmt(totalExtracto.bruto)}</td>
+                                        <td className={`px-3 py-3 text-right tabular-nums ${totalExtracto.penalizaciones > 0 ? 'text-red-600' : 'text-gray-400'}`}>
+                                            {totalExtracto.penalizaciones > 0 ? `−${fmt(totalExtracto.penalizaciones)}` : '—'}
+                                        </td>
+                                        <td className={`px-3 py-3 text-right tabular-nums ${totalExtracto.neto < 0 ? 'text-red-600' : ''}`}>{fmtSigned(totalExtracto.neto)}</td>
+                                        <td className="px-3 py-3" colSpan={2} />
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
 
@@ -698,6 +713,17 @@ const DetalleCuentaPage = () => {
                                     </div>
                                 );
                             })}
+                        </div>
+
+                        {/* Móvil: el mismo total, al final de las tarjetas */}
+                        <div className="md:hidden px-4 py-3 border-t-2 border-gray-200 bg-gray-50 flex items-center justify-between gap-3">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-600">
+                                Total · {plural(totalExtracto.registros, 'registro', 'registros')}
+                            </p>
+                            <div className="text-right">
+                                <p className={`text-sm font-black tabular-nums ${totalExtracto.neto < 0 ? 'text-red-600' : 'text-gray-800'}`}>{fmtSigned(totalExtracto.neto)}</p>
+                                {totalExtracto.penalizaciones > 0 && <p className="text-[10px] text-red-500 tabular-nums">Penalizaciones −{fmt(totalExtracto.penalizaciones)}</p>}
+                            </div>
                         </div>
 
                         {!verTodo && visibles.length > FILAS_INICIALES && (

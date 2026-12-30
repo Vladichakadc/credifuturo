@@ -408,3 +408,19 @@ export function rachaAhorro(mapa = []) {
     for (; i >= 0 && meses[i].abonos > 0; i -= 1) racha += 1;
     return racha;
 }
+
+/**
+ * La fila de totales al final del «Extracto de movimientos» (pedido de Vladi, 30 dic 2026). Suma TODOS los movimientos
+ * que pasan los filtros, no solo las filas que se ven antes de «Ver los restantes»: un total que cambia al desplegar la
+ * lista no sirve. El bruto solo suma donde el socio consignó algo (ahorros y aportes), igual que la columna; el neto es
+ * lo que suma al patrimonio. El saldo corrido NO se suma: es un acumulado, no un movimiento.
+ */
+export function totalesExtracto(visibles = []) {
+    let bruto = 0; let penalizaciones = 0; let neto = 0;
+    for (const r of visibles) {
+        if (r.tipo === 'ahorro' || r.tipo === 'aporte') bruto += Number(r.bruto) || 0;
+        penalizaciones += Number(r.recargo) || 0;
+        neto += Number(r.neto) || 0;
+    }
+    return { registros: visibles.length, bruto, penalizaciones, neto };
+}

@@ -209,3 +209,15 @@ test('sin fecha de ingreso, el mapa empieza en el primer mes abonado', async () 
     assert.equal(meses[9].estado, 'pendiente');
     assert.deepEqual(mapaPuntualidad([], { hoyISO: HOY }), []);
 });
+
+test('el total del extracto suma todos los movimientos filtrados: el bruto solo de ahorros y aportes, y el neto con signo', async () => {
+    const { totalesExtracto } = await cargar();
+    const filas = [
+        { tipo: 'ahorro', bruto: 300000, recargo: 5000, neto: 295000 },
+        { tipo: 'aporte', bruto: 150000, recargo: 0, neto: 150000 },
+        { tipo: 'devolucion', bruto: 0, recargo: 0, neto: -100000 },
+        { tipo: 'distribucion', bruto: 80000, recargo: 0, neto: 80000 },
+    ];
+    assert.deepEqual(totalesExtracto(filas), { registros: 4, bruto: 450000, penalizaciones: 5000, neto: 425000 });
+    assert.deepEqual(totalesExtracto([]), { registros: 0, bruto: 0, penalizaciones: 0, neto: 0 });
+});
