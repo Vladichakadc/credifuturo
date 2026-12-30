@@ -8730,8 +8730,11 @@ router.get('/year-comparison', async (req, res) => {
             // en 0 y el monto real en `amount`, negativo); el resto son recargos mensuales.
             // Se agrupa por período ACREDITADO (anioAbonado/mesAbonado), no por fecha de
             // transacción, porque un descuento de 2025 puede registrarse en dic-2024.
+            // El mes cae a `monthInt` cuando la fila no trae mesAbonado: el descuento de penalización que escribe «Repartir»
+            // (origen PenalizacionReparto) no cubre ninguna cuota y va sin mes abonado; con CAST(NULL) quedaba fuera del
+            // acumulado y la tarjeta «Cobros por Pagos Tardíos» no se movía (30 dic 2026).
             q(`SELECT CAST(anioAbonado AS INTEGER) anio,
-                      CAST(mesAbonado AS INTEGER) mes,
+                      CAST(COALESCE(NULLIF(mesAbonado, ''), monthInt) AS INTEGER) mes,
                       ROUND(SUM(CASE WHEN status = 'Descuento Total Anual Penalizacion'
                                      THEN ABS(amount) ELSE valorAPenalizar END)) total
                FROM Savings

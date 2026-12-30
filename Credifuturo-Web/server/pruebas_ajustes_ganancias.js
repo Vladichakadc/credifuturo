@@ -109,6 +109,10 @@ const api = (metodo, ruta, cuerpo) => fetch(`${BASE}/admin${ruta}`, { method: me
     comprobar('los recargos cobrados NO se duplican', s1.totalPenaltyValue === s0.totalPenaltyValue, `${s0.totalPenaltyValue} → ${s1.totalPenaltyValue}`);
     comprobar('la cartera mora de Ana quedó saldada', s1.carteraMora === 0, String(s1.carteraMora));
     comprobar('la caja no se mueve por descontar (es un asiento, no efectivo)', s1.saldoEnBanco === cajaInicial, `${cajaInicial} → ${s1.saldoEnBanco}`);
+    // «Cobros por Pagos Tardíos» lee year-comparison: la fila de penalización no trae mes abonado y antes quedaba fuera.
+    const yc = await api('GET', '/year-comparison');
+    const serie26 = (yc.series || yc.anios || []).find((x) => Number(x.anio) === 2026);
+    comprobar('«Cobros por Pagos Tardíos» (year-comparison) ya incluye la penalización', (serie26?.ytdAlCorte?.mora || 0) >= 10000 && (serie26?.totalAnio?.mora || 0) >= 10000, JSON.stringify({ ytd: serie26?.ytdAlCorte?.mora, total: serie26?.totalAnio?.mora }));
     const GAN2 = GANANCIA + 10000;
 
     console.log('\n══ REPARTIR SOCIO A SOCIO ══');
