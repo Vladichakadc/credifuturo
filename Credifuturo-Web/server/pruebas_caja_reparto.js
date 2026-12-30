@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+/**
+ * Banco de la caja frente al reparto (caso A, capitalizar): repartir utilidades pasa la ganancia de «por distribuir»
+ * al ahorro de los socios SIN que entre efectivo. La caja (`saldoEnBanco`) no debe subir; el patrimonio de los socios sí.
+ * Una devolución de ahorros sí saca plata y sí baja la caja. Por la ruta HTTP real, base temporal propia.
+ *
+ *   node pruebas_caja_reparto.js
+ */
+const fs = require('fs'), os = require('os'), path = require('path');
+const RUTA = path.join(os.tmpdir(), `credifuturo-caja-${process.pid}.sqlite`);
+process.env.DATABASE_PATH = RUTA;
+process.env.JWT_SECRET = require('crypto').randomBytes(32).toString('hex');
+process.env.NODE_ENV = 'development';
+process.env.PORT = '3075';
+process.env.TZ = 'UTC';
+
+const bcrypt = require('bcryptjs');
+const CLAVE = require('crypto').randomBytes(12).toString('hex');
+const sequelize = require('./config/database');
+const { Client, Saving } = require('./models');
+const { hoyISOFondo } = require('./services/fechaFondo');
+
+let ok = 0, fallos = 0;
+function comprobar(d, cond, det = '') {
+    if (cond) { ok++; console.log(`   ✓ ${d}`); } else { fallos++; console.log(`   ✗ ${d}${det ? ` — ${det}` : ''}`); }
+}
+const BASE = `http://127.0.0.1:${process.env.PORT}/api`;
+const entrar = async (cedula) => {
+    const r = await fetch(`${BASE}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cedula, password: CLAVE }) }).then(r => r.json());
+    return { 'Content-Type': 'application/json', Authorization: `Bearer ${r.token}` };
+};
+
+(async () => {
+    await sequelize.sync();
+    const mk = (name, cedula, cid, role = 'user') => Client.create({ name, apellido1: 'P', cedula, customerId: cid, email: `${cedula}@prueba.local`,
+        password: bcrypt.hashSync(CLAVE, 10), role, estatus: 'Activo', mustChangePassword: false, fechaIngreso: '2020-01-10' });
+    await mk('Gerente', '14297227', '1', 'admin');
+    const ana = await mk('Ana', '52001234', '3');
+    const hoy = hoyISOFondo();
+    const fila = (extra) => Saving.create({ clientId: ana.id, date: hoy, year: Number(hoy.slice(0, 4)), monthInt: 1, mesAbonado: 1, anioAbonado: Number(hoy.slice(0, 4)),
+        type: 'Mensual', penalizacion: 'NO', itemQuantity: 1, banco: 'N/A', ...extra });
+    await fila({ externalId: 'AM1', status: 'Abono', amount: 1000000, valorAhorrado: 1000000 });
+
+    require('./server.js');
+    await new Promise(r => setTimeout(r, 4500));
+    const H = await entrar('14297227');
+    const stats = () => fetch(`${BASE}/admin/dashboard-stats`, { headers: H }).then(r => r.json());
+
+    console.log('\n══ CAJA ANTES DE REPARTIR ══');
+    const a = await stats();
+    comprobar('caja = lo ahorrado en efectivo (1.000.000)', a.saldoEnBanco === 1000000, String(a.saldoEnBanco));
+    comprobar('sin distribuciones, nada que restar', a.distribucionesNoEfectivo === 0, String(a.distribucionesNoEfectivo));
+
+    console.log('\n══ SE ACREDITA LA DISTRIBUCIÓN (capitalizar) ══');
+    await fila({ externalId: 'DI1', status: 'Distribucion Intereses Ahorros Mensuales', amount: 150000, valorAhorrado: 150000, origen: 'Repartir', numeroTransaccion: 'REPARTO-2026' });
+    const b = await stats();
+    comprobar('la caja NO sube: la utilidad ya estaba en caja', b.saldoEnBanco === a.saldoEnBanco, `${a.saldoEnBanco} → ${b.saldoEnBanco}`);
+    comprobar('se informa lo no efectivo: 150.000', b.distribucionesNoEfectivo === 150000, String(b.distribucionesNoEfectivo));
+    comprobar('el patrimonio de los socios SÍ sube 150.000 con el ahorro acreditado',
+        b.totalAhorradoGeneral === a.totalAhorradoGeneral + 150000, `${a.totalAhorradoGeneral} → ${b.totalAhorradoGeneral}`);
+
+    console.log('\n══ UNA DEVOLUCIÓN SÍ SACA PLATA ══');
+    await fila({ externalId: 'DA1', status: 'Devolución Ahorros Anuales', amount: -100000, valorAhorrado: -100000 });
+    const c = await stats();
+    comprobar('la devolución baja la caja en 100.000', c.saldoEnBanco === b.saldoEnBanco - 100000, `${b.saldoEnBanco} → ${c.saldoEnBanco}`);
+    comprobar('y no se cuenta como distribución', c.distribucionesNoEfectivo === 150000, String(c.distribucionesNoEfectivo));
+
+    console.log(`\n${fallos ? '✗' : '✓'} ${ok} comprobaciones correctas · ${fallos} fallidas`);
+    try { fs.unlinkSync(RUTA); } catch { /* en uso */ }
+    process.exit(fallos ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });

@@ -57,6 +57,19 @@ const esDevolucionAhorrosAnuales = (status) => {
 const ESTADO_SALDO_A_FAVOR = 'Abono Saldo a Favor';
 const esAbonoSaldoAFavor = (status) => normalizarEstado(status).replace(/\s+/g, ' ').includes('saldo a favor');
 
+/**
+ * ¿Es una DISTRIBUCIÓN de utilidades acreditada al ahorro del socio («Distribucion Intereses Ahorros Mensuales»)?
+ *
+ * Es un asiento SIN efectivo: la utilidad ya estaba en la caja (entró como interés de cuotas, recargos o rendimiento
+ * de NU) y repartirla solo la pasa de «utilidades por distribuir» al ahorro del socio. Por eso sube el patrimonio de
+ * los socios pero NO la caja. Lo que SÍ saca plata es la devolución (otro estado, con importe negativo).
+ * La devolución de intereses («Devolucion Total Intereses…») no es una distribución aunque diga «intereses».
+ */
+const esDistribucionDeUtilidades = (status) => {
+    const t = normalizarEstado(status);
+    return t.includes('distribuc') && !t.includes('devoluc');
+};
+
 const netoDe = (s) => {
     const v = parseFloat(s.valorAhorrado);
     return v > 0 ? v : (parseFloat(s.amount) || 0);
@@ -164,6 +177,6 @@ function anioCuotaDelCuerpo(body) {
 module.exports = {
     anioCuotaDelCuerpo,
     normalizarEstado, mismoEstado, ESTADO_DEVOLUCION_ANUAL, esDevolucionAhorrosAnuales,
-    ESTADO_SALDO_A_FAVOR, esAbonoSaldoAFavor, netoDe, saldoAhorro,
+    ESTADO_SALDO_A_FAVOR, esAbonoSaldoAFavor, esDistribucionDeUtilidades, netoDe, saldoAhorro,
     siguienteIdVm, proximoIdVm, saldoDelSocio,
 };

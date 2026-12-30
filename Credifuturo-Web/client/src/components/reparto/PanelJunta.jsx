@@ -23,6 +23,34 @@ const fmt = pesos;
  * quiera —eso no toca nada— pero el valor que rige el reparto lo escribe una sola
  * persona, que es como estaba antes y no algo que corresponda ampliar de paso.
  */
+/**
+ * El cuadre de «Repartir»: la utilidad sale de «por distribuir» y entra al ahorro de los socios, por el mismo valor.
+ * Es un asiento SIN efectivo (capitalizar): el dinero ya estaba en la caja, así que el disponible no se mueve. Se
+ * muestra la identidad completa para que se pueda comprobar de un vistazo, no un visto bueno.
+ */
+function CuadreReparto({ reparto, acreditado }) {
+    const aRepartir = Math.round(reparto.totalRepartido || 0);
+    const entra = Math.round(acreditado || 0);
+    const diferencia = aRepartir - entra;
+    const cuadra = Math.abs(diferencia) <= 1;
+    return (
+        <div className="mt-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[11px] leading-snug tabular-nums" data-testid="cuadre-reparto">
+            <p className="font-bold text-emerald-900">Cuadre del reparto (sin mover la caja)</p>
+            <div className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-gray-700">
+                <span>Sale de «utilidades por distribuir»</span><span className="text-right">−{fmt(aRepartir)}</span>
+                <span>Entra al ahorro de los socios</span><span className="text-right">+{fmt(entra)}</span>
+                <span className="font-bold">Diferencia</span>
+                <span className={`text-right font-black ${cuadra ? 'text-emerald-700' : 'text-red-700'}`}>{fmt(diferencia)}</span>
+            </div>
+            <p className="mt-1 text-gray-500">
+                {cuadra
+                    ? 'Salida y entrada coinciden. La plata sigue en la cuenta: el disponible no cambia al repartir.'
+                    : 'Lo acreditado no coincide con lo guardado: vuelve a oprimir «Repartir» para actualizar las líneas.'}
+            </p>
+        </div>
+    );
+}
+
 export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGuardado, onRetencionRegistrada, periodo, diagnostico, anomalias, origenMonto, retencion, descuentos, reparto }) {
     const { toast } = useUi();
     const factorGuardado = guardado.factorPermanencia ?? 1;
@@ -285,6 +313,9 @@ export default function PanelJunta({ socios, guardado, monto, puedeGuardar, onGu
                                     se actualiza esa misma línea, hasta que <strong>termina el 31 de diciembre</strong>. Después, el año
                                     queda cerrado y lo siguiente entra como una línea nueva.
                                 </p>
+                                {yaRepartido && reparto && (
+                                    <CuadreReparto reparto={reparto} acreditado={estadoReparto.total} />
+                                )}
                                 {yaRepartido && (
                                     <p className="text-[11px] text-emerald-800 leading-snug mt-1 tabular-nums">
                                         Ya repartido: <strong>{fmt(estadoReparto.total)}</strong> en {estadoReparto.socios} socios

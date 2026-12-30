@@ -6395,6 +6395,26 @@ router.get('/dashboard-stats', async (req, res) => {
             }]
         }) || 0;
 
+        // ── 3.5 DISTRIBUCIONES DE UTILIDADES ACREDITADAS AL AHORRO (asiento sin efectivo) ──
+        // Repartir la utilidad la pasa de «utilidades por distribuir» al ahorro del socio, pero el dinero ya estaba en
+        // la caja (entró como interés de cuotas, recargos o NU). Como `totalSavingsResult` suma todo `amount`, esas
+        // líneas inflaban la caja con plata que nunca entró. Se miden aparte para sacarlas de la caja (no del
+        // patrimonio de los socios, que sí sube). Ver services/ahorros.js:esDistribucionDeUtilidades.
+        let distribucionesNoEfectivo = 0;
+        try {
+            const candidatas = await Saving.findAll({
+                where: { type: NO_ES_APORTE_INICIAL(), status: { [require('sequelize').Op.like]: '%istribuc%' } },
+                attributes: ['status', 'amount'],
+                include: [{ model: Client, attributes: [], where: effectiveClientWhere, required: true }],
+                raw: true,
+            });
+            distribucionesNoEfectivo = candidatas
+                .filter((r) => ahorros.esDistribucionDeUtilidades(r.status))
+                .reduce((t, r) => t + (Number(r.amount) || 0), 0);
+        } catch (err) {
+            console.error('[DASHBOARD] No se pudieron medir las distribuciones acreditadas:', err.message);
+        }
+
         // ── 3.6 AHORRO POR AÑO (no acumulable) ──
         // Lo que los socios ahorraron cada año: ahorro mensual + aportes iniciales.
         // Cada año es independiente (NO acumulado).
@@ -6973,9 +6993,12 @@ router.get('/dashboard-stats', async (req, res) => {
             //     totalCuotasPagadas) — consistencia temporal, excluye datos históricos migrados.
             totalCapitalHistorico: Math.round(totalCapitalHistorico),
             totalAllCuotasPagadas: Math.round(totalAllCuotasPagadas),
+            // Caja = lo que entró en efectivo − lo que salió. Las distribuciones de utilidades acreditadas al ahorro no
+            // son efectivo (ver 3.5): se restan de los ahorros antes de sumar.
             saldoEnBanco: Math.round(
-                (totalSavingsResult + totalInitialContributions - totalPrestamos) + totalCuotasPagadas
+                (totalSavingsResult - distribucionesNoEfectivo + totalInitialContributions - totalPrestamos) + totalCuotasPagadas
             ),
+            distribucionesNoEfectivo: Math.round(distribucionesNoEfectivo),
             carteraMora,
             moraCarteraEP: Math.round(moraCarteraEP),
             moraCarteraEPFiltro: Math.round(moraCarteraEPFiltro),
