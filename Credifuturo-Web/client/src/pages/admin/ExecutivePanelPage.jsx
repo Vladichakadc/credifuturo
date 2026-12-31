@@ -23,6 +23,7 @@ import GlosarioFondo, { TerminoAyuda } from '../../components/admin/GlosarioFond
 import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
 import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import { pesos } from '../../utils/pesos';
+import DetalleTarjetaModal from '../../components/admin/DetalleTarjetaModal';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 import { disponibleTotal, retenidoReparto } from '../../utils/disponible';
 import { patrimonioBase, notaRepartoEnPatrimonio } from '../../utils/patrimonio';
@@ -230,6 +231,13 @@ const ExecutivePanelPage = () => {
     // que ya usa DetailCard para desactivar el cursor-pointer y el hover,
     // así un socio ve la tarjeta puramente informativa, sin una promesa de clic rota.
     const goToAdmin = (path, params = {}) => isAdmin ? () => goTo(path, params) : undefined;
+
+    // Mismo concepto que el Panel Principal (Vladi, 31 dic 2026): la tarjeta abre una ventana con el valor de cada socio y
+    // la suma total, con «Ver lista completa» hacia la lista de siempre. Este panel lee /dashboard-stats sin filtros
+    // (todos los socios, años por defecto), así que la ventana pide lo mismo: status «Todos» y sin años.
+    const [detalleTarjeta, setDetalleTarjeta] = useState(null);
+    const abrirDetalle = (clave, titulo, subtitulo, icono, path, params = {}) =>
+        isAdmin ? () => setDetalleTarjeta({ clave, titulo, subtitulo, icono, path, params }) : undefined;
 
     const scrollToId = (id) => {
         document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -638,6 +646,14 @@ const ExecutivePanelPage = () => {
                  en null estas tarjetas afirmarían "Patrimonio $0" y
                  "Apalancamiento 0% · Capacidad ociosa" como si fueran cifras
                  reales — un diagnóstico falso sobre un dato que no cargó. ── */}
+            {detalleTarjeta && (
+                <DetalleTarjetaModal
+                    tarjeta={detalleTarjeta.clave} titulo={detalleTarjeta.titulo} subtitulo={detalleTarjeta.subtitulo} icono={detalleTarjeta.icono}
+                    status="Todos"
+                    onVerLista={() => { const d = detalleTarjeta; setDetalleTarjeta(null); goTo(d.path, d.params); }}
+                    onClose={() => setDetalleTarjeta(null)} />
+            )}
+
             {stats && esVisible('ejecutivo.heroKpis') && (
                 <div id="ejecutivo.heroKpis" className="grid gap-3 grid-cols-2 lg:grid-cols-5">
                     {/* La flecha y el signo del badge se derivan del dato: antes estaban
@@ -721,11 +737,11 @@ const ExecutivePanelPage = () => {
                         <div className="grid gap-2.5 grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                             <DetailCard title="Socios del Fondo" value={stats.clientsCount || 0}
                                 sub={`${stats.activeClientsCount || 0} activos · ${stats.inactiveClientsCount || 0} inactivos`} icon={Users} tone="info"
-                                onClick={goToAdmin('/admin/clients/list')} />
+                                onClick={abrirDetalle('socios', 'Socios del Fondo', 'Todos los socios del fondo', Users, '/admin/clients/list')} />
                             <DetailCard title="Ahorros Mensuales" value={fmt(stats.totalSavings)} sub="Abonos acumulados · activos" icon={PiggyBank} tone="ok"
-                                onClick={goToAdmin('/admin/savings/list')} />
+                                onClick={abrirDetalle('ahorros', 'Ahorros Mensuales por socio', 'Lo ahorrado por cada socio activo, todos los años', PiggyBank, '/admin/savings/list')} />
                             <DetailCard title="Base Patrimonial" value={fmt(stats.totalInitialContributions)} sub="Aportes iniciales" icon={Database} tone="gold"
-                                onClick={goToAdmin('/admin/contributions/initial-list')} />
+                                onClick={abrirDetalle('aportes', 'Base Patrimonial por socio', 'Aportes iniciales de cada socio activo', Database, '/admin/contributions/initial-list')} />
                             <DetailCard title="Patrimonio de Socios" value={fmt(patrimonioBase(stats))} sub={notaRepartoEnPatrimonio(stats) ? `Ahorros + aportes · ${notaRepartoEnPatrimonio(stats)}` : 'Ahorros + aportes'} icon={Landmark} tone="ok"
                                 onClick={goToAdmin('/admin/savings/list')} />
                             <DetailCard title="Días en Retraso" value={stats.totalPenaltyDays || 0} sub="Mora en ahorros · año en curso"
@@ -741,26 +757,26 @@ const ExecutivePanelPage = () => {
                         <div className="grid gap-2.5 grid-cols-2 lg:grid-cols-4">
                             <DetailCard title="Capital Desembolsado" value={fmt(stats.totalPrestamos)}
                                 sub={`${stats.totalPrestamosCount || 0} préstamos entregados`} icon={DollarSign} tone="ok"
-                                onClick={goToAdmin('/admin/disbursed-loans/list')} />
+                                onClick={abrirDetalle('desembolsado', 'Capital Desembolsado por socio', 'Préstamos entregados en los años por defecto del fondo', DollarSign, '/admin/disbursed-loans/list')} />
                             <DetailCard title="Cartera al Día" value={fmt(stats.carteraDia)}
                                 sub={`${stats.carteraDiaCount || 0} cuotas vigentes`} icon={TrendingUp} tone="ok"
-                                onClick={goToAdmin('/admin/payments/list', { estadoPrestamo: 'Vigente' })} />
+                                onClick={abrirDetalle('carteraDia', 'Cartera al Día por socio', 'Cuotas por cobrar que aún no vencen', Wallet, '/admin/payments/list', { estadoPrestamo: 'Vigente' })} />
                             <DetailCard title="Cuotas Recaudadas" value={fmt(stats.totalCuotasPagadas)}
                                 sub={`${stats.recaudoCuotasCount || 0} pagos completados`} icon={CheckCircle2} tone="info"
-                                onClick={goToAdmin('/admin/payments/list')} />
+                                onClick={abrirDetalle('recaudadas', 'Cuotas Recaudadas por socio', 'Lo realmente recibido de cada socio', CheckCircle2, '/admin/payments/list')} />
                             <DetailCard title="Mora de Cartera" value={fmt(stats.moraCarteraEP)} sub="Vencimiento superado"
                                 icon={AlertTriangle} tone={(stats.moraCarteraEP || 0) > 0 ? 'risk' : 'neutral'}
                                 customBg={(stats.moraCarteraEP || 0) > 0 ? 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)' : undefined}
                                 onClick={goToAdmin('/admin/payments/list', { estado: 'Mora' })} />
                             <DetailCard title="Cartera Total" value={fmt(stats.totalPrestamosMasIntereses)} sub="Capital + intereses del portafolio" icon={Activity} />
                             <DetailCard title="Intereses Proyectados" value={fmt(stats.totalIntereses)} sub="Todo el portafolio (incluye años futuros)" icon={BarChart3}
-                                onClick={goToAdmin('/admin/payments/list')} />
+                                onClick={abrirDetalle('interesesProyectados', 'Intereses Proyectados por socio', 'Intereses de todas las cuotas de los años del fondo', BarChart3, '/admin/payments/list')} />
                             <DetailCard title="Intereses Cobrados" value={fmt(stats.totalInteresesPagados)} sub="Ingreso por cartera" icon={TrendingUp} tone="ok"
-                                onClick={goToAdmin('/admin/payments/list', { estado: 'Pago' })} />
+                                onClick={abrirDetalle('interesesCobrados', 'Intereses Cobrados por socio', 'Intereses de las cuotas ya pagadas', TrendingUp, '/admin/payments/list', { estado: 'Pago' })} />
                             <DetailCard title="Intereses Pendientes" value={fmt(Math.max(0, (stats.totalIntereses || 0) - (stats.totalInteresesPagados || 0)))}
                                 sub="Por recaudar del portafolio" icon={Clock}
                                 customBg="linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%)"
-                                onClick={goToAdmin('/admin/payments/list', { estado: 'Pendiente' })} />
+                                onClick={abrirDetalle('interesesPendientes', 'Intereses Pendientes por socio', 'Proyectados que aún no se cobran', Clock, '/admin/payments/list', { estado: 'Pendiente' })} />
                         </div>
                     </Collapsible>
 

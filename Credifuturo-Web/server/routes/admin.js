@@ -6542,6 +6542,151 @@ router.get('/socios/supervision', supervisionSociosLimiter, verifyToken, require
     }
 });
 
+// ── Detalle por socio de las tarjetas del Panel Principal ───────────────────────────────────────────────────────
+// Vladi (31 dic 2026): al abrir una tarjeta, una ventana con lo que aporta cada socio y la suma total. Usa los MISMOS
+// filtros y definiciones que /dashboard-stats (estatus, años, deduplicado de cuotas pagadas…) y el total se redondea
+// una sola vez, así que cuadra con la tarjeta al peso. Lleva nombres y cédulas: solo admin (no está en ninguna
+// tabla de acceso, así que cae en la puerta «solo admin» por defecto).
+const detalleTarjetasLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false,
+    message: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos.' },
+});
+router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req, res) => {
+    try {
+        const { Op } = require('sequelize');
+        const { armarDetalle, nombreDe } = require('../services/detalleTarjetas');
+        const { leerAnios, condicionAnios } = require('../services/aniosFondo');
+        const tarjeta = String(req.query.tarjeta || '');
+        const statusTrimmed = String(req.query.status || '').trim();
+        const years = req.query.years;
+        const hoy = new Date();
+        const anioActual = hoy.getFullYear();
+        const aniosFondo = years ? null : await leerAniosFondo();
+        const parsedYears = leerAnios(years, aniosFondo ? aniosFondo.porDefecto : [anioActual, anioActual + 1]);
+        const enAnios = condicionAnios(Op, parsedYears);
+
+        const clientWhere = {};
+        if (statusTrimmed && statusTrimmed !== 'Todos') clientWhere.estatus = { [Op.like]: `%${statusTrimmed}%` };
+        const hayFiltro = Object.keys(clientWhere).length > 0;
+        const attrsCliente = ['id', 'name', 'surname1', 'surname2', 'cedula', 'estatus'];
+        const conCliente = { model: Client, where: hayFiltro ? clientWhere : undefined, required: hayFiltro, attributes: attrsCliente };
+        const efectivo = hayFiltro ? clientWhere : { estatus: { [Op.like]: '%Activo%' } };
+        const clienteEfectivo = { model: Client, where: efectivo, required: true, attributes: attrsCliente };
+        const activo = { model: Client, where: { estatus: 'Activo' }, required: true, attributes: attrsCliente };
+        const pagos = (rows, f) => rows.map((p) => ({ clientId: p.clientId, Client: p.Client, valor: f(p) }));
+        const num = (v) => parseFloat(v || 0);
+
+        let r;
+        switch (tarjeta) {
+            case 'socios': {
+                const cs = await Client.findAll({ where: hayFiltro ? clientWhere : undefined, attributes: attrsCliente });
+                const socios = cs.map((c) => ({ clientId: c.id, nombre: nombreDe(c), cedula: c.cedula || '', estatus: c.estatus || '', valor: 1, n: 1 }))
+                    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+                r = { tipo: 'cantidad', socios, total: socios.length, cantidad: socios.length };
+                break;
+            }
+            case 'ahorros': {
+                const rows = await Saving.findAll({ where: { type: NO_ES_APORTE_INICIAL() }, attributes: ['clientId', 'amount'], include: [clienteEfectivo] });
+                r = armarDetalle(pagos(rows, (x) => num(x.amount)));
+                break;
+            }
+            case 'aportes': {
+                const rows = await Saving.findAll({ where: { type: 'Aporte Inicial' }, attributes: ['clientId', 'amount'], include: [clienteEfectivo] });
+                r = armarDetalle(pagos(rows, (x) => num(x.amount)));
+                break;
+            }
+            case 'alDia': {
+                const mes = hoy.getMonth() + 1;
+                const abonos = await Saving.findAll({
+                    where: { mesAbonado: mes, anioAbonado: anioActual, status: { [Op.like]: '%Abono%' } },
+                    attributes: ['clientId', 'amount'], include: [activo],
+                });
+                const porSocio = new Map();
+                for (const a of abonos) porSocio.set(a.clientId, (porSocio.get(a.clientId) || 0) + num(a.amount));
+                const activos = await Client.findAll({ where: { estatus: 'Activo' }, attributes: attrsCliente });
+                const socios = activos.map((c) => ({ clientId: c.id, nombre: nombreDe(c), cedula: c.cedula || '', estatus: porSocio.has(c.id) ? 'Al día' : 'Falta abonar', valor: Math.round(porSocio.get(c.id) || 0), n: porSocio.has(c.id) ? 1 : 0 }))
+                    .sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre, 'es'));
+                const alDia = socios.filter((x) => x.n === 1).length;
+                r = { tipo: 'alDia', socios, total: Math.round([...porSocio.values()].reduce((t, v) => t + v, 0)), cantidad: socios.length, alDia };
+                break;
+            }
+            case 'entradas30d': {
+                const [hy, hm, hd] = hoyISOFondo().split('-').map(Number);
+                const today0 = new Date(hy, hm - 1, hd);
+                const in30 = new Date(today0.getTime() + 30 * 24 * 60 * 60 * 1000);
+                const rows = await LoanPayment.findAll({
+                    where: { estado: 'Pendiente', fechaPagoMax: { [Op.gte]: today0.toISOString().split('T')[0], [Op.lte]: in30.toISOString().split('T')[0] } },
+                    attributes: ['clientId', 'valorCuotaVariable'], include: [activo],
+                });
+                r = armarDetalle(pagos(rows, (x) => num(x.valorCuotaVariable)));
+                break;
+            }
+            case 'desembolsado': {
+                const rows = await DisbursedLoan.findAll({ where: { anioDesembolso: { [Op.in]: parsedYears } }, attributes: ['clientId', 'valorPrestado'], include: [conCliente] });
+                r = armarDetalle(pagos(rows, (x) => num(x.valorPrestado)));
+                break;
+            }
+            case 'cartera': {
+                const rows = await LoanPayment.findAll({ where: { estado: 'Pendiente', fechaPagoMax: enAnios }, attributes: ['clientId', 'valorCuotaVariable'], include: [conCliente] });
+                r = armarDetalle(pagos(rows, (x) => num(x.valorCuotaVariable)));
+                break;
+            }
+            case 'carteraDia': {
+                // Cartera al día = cuotas pendientes que aún no vencen (hoy cuenta como al día), mismo corte que /dashboard-stats.
+                const rows = await LoanPayment.findAll({ where: { estado: 'Pendiente', fechaPagoMax: enAnios }, attributes: ['clientId', 'valorCuotaVariable', 'fechaPagoMax'], include: [conCliente] });
+                const corte = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+                const alDia = rows.filter((p) => {
+                    const t = p.fechaPagoMax instanceof Date ? p.fechaPagoMax.toISOString().split('T')[0] : String(p.fechaPagoMax || '').split('T')[0];
+                    const [y, m, d] = t.split('-').map(Number);
+                    const f = (y && m && d) ? new Date(y, m - 1, d) : null;
+                    return !f || f >= corte;
+                });
+                r = armarDetalle(pagos(alDia, (x) => num(x.valorCuotaVariable)));
+                break;
+            }
+            case 'recaudadas': {
+                // Mismo deduplicado y mismo valor «realmente recibido» que totalCuotasPagadas.
+                const rows = await LoanPayment.findAll({
+                    where: { estado: 'Pago', fechaPagoMax: enAnios },
+                    attributes: ['id', 'clientId', 'idVm', 'mesPago', 'valorCuotaVariable', 'valorCuotaPago', 'esPrepago'], include: [conCliente],
+                });
+                const vistos = new Set();
+                const filas = [];
+                for (const p of rows) {
+                    const k = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}`;
+                    if (vistos.has(k)) continue;
+                    vistos.add(k);
+                    const real = num(p.valorCuotaPago);
+                    const valor = real > 0 ? real : num(p.valorCuotaVariable);
+                    filas.push({ clientId: p.clientId, Client: p.Client, valor, n: (p.esPrepago && valor === 0) ? 0 : 1 });
+                }
+                r = armarDetalle(filas);
+                break;
+            }
+            case 'interesesProyectados':
+            case 'interesesCobrados':
+            case 'interesesPendientes': {
+                const base = { fechaPagoMax: enAnios };
+                const cobradosWhere = { ...base, estado: 'Pago' };
+                const sel = ['clientId', 'valorInteresesAmortizados'];
+                const proy = tarjeta === 'interesesCobrados' ? [] : await LoanPayment.findAll({ where: base, attributes: sel, include: [conCliente] });
+                const cob = tarjeta === 'interesesProyectados' ? [] : await LoanPayment.findAll({ where: cobradosWhere, attributes: sel, include: [conCliente] });
+                const filas = tarjeta === 'interesesProyectados' ? pagos(proy, (x) => num(x.valorInteresesAmortizados))
+                    : tarjeta === 'interesesCobrados' ? pagos(cob, (x) => num(x.valorInteresesAmortizados))
+                        : [...pagos(proy, (x) => num(x.valorInteresesAmortizados)), ...pagos(cob, (x) => -num(x.valorInteresesAmortizados))];
+                r = armarDetalle(filas);
+                break;
+            }
+            default:
+                return res.status(400).json({ ok: false, error: 'Esa tarjeta no tiene detalle por socio.' });
+        }
+        res.json({ ok: true, tarjeta, aniosUsados: parsedYears, ...r });
+    } catch (err) {
+        console.error('[detalle-socios]', err);
+        res.status(500).json({ ok: false, error: 'No se pudo calcular el detalle.' });
+    }
+});
+
 router.get('/dashboard-stats', async (req, res) => {
     try {
         const now = new Date();
