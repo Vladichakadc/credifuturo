@@ -58,16 +58,19 @@ const entrar = async (cedula) => {
     comprobar('se informa lo no efectivo: 150.000', b.distribucionesNoEfectivo === 150000, String(b.distribucionesNoEfectivo));
     comprobar('el patrimonio de los socios SÍ sube 150.000 con el ahorro acreditado',
         b.totalAhorradoGeneral === a.totalAhorradoGeneral + 150000, `${a.totalAhorradoGeneral} → ${b.totalAhorradoGeneral}`);
-    comprobar('antes de repartir no hay reparto dentro del patrimonio', a.repartoDelAnioEnPatrimonio === 0 && a.patrimonioAntesDelReparto === a.totalAhorradoGeneral,
-        `${a.repartoDelAnioEnPatrimonio} / ${a.patrimonioAntesDelReparto}`);
+    comprobar('antes de repartir no hay reparto dentro del patrimonio', a.utilidadesRepartidasEnPatrimonio === 0 && a.patrimonioSinUtilidades === a.totalAhorradoGeneral,
+        `${a.utilidadesRepartidasEnPatrimonio} / ${a.patrimonioSinUtilidades}`);
     const evo = await fetch(`${BASE}/admin/savings-evolution`, { headers: H }).then(r => r.json());
     const sumaSerie = (k) => (evo.serieMensual || []).reduce((t, f) => t + (Number(f[k]) || 0), 0);
     comprobar('la serie mensual NO cuenta el reparto como abono (solo lo que el socio consignó: 1.000.000)', sumaSerie('abonos') === 1000000, String(sumaSerie('abonos')));
     comprobar('el reparto va en su propia columna «utilidades»: 150.000', sumaSerie('utilidades') === 150000, String(sumaSerie('utilidades')));
     comprobar('el neto (patrimonio) sí lo incluye: 1.150.000', sumaSerie('neto') === 1150000, String(sumaSerie('neto')));
-    comprobar('se informa lo que el reparto del año metió al patrimonio: 150.000', b.repartoDelAnioEnPatrimonio === 150000, String(b.repartoDelAnioEnPatrimonio));
+    const reg = await fetch(`${BASE}/admin/reparto/registrados`, { headers: H }).then(r => r.json());
+    comprobar('«Repartos registrados» lista el reparto del año: 150.000 a 1 socio', reg.ok && reg.total === 150000 && reg.porAnio[0]?.utilidad === 150000 && reg.socios.length === 1, JSON.stringify(reg).slice(0, 160));
+    comprobar('el patrimonio mostrado resta lo repartido: 1.000.000', b.patrimonioSinUtilidades === 1000000, String(b.patrimonioSinUtilidades));
+    comprobar('se informa lo que el reparto del año metió al patrimonio: 150.000', b.utilidadesRepartidasEnPatrimonio === 150000, String(b.utilidadesRepartidasEnPatrimonio));
     comprobar('el patrimonio ANTES del reparto no se mueve al repartir (la base sobre la que se ganó)',
-        b.patrimonioAntesDelReparto === a.patrimonioAntesDelReparto, `${a.patrimonioAntesDelReparto} → ${b.patrimonioAntesDelReparto}`);
+        b.patrimonioSinUtilidades === a.patrimonioSinUtilidades, `${a.patrimonioSinUtilidades} → ${b.patrimonioSinUtilidades}`);
 
     console.log('\n══ UNA DISTRIBUCIÓN HISTÓRICA (importada) NO SE TOCA ══');
     await fila({ externalId: 'DI0', status: 'Distribucion Intereses Ahorros Mensuales', amount: 70000, valorAhorrado: 70000 });

@@ -22,7 +22,7 @@ import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
 import { COLOR_FUENTE_GANANCIA } from '../../utils/graficos';
 import VeredictoFondo from './VeredictoFondo';
 import { disponibleTotal } from '../../utils/disponible';
-import { patrimonioBase, notaRepartoEnPatrimonio } from '../../utils/patrimonio';
+import { patrimonioBase, notaAhorroConReparto } from '../../utils/patrimonio';
 
 // `slotRiesgo` se pinta justo bajo el veredicto ejecutivo: es el detalle que
 // explica esa franja de color ("Alerta Operativa" / "Fondo Saludable") antes
@@ -571,7 +571,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                 <p className="text-[26px] font-black text-gray-900 font-mono leading-none">
                                     {pesos(tf)}
                                 </p>
-                                {notaRepartoEnPatrimonio(stats) && <p className="text-[10px] text-gray-500 mt-1">{notaRepartoEnPatrimonio(stats)}</p>}
+                                {notaAhorroConReparto(stats) && <p className="text-[10px] text-gray-500 mt-1">{notaAhorroConReparto(stats)}</p>}
                             </div>
 
                             {/* Barra de composición apilada */}

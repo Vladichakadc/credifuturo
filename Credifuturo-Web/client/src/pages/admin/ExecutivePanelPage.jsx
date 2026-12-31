@@ -469,7 +469,7 @@ const ExecutivePanelPage = () => {
     const retenido = retenidoReparto(stats);
     // Sigue en uso pese a retirarse la tarjeta hero: es el denominador del
     // retorno sobre capital en "Rentabilidad del Fondo".
-    const patrimonio = stats?.totalAhorradoGeneral || 0;
+    const patrimonio = patrimonioBase(stats);
     // Delta interanual con signo, flecha y color DERIVADOS del dato. Antes cada
     // sitio hardcodeaba '+' y text-emerald-600, así que una caída se anunciaba en
     // verde con signo positivo ('+-20% vs 2025'). En un panel cuya promesa es
@@ -726,7 +726,7 @@ const ExecutivePanelPage = () => {
                                 onClick={goToAdmin('/admin/savings/list')} />
                             <DetailCard title="Base Patrimonial" value={fmt(stats.totalInitialContributions)} sub="Aportes iniciales" icon={Database} tone="gold"
                                 onClick={goToAdmin('/admin/contributions/initial-list')} />
-                            <DetailCard title="Patrimonio de Socios" value={fmt(stats.totalAhorradoGeneral)} sub={notaRepartoEnPatrimonio(stats) ? `Ahorros + aportes · ${notaRepartoEnPatrimonio(stats)}` : 'Ahorros + aportes'} icon={Landmark} tone="ok"
+                            <DetailCard title="Patrimonio de Socios" value={fmt(patrimonioBase(stats))} sub={notaRepartoEnPatrimonio(stats) ? `Ahorros + aportes · ${notaRepartoEnPatrimonio(stats)}` : 'Ahorros + aportes'} icon={Landmark} tone="ok"
                                 onClick={goToAdmin('/admin/savings/list')} />
                             <DetailCard title="Días en Retraso" value={stats.totalPenaltyDays || 0} sub="Mora en ahorros · año en curso"
                                 icon={Clock} tone={(stats.totalPenaltyDays || 0) > 0 ? 'risk' : 'neutral'}

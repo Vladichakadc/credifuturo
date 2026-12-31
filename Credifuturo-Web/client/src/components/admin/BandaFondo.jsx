@@ -7,7 +7,7 @@ import { COLOR_CONCEPTO, TEMA_GRAFICO, semaforoMora, variacionPct } from '../../
 import { computeFundProjection } from '../../utils/fundProjection';
 import { hoyISO } from '../../utils/fechas';
 import { Medidor } from '../charts/ChartKit';
-import { notaRepartoEnPatrimonio } from '../../utils/patrimonio';
+import { patrimonioBase, notaRepartoEnPatrimonio } from '../../utils/patrimonio';
 
 // Las cuatro cifras con las que se abre el panel: cuánto hay, cuánto está disponible, cuánto se atrasa y cuánto se ha
 // ganado. Cada una lee la MISMA fuente que el resto de la pantalla (no recalcula nada) y solo lleva mini-gráfico donde
@@ -50,7 +50,7 @@ export default function BandaFondo({ stats, execStats }) {
     const vsHaceUnAnio = puntos.length === 13 ? variacionPct(puntos[12].acumCausado, puntos[0].acumCausado) : null;
     const ultimo = puntos[puntos.length - 1];
 
-    const patrimonio = Number(stats?.totalAhorradoGeneral) || 0;
+    const patrimonio = patrimonioBase(stats);
     const caja = Number(stats?.saldoEnBanco) || 0;
     const cartera = Number(stats?.carteraActiva) || 0;
     // Cartera vencida = cuotas de préstamos con vencimiento superado (`moraCarteraEP`, la misma de la tarjeta «Mora de Cartera»).

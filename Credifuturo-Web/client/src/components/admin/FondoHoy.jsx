@@ -4,7 +4,7 @@ import { pesos } from '../../utils/pesos';
 import { disponibleTotal, retenidoReparto } from '../../utils/disponible';
 import { textoPct } from '../../utils/nuestroFondo';
 import { TerminoAyuda } from './GlosarioFondo';
-import { notaRepartoEnPatrimonio } from '../../utils/patrimonio';
+import { patrimonioBase, notaRepartoEnPatrimonio } from '../../utils/patrimonio';
 
 /**
  * «El fondo hoy»: las cifras de foto que el Panel ejecutivo mostraba a los socios arriba de todo, en la
@@ -101,7 +101,7 @@ const FondoHoy = ({ stats, exec, ind }) => {
                 <Tarjeta
                     icono={Landmark}
                     titulo="Patrimonio de los socios"
-                    valor={pesos(stats.totalAhorradoGeneral)}
+                    valor={pesos(patrimonioBase(stats))}
                     detalle={notaRepartoEnPatrimonio(stats) ? `Ahorros más aportes iniciales · ${notaRepartoEnPatrimonio(stats)}` : 'Ahorros más aportes iniciales'}
                 />
                 <Tarjeta

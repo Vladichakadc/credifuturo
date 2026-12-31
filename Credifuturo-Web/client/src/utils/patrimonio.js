@@ -1,31 +1,37 @@
-// Patrimonio de los socios y el reparto de utilidades del año.
+// Patrimonio de los socios y las utilidades ya repartidas.
 //
-// Lo que se reparte ya era de los socios: la utilidad del año es de ellos desde que se gana. Repartirla la pasa de
-// «utilidades por distribuir» al ahorro de cada uno, así que el patrimonio SUBE (y está bien que se vea) sin que haya
-// entrado capital nuevo. Cualquier rendimiento que divida la ganancia del año entre el patrimonio tiene que usar el
-// patrimonio ANTES de ese reparto: con el patrimonio ya inflado cuenta el resultado del año dentro de su propia base,
-// y cada clic de «Repartir» bajaría el rendimiento sin que el fondo hubiera ganado menos.
+// La utilidad que se reparte ya está registrada como ganancia del fondo. Al repartirla pasa al ahorro de cada socio, y
+// `totalAhorradoGeneral` (el ahorro real) la vuelve a sumar: mostrarla como patrimonio Y como ganancia la cuenta dos veces
+// (Vladi, 31 dic 2026). Por eso el patrimonio que se MUESTRA y la base de los rendimientos es el patrimonio SIN las
+// utilidades repartidas de todos los años; el ahorro real sigue en `totalAhorradoGeneral` para quien lo necesite.
 //
 // El servidor (`GET /dashboard-stats`) manda las dos cifras; aquí solo se leen, sin recalcular nada.
 import { pesos } from './pesos.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
-/** Patrimonio de los socios sin lo que el reparto del año en curso le metió: la base sobre la que se ganó la utilidad. */
+/** Patrimonio sin las utilidades ya repartidas (todos los años): el que se muestra y la base de los rendimientos. */
 export function patrimonioBase(stats) {
     const total = num(stats?.totalAhorradoGeneral);
-    if (stats?.patrimonioAntesDelReparto == null) return total; // servidor viejo: se comporta como antes
-    return num(stats.patrimonioAntesDelReparto);
+    if (stats?.patrimonioSinUtilidades == null) return total; // servidor viejo: se comporta como antes
+    return num(stats.patrimonioSinUtilidades);
 }
 
-/** Lo que el reparto del año ya metió al patrimonio (0 si no se ha repartido). */
+/** Lo repartido que el ahorro de los socios trae dentro (0 si no se ha repartido). */
 export function repartoEnPatrimonio(stats) {
-    return num(stats?.repartoDelAnioEnPatrimonio);
+    return num(stats?.utilidadesRepartidasEnPatrimonio);
 }
 
-/** Frase para las tarjetas de patrimonio, o null si el reparto del año no ha movido nada. */
+/** Frase para la tarjeta de patrimonio, o null si no hay nada repartido. */
 export function notaRepartoEnPatrimonio(stats) {
     const r = repartoEnPatrimonio(stats);
     if (!(Math.abs(r) >= 1)) return null;
-    return `incluye ${pesos(r)} de utilidades del año ya repartidas`;
+    return `sin ${pesos(r)} de utilidades ya repartidas (cuentan en la ganancia)`;
+}
+
+/** Frase para donde sí se muestra el ahorro real (composición ahorros + aportes). */
+export function notaAhorroConReparto(stats) {
+    const r = repartoEnPatrimonio(stats);
+    if (!(Math.abs(r) >= 1)) return null;
+    return `incluye ${pesos(r)} de utilidades ya repartidas`;
 }
