@@ -6578,9 +6578,10 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
         // Lo repartido (distribución, penalización descontada, aporte anual) vive dentro de estas dos tarjetas pero ya cuenta
         // como ganancia: la ventana lo deja fuera, igual que la cifra de la tarjeta (`ahorrosMensualesSinUtilidades` /
         // `aportesSinUtilidades`), para que el total de la ventana siga siendo el de la tarjeta.
-        const { tipoDeReparto } = require('../services/repartosRegistrados');
+        const { tipoDeReparto, anioDeReparto } = require('../services/repartosRegistrados');
+        const anioReparto = new Date().getFullYear(); // el mismo año que /dashboard-stats: solo el reparto del año en curso se resta
         const sinReparto = (rows, tarjetaDe) => rows.filter((m) => {
-            const t = tipoDeReparto(m);
+            const t = anioDeReparto(m) === anioReparto ? tipoDeReparto(m) : null;
             return tarjetaDe === 'aportes' ? t !== 'aporteAnual' : (t !== 'utilidad' && t !== 'penalizacion');
         });
 
@@ -6594,7 +6595,7 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
             const filtroTipo = tarjeta === 'aportes' ? 'Aporte Inicial' : NO_ES_APORTE_INICIAL();
             const movsTodos = await Saving.findAll({
                 where: { type: filtroTipo, clientId: clientIdDetalle },
-                attributes: ['id', 'externalId', 'date', 'mesAbonado', 'anioAbonado', 'status', 'origen', 'amount', 'valorAhorrado', 'banco', 'numeroTransaccion'],
+                attributes: ['id', 'externalId', 'date', 'mesAbonado', 'anioAbonado', 'year', 'status', 'origen', 'amount', 'valorAhorrado', 'banco', 'numeroTransaccion'],
                 include: [clienteEfectivo],
                 order: [['date', 'DESC'], ['id', 'DESC']],
             });
@@ -6622,12 +6623,12 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
                 break;
             }
             case 'ahorros': {
-                const rows = sinReparto(await Saving.findAll({ where: { type: NO_ES_APORTE_INICIAL() }, attributes: ['clientId', 'amount', 'status', 'origen'], include: [clienteEfectivo] }), 'ahorros');
+                const rows = sinReparto(await Saving.findAll({ where: { type: NO_ES_APORTE_INICIAL() }, attributes: ['clientId', 'amount', 'status', 'origen', 'numeroTransaccion', 'anioAbonado', 'year', 'date'], include: [clienteEfectivo] }), 'ahorros');
                 r = armarDetalle(pagos(rows, (x) => num(x.amount)));
                 break;
             }
             case 'aportes': {
-                const rows = sinReparto(await Saving.findAll({ where: { type: 'Aporte Inicial' }, attributes: ['clientId', 'amount', 'status', 'origen'], include: [clienteEfectivo] }), 'aportes');
+                const rows = sinReparto(await Saving.findAll({ where: { type: 'Aporte Inicial' }, attributes: ['clientId', 'amount', 'status', 'origen', 'numeroTransaccion', 'anioAbonado', 'year', 'date'], include: [clienteEfectivo] }), 'aportes');
                 r = armarDetalle(pagos(rows, (x) => num(x.amount)));
                 break;
             }
@@ -7035,8 +7036,8 @@ router.get('/dashboard-stats', async (req, res) => {
 
         // ── 3.55 PATRIMONIO SIN LAS UTILIDADES YA REPARTIDAS ──
         // La utilidad que se reparte ya está registrada como ganancia del fondo; al repartirla entra al ahorro del socio y el
-        // patrimonio la vuelve a sumar. Para mostrarlo sin duplicar (Vladi, 31 dic 2026) se mide aparte TODO lo repartido, de
-        // todos los años (líneas de «Repartir», ajustes, aporte anual, penalización descontada y las distribuciones históricas
+        // patrimonio la vuelve a sumar. Para mostrarlo sin duplicar (Vladi, 31 dic 2026) se mide aparte lo repartido del año
+        // en curso (líneas de «Repartir», ajustes, aporte anual, penalización descontada y las distribuciones históricas
         // importadas, p. ej. 2025) y se resta. `totalAhorradoGeneral` no cambia: sigue siendo el ahorro real de los socios.
         let utilidadesRepartidasEnPatrimonio = 0;
         let repartoPorTipo = { utilidad: 0, aporteAnual: 0, penalizacion: 0 };
@@ -7055,7 +7056,11 @@ router.get('/dashboard-stats', async (req, res) => {
                 include: [{ model: Client, attributes: [], where: effectiveClientWhere, required: true }],
                 raw: true,
             });
-            const resumenReparto = require('../services/repartosRegistrados').resumirRepartos(filasReparto);
+            // Solo el reparto del AÑO EN CURSO (Vladi, 31 dic 2026: «el reparto de 2026 es de $6.320.715»): es la ganancia que
+            // este año ya registró; los repartos de años anteriores quedaron en el patrimonio y en la ganancia de su año.
+            const repartosRegistrados = require('../services/repartosRegistrados');
+            const delAnio = filasReparto.filter((f) => repartosRegistrados.anioDeReparto(f) === currentYear);
+            const resumenReparto = repartosRegistrados.resumirRepartos(delAnio);
             utilidadesRepartidasEnPatrimonio = resumenReparto.total;
             repartoPorTipo = resumenReparto.porTipo;
         } catch (err) {
