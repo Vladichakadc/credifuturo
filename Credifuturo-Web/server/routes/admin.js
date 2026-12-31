@@ -213,6 +213,7 @@ const JUNTA_ROUTES = [
     // panel del reparto y esta es la cifra que tendría que poder citar en un
     // acta. Solo lectura; registrarlo (POST) sigue siendo del gerente.
     { method: 'GET', path: '/reparto/retenciones' },
+    { method: 'GET', path: '/reparto/registrados' },
 ];
 
 router.use((req, res, next) => {
@@ -2315,6 +2316,36 @@ const filaRetencionJson = (f) => ({
     vigente: !!f.vigente,
     reemplazadaEn: f.reemplazadaEn,
     createdAt: f.createdAt,
+});
+
+// Los repartos ya registrados en los ahorros de los socios, de todos los años (también 2025), y el detalle por socio de un
+// año. Solo lectura: lo que el módulo de Reparto de Utilidades muestra como «Repartos registrados».
+router.get('/reparto/registrados', retencionesLimiter, async (req, res) => {
+    try {
+        const { Op } = require('sequelize');
+        const svc = require('../services/repartosRegistrados');
+        const filas = await Saving.findAll({
+            where: {
+                [Op.or]: [
+                    { origen: { [Op.in]: ['Repartir', 'PenalizacionReparto', 'AjusteGanancias'] } },
+                    { status: { [Op.like]: '%istribuc%' } },
+                    { status: { [Op.like]: '%escuento total anual%' } },
+                    { status: { [Op.like]: 'Aporte Anual' } },
+                ],
+            },
+            attributes: ['clientId', 'amount', 'status', 'origen', 'numeroTransaccion', 'anioAbonado', 'year', 'date'],
+            raw: true,
+        });
+        const { total, porAnio } = svc.resumirRepartos(filas);
+        const pedido = Number(req.query.anio);
+        const anio = Number.isInteger(pedido) && porAnio.some((a) => a.anio === pedido) ? pedido : (porAnio[0]?.anio ?? null);
+        const clientes = await Client.findAll({ attributes: ['id', 'name', 'apellido1', 'apellido2'], raw: true });
+        const nombres = new Map(clientes.map((c) => [c.id, [c.name, c.apellido1, c.apellido2].filter(Boolean).join(' ')]));
+        res.json({ ok: true, total, porAnio, anio, socios: anio == null ? [] : svc.repartoDelAnioPorSocio(filas, anio, nombres) });
+    } catch (err) {
+        console.error('Error en GET /reparto/registrados:', err);
+        res.status(500).json({ ok: false, error: 'No se pudieron leer los repartos registrados.' });
+    }
 });
 
 router.get('/reparto/retenciones', retencionesLimiter, async (req, res) => {
@@ -6821,33 +6852,30 @@ router.get('/dashboard-stats', async (req, res) => {
             console.error('[DASHBOARD] No se pudieron medir los ajustes de ganancias:', err.message);
         }
 
-        // ── 3.55 PATRIMONIO ANTES DEL REPARTO DEL AÑO ──
-        // Lo que se reparte ya era de los socios: la utilidad del año es de ellos desde que se gana. Al repartirla, el
-        // patrimonio SUBE (la línea entra al ahorro, y está bien que se vea) pero esa subida es la ganancia pasando de
-        // «por distribuir» al ahorro, no capital nuevo. Quien divide la ganancia del año entre el patrimonio lo estaría
-        // contando dos veces: cada clic de «Repartir» inflaría el denominador con el propio resultado del año. Se mide
-        // aparte lo que el reparto del año en curso metió al patrimonio (línea de reparto + aporte anual − penalización
-        // descontada, las tres de ese año) y se resta para tener la base sobre la que se ganó.
-        let repartoDelAnioEnPatrimonio = 0;
+        // ── 3.55 PATRIMONIO SIN LAS UTILIDADES YA REPARTIDAS ──
+        // La utilidad que se reparte ya está registrada como ganancia del fondo; al repartirla entra al ahorro del socio y el
+        // patrimonio la vuelve a sumar. Para mostrarlo sin duplicar (Vladi, 31 dic 2026) se mide aparte TODO lo repartido, de
+        // todos los años (líneas de «Repartir», ajustes, aporte anual, penalización descontada y las distribuciones históricas
+        // importadas, p. ej. 2025) y se resta. `totalAhorradoGeneral` no cambia: sigue siendo el ahorro real de los socios.
+        let utilidadesRepartidasEnPatrimonio = 0;
         try {
-            const anioReparto = hoyISOFondo().slice(0, 4);
-            const ajustesGan2 = require('../services/ajustesGanancias');
-            const repartirSvc = require('../services/repartir');
+            const Op = require('sequelize').Op;
             const filasReparto = await Saving.findAll({
                 where: {
-                    [require('sequelize').Op.or]: [
-                        { origen: repartirSvc.ORIGEN_REPARTIR, numeroTransaccion: repartirSvc.marcaDelAnio(anioReparto) },
-                        { origen: ajustesGan2.ORIGEN_AJUSTE, numeroTransaccion: ajustesGan2.marcaAjuste(anioReparto) },
-                        { origen: ajustesGan2.ORIGEN_PENALIZACION, numeroTransaccion: ajustesGan2.marcaPenalizacion(anioReparto) },
+                    [Op.or]: [
+                        { origen: { [Op.in]: ['Repartir', 'PenalizacionReparto', 'AjusteGanancias'] } },
+                        { status: { [Op.like]: '%istribuc%' } },
+                        { status: { [Op.like]: '%escuento total anual%' } },
+                        { status: { [Op.like]: 'Aporte Anual' } },
                     ],
                 },
-                attributes: ['amount'],
+                attributes: ['clientId', 'amount', 'status', 'origen', 'numeroTransaccion', 'anioAbonado', 'year', 'date'],
                 include: [{ model: Client, attributes: [], where: effectiveClientWhere, required: true }],
                 raw: true,
             });
-            repartoDelAnioEnPatrimonio = filasReparto.reduce((t, f) => t + (Number(f.amount) || 0), 0);
+            utilidadesRepartidasEnPatrimonio = require('../services/repartosRegistrados').resumirRepartos(filasReparto).total;
         } catch (err) {
-            console.error('[DASHBOARD] No se pudo medir el reparto del año en el patrimonio:', err.message);
+            console.error('[DASHBOARD] No se pudo medir lo repartido dentro del patrimonio:', err.message);
         }
 
         // ── 3.6 AHORRO POR AÑO (no acumulable) ──
@@ -7329,10 +7357,9 @@ router.get('/dashboard-stats', async (req, res) => {
             totalInteresesPagados,
             totalInitialContributions: Math.round(totalInitialContributions),
             totalAhorradoGeneral: Math.round(totalSavingsResult + totalInitialContributions),
-            // Lo que el reparto del año en curso metió al patrimonio, y el patrimonio sin eso (la base sobre la que se
-            // ganó la utilidad). Ver 3.55: los rendimientos se miden contra esta base, no contra el patrimonio inflado.
-            repartoDelAnioEnPatrimonio: Math.round(repartoDelAnioEnPatrimonio),
-            patrimonioAntesDelReparto: Math.round(totalSavingsResult + totalInitialContributions - repartoDelAnioEnPatrimonio),
+            // Todo lo repartido que el patrimonio trae dentro (ya cuenta como ganancia) y el patrimonio sin eso. Ver 3.55.
+            utilidadesRepartidasEnPatrimonio: Math.round(utilidadesRepartidasEnPatrimonio),
+            patrimonioSinUtilidades: Math.round(totalSavingsResult + totalInitialContributions - utilidadesRepartidasEnPatrimonio),
             // ── El capital que de verdad trabajó ────────────────────────────────
             // El patrimonio es el dinero que los socios TIENEN; el capital
             // ponderado es el que el fondo TUVO PARA PRESTAR, contando los días
@@ -8986,6 +9013,12 @@ router.get('/year-comparison', async (req, res) => {
 // Regla de gobernanza de gráficas: las devoluciones (meses negativos) se
 // muestran, no se filtran. Serie por mes acreditado (mesAbonado/anioAbonado),
 // a nivel fondo o por socio (?clientId=). Neto = valorAhorrado; bruto = amount.
+// Lo que el fondo mueve entre «utilidades por distribuir» y el ahorro del socio (reparto, penalización descontada, ajuste)
+// NO es plata que el socio consignó ni retiró: contarlo como «abono» o «retiro» infla diciembre con la utilidad del año,
+// que ya era de los socios. Se separa en su propia columna (`utilidades`); `neto` y `bruto` lo siguen incluyendo porque
+// el patrimonio sí lo suma. Cubre las líneas de «Repartir»/ajustes y las distribuciones históricas importadas.
+const SQL_ES_UTILIDAD = `(COALESCE(origen,'') IN ('Repartir','PenalizacionReparto','AjusteGanancias') OR (LOWER(COALESCE(status,'')) LIKE '%distribuc%' AND LOWER(COALESCE(status,'')) NOT LIKE '%devoluc%') OR LOWER(COALESCE(status,'')) LIKE '%descuento total anual%')`;
+
 router.get('/savings-evolution', async (req, res) => {
     try {
         const sequelize = require('../config/database');
@@ -9016,8 +9049,9 @@ router.get('/savings-evolution', async (req, res) => {
         const [serieMensual, aportesRow] = await Promise.all([
             sequelize.query(`
                 SELECT anioAbonado anio, CAST(mesAbonado AS INTEGER) mes,
-                       ROUND(SUM(CASE WHEN amount >= 0 THEN amount ELSE 0 END)) abonos,
-                       ROUND(SUM(CASE WHEN amount < 0 THEN amount ELSE 0 END) - SUM(COALESCE(valorAPenalizar, 0))) retiros,
+                       ROUND(SUM(CASE WHEN amount >= 0 AND NOT (${SQL_ES_UTILIDAD}) THEN amount ELSE 0 END)) abonos,
+                       ROUND(SUM(CASE WHEN amount < 0 AND NOT (${SQL_ES_UTILIDAD}) THEN amount ELSE 0 END) - SUM(COALESCE(valorAPenalizar, 0))) retiros,
+                       ROUND(SUM(CASE WHEN ${SQL_ES_UTILIDAD} THEN amount ELSE 0 END)) utilidades,
                        ROUND(SUM(COALESCE(valorAhorrado, amount))) neto,
                        ROUND(SUM(amount)) bruto
                 FROM Savings

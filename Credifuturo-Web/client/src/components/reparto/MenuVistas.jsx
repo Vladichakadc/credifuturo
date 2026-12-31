@@ -50,6 +50,7 @@ const COLORES = {
     },
 };
 // «Mi Panel»: verde corporativo, azul y dorado (mismos tintes que los demás botones).
+COLORES.registrados = COLORES.fondo;
 COLORES.resumen = COLORES.reparto;
 COLORES.ficha = COLORES.lectura;
 COLORES.extracto = COLORES.decisiones;

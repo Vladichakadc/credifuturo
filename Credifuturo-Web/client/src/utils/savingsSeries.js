@@ -29,7 +29,8 @@ export function buildSerieMensual(data, hoyKey) {
     data.serieMensual.forEach(r => {
         const k = Number(r.anio) * 12 + (Number(r.mes) - 1);
         porKey[k] = {
-            neto: Number(r.neto) || 0,
+            // Sin las utilidades repartidas: ya cuentan como ganancia y el patrimonio mostrado no las trae (patrimonio.js).
+            neto: (Number(r.neto) || 0) - (Number(r.utilidades) || 0),
             bruto: Number(r.bruto) || 0,
             abonos: Number(r.abonos) || 0,
             retiros: Number(r.retiros) || 0

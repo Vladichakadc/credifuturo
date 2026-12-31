@@ -17,6 +17,7 @@ import PesoPorMes from '../../components/reparto/PesoPorMes';
 import GraficoReparto from '../../components/reparto/GraficoReparto';
 import PanelJunta from '../../components/reparto/PanelJunta';
 import AjustesGanancias from '../../components/reparto/AjustesGanancias';
+import RepartosRegistrados from '../../components/reparto/RepartosRegistrados';
 import Retencion from '../../components/reparto/Retencion';
 import RetenidoCard from '../../components/reparto/RetenidoCard';
 import DescuentoSocio from '../../components/reparto/DescuentoSocio';
@@ -648,6 +649,8 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                 <AjustesGanancias periodo={periodo} reparto={reparto} monto={ganancia.monto} hayCambio={sinGuardar}
                     abierto={!!periodo.esAnioActual} puedeGuardar={esAdmin} onCambio={alCambiarReparto} version={versionReparto} />
             )}
+
+            {esVistaAdmin && panel('registrados', <RepartosRegistrados />)}
 
             {panel('calculo', <ComoSeCalcula dias={periodo.dias} totalRetenido={reparto.totalRetenido} />)}
         </div>

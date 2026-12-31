@@ -15,6 +15,7 @@ export const VISTAS_REPARTO = {
     reparto: { id: 'reparto', etiqueta: 'Reparto por socio', descripcion: 'La gráfica y la tabla con la parte de cada socio.' },
     lectura: { id: 'lectura', etiqueta: 'Lectura del reparto', descripcion: 'Lo que revisa el comité de un fondo antes de aprobar una distribución.' },
     fondo: { id: 'fondo', etiqueta: 'Cómo va el año', descripcion: 'Comparativo, fuentes de la ganancia y riesgo del año del fondo.' },
+    registrados: { id: 'registrados', etiqueta: 'Repartos registrados', descripcion: 'Lo que ya quedó registrado en los ahorros como reparto, año por año (también 2025).' },
     decisiones: { id: 'decisiones', etiqueta: 'Decisiones de la Junta', descripcion: 'Retención, premio por permanencia, comprobaciones, Guardar y Repartir.' },
     ajustes: { id: 'ajustes', etiqueta: 'Ajustes de ganancias', descripcion: 'Parte de la utilidad de un socio al aporte anual del año siguiente.' },
     calculo: { id: 'calculo', etiqueta: 'Cómo se calcula', descripcion: 'El método del reparto explicado.' },
@@ -31,7 +32,7 @@ export const VISTAS_REPARTO = {
  */
 export function vistasDelReparto({ esVistaAdmin = false, mostrarPanelJunta = false } = {}) {
     const ids = esVistaAdmin
-        ? ['reparto', 'lectura', 'fondo', mostrarPanelJunta ? 'decisiones' : null, mostrarPanelJunta ? 'ajustes' : null, 'calculo']
+        ? ['reparto', 'lectura', 'fondo', 'registrados', mostrarPanelJunta ? 'decisiones' : null, mostrarPanelJunta ? 'ajustes' : null, 'calculo']
         : ['mio', 'reparto', mostrarPanelJunta ? 'decisiones' : null, 'calculo'];
     return ids.filter(Boolean).map((id) => (
         // En la vista personal la tabla es «la de todos», para no confundirla con lo propio.
