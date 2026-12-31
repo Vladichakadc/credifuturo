@@ -43,7 +43,6 @@ import UserStatutesPage from './pages/user/UserStatutesPage';
 import UserResolutionsPage from './pages/user/UserResolutionsPage';
 import MisInformesPage from './pages/user/MisInformesPage';
 import UserLoanAnalyzerPage from './pages/user/UserLoanAnalyzerPage';
-import DetalleCuentaPage from './pages/user/DetalleCuentaPage';
 import SolicitudPrestamoPage from './pages/user/SolicitudPrestamoPage';
 import UserRankingAhorroPage from './pages/user/RankingAhorroPage';
 import JuntaAprobacionesPage from './pages/user/JuntaAprobacionesPage';
@@ -185,7 +184,7 @@ function App() {
                     <Route path="resolutions" element={<UserResolutionsPage />} />
                     <Route path="loan-capacity" element={<UserLoanAnalyzerPage />} />
                     {/* Detalle de la Cuenta unificado (fusiona la vista clásica y la beta) */}
-                    <Route path="cuenta" element={<DetalleCuentaPage />} />
+                    <Route path="cuenta" element={<Navigate to="/dashboard?vista=extracto" replace />} />
                     {/* Rutas antiguas: redirigen a la vista unificada */}
                     <Route path="savings/summary" element={<Navigate to="/dashboard/cuenta" replace />} />
                     <Route path="account-statement" element={<Navigate to="/dashboard/cuenta" replace />} />

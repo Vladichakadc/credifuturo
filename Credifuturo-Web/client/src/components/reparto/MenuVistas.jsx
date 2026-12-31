@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { BarChart3, BookOpen, Sliders, Table2, TrendingUp, Wallet } from 'lucide-react';
+import { BarChart3, BookOpen, FileSpreadsheet, LayoutDashboard, ReceiptText, Sliders, Table2, TrendingUp, Wallet } from 'lucide-react';
 import { idPanel, idPestana } from '../../utils/repartoVistas';
 
 // El menú de botones del Reparto de Utilidades (pedido de Vladi, 15 dic 2026). Qué vistas hay y en qué orden lo decide
@@ -13,6 +13,10 @@ const ICONOS = {
     fondo: TrendingUp,
     decisiones: Sliders,
     calculo: BookOpen,
+    // «Mi Panel» del socio (utils/miPanelVistas.js)
+    resumen: LayoutDashboard,
+    ficha: FileSpreadsheet,
+    extracto: ReceiptText,
 };
 
 // Cada botón con un color corporativo (pedido de Vladi, 15 dic 2026: «colores a los botones para resaltarlos, ten en
@@ -45,8 +49,12 @@ const COLORES = {
         off: 'bg-brand-dark/5 text-brand-dark border-brand-dark/20 hover:bg-brand-dark/10',
     },
 };
+// «Mi Panel»: verde corporativo, azul y dorado (mismos tintes que los demás botones).
+COLORES.resumen = COLORES.reparto;
+COLORES.ficha = COLORES.lectura;
+COLORES.extracto = COLORES.decisiones;
 
-export default function MenuVistas({ vistas = [], activa, onCambio, pendientes = {} }) {
+export default function MenuVistas({ vistas = [], activa, onCambio, pendientes = {}, etiquetaNav = 'Vistas del reparto', idDePestana = idPestana, idDePanel = idPanel }) {
     const botones = useRef({});
 
     const mover = (e, i) => {
@@ -63,8 +71,8 @@ export default function MenuVistas({ vistas = [], activa, onCambio, pendientes =
     };
 
     return (
-        <nav className="bg-white rounded-2xl border border-gray-200 shadow-sm p-1.5" aria-label="Vistas del reparto">
-            <div role="tablist" aria-label="Vistas del reparto" className="flex gap-1.5 overflow-x-auto p-0.5">
+        <nav className="bg-white rounded-2xl border border-gray-200 shadow-sm p-1.5" aria-label={etiquetaNav}>
+            <div role="tablist" aria-label={etiquetaNav} className="flex gap-1.5 overflow-x-auto p-0.5">
                 {vistas.map((v, i) => {
                     const Icono = ICONOS[v.id] || Table2;
                     const sel = v.id === activa;
@@ -76,8 +84,8 @@ export default function MenuVistas({ vistas = [], activa, onCambio, pendientes =
                             ref={(el) => { botones.current[v.id] = el; }}
                             type="button"
                             role="tab"
-                            id={idPestana(v.id)}
-                            aria-controls={idPanel(v.id)}
+                            id={idDePestana(v.id)}
+                            aria-controls={idDePanel(v.id)}
                             aria-selected={sel}
                             tabIndex={sel ? 0 : -1}
                             title={v.descripcion}

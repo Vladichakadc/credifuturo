@@ -158,7 +158,9 @@ const SAVINGS_COLS = [
     { key: 'soporte',            label: 'Soporte',                minW: 100 },
 ];
 
-const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg, sinTitulo = false }) => {
+const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg, sinTitulo = false, conSoporte = true }) => {
+    // El enlace del soporte apunta a la ruta del administrador; el socio descarga el suyo desde el extracto de «Mi cuenta».
+    const cols = conSoporte ? SAVINGS_COLS : SAVINGS_COLS.filter(c => c.key !== 'soporte');
     return (
         <>
             <div className="flex items-center justify-between mb-4 shrink-0">
@@ -199,7 +201,7 @@ const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg, sinTitulo =
                 <div className="hidden sm:block print:block overflow-auto print:overflow-visible rounded-lg border border-gray-100 print:border-0 max-h-[500px] print:max-h-none">
                     <table className="text-xs border-collapse w-full" style={{ minWidth: `100%` }}>
                         <thead className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 text-left font-semibold text-gray-500 uppercase tracking-wide text-[10px]">
-                            <tr>{SAVINGS_COLS.map(col => <th key={col.key} style={{ minWidth: col.minW }} className="px-3 py-2.5 whitespace-nowrap border-r border-gray-100 last:border-r-0">{col.label}</th>)}</tr>
+                            <tr>{cols.map(col => <th key={col.key} style={{ minWidth: col.minW }} className="px-3 py-2.5 whitespace-nowrap border-r border-gray-100 last:border-r-0">{col.label}</th>)}</tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
                             {data.map((row, i) => {
@@ -211,7 +213,7 @@ const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg, sinTitulo =
 
                                 return (
                                 <tr key={row.id || i} className={rowClass}>
-                                    {SAVINGS_COLS.map(col => (
+                                    {cols.map(col => (
                                         <td key={col.key} style={{ minWidth: col.minW }} className="px-3 py-2 whitespace-nowrap border-r border-gray-50 last:border-r-0">
                                             {col.isCur ? <span className="font-medium text-gray-800 tabular-nums">{fmtCur(row[col.key])}</span> : 
                                              col.key === 'soporte' ? (
@@ -351,7 +353,10 @@ const DefaultDetail = () => (
 
 // ─── Main SavingsSummaryPage ───────────────────────────────────────────────────
 
-const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
+// `mio`: la misma ficha para el propio socio dentro de «Mi Panel» (pedido de Vladi, 31 dic 2026). Lee SOLO las rutas /my/*
+// —que ya devuelven únicamente lo del socio de la sesión—, no ofrece elegir otro socio y no enlaza el soporte del admin.
+// La vista del administrador no cambia: sin `mio` todo corre exactamente como antes.
+const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false }) => {
     const { toast } = useUi();
     const [detalleAbierto, setDetalleAbierto] = useState(true);
     const [soloPenalizadas, setSoloPenalizadas] = useState(false);
@@ -400,6 +405,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
 
     // Load initial client list (skip if socio is locked)
     useEffect(() => {
+        if (mio) return;
         const fetchClients = async () => {
             try {
                 const res = await api.get('/admin/clients/list');
@@ -416,7 +422,14 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
         setLoading(true);
         try {
             let mySavings, myAportes;
-            {
+            if (mio) {
+                const [resSavings, resAportes] = await Promise.all([
+                    api.get('/admin/my/savings'),
+                    api.get('/admin/my/initial-contributions')
+                ]);
+                mySavings = resSavings.data?.ok && Array.isArray(resSavings.data.data) ? resSavings.data.data : [];
+                myAportes = resAportes.data?.ok && Array.isArray(resAportes.data.data) ? resAportes.data.data : [];
+            } else {
                 const [resSavings, resAportes] = await Promise.all([
                     api.get('/admin/savings/list'),
                     api.get('/admin/savings/list?type=Aporte Inicial')
@@ -447,7 +460,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
         } finally {
             setLoading(false);
         }
-    }, [toast]);
+    }, [toast, mio]);
 
     const handleSelectSocio = ( socio ) => {
         setSelectedSocio(socio);
@@ -463,10 +476,10 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
         if (onSocioChange) onSocioChange(socio);
 
         {
-            // Fetch loans for this socio (admin endpoints)
+            // Fetch loans for this socio (admin endpoints; el socio, las suyas)
             setSocioLoans([]);
             setLoadingLoans(true);
-            api.get('/admin/disbursed-loans/list')
+            api.get(mio ? '/admin/my/loans' : '/admin/disbursed-loans/list')
                 .then(res => {
                     const all = res.data?.ok && Array.isArray(res.data.data) ? res.data.data : [];
                     setSocioLoans(all.filter(l => l.clientId === socio.id || String(l.clientCedula) === String(socio.cedula)));
@@ -477,7 +490,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
             // Fetch loan payments for this socio
             setSocioPayments([]);
             setLoadingPayments(true);
-            api.get(`/admin/payments/list?clientId=${socio.id}`)
+            api.get(mio ? '/admin/my/payments' : `/admin/payments/list?clientId=${socio.id}`)
                 .then(res => {
                     const all = res.data?.ok && Array.isArray(res.data.data) ? res.data.data : [];
                     setSocioPayments(all.filter(p => p.clientId === socio.id || String(p.clientCedula) === String(socio.cedula)));
@@ -489,7 +502,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
         // Fetch loan capacity analysis
         setLoanAnalysis(null);
         setLoadingAnalysis(true);
-        api.get(`/admin/clients/${socio.id}/loan-capacity`)
+        api.get(mio ? '/admin/my/loan-capacity' : `/admin/clients/${socio.id}/loan-capacity`)
             .then(res => setLoanAnalysis(res.data))
             .catch(() => {})
             .finally(() => setLoadingAnalysis(false));
@@ -503,6 +516,17 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
         if (socio) handleSelectSocio(socio);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [socioId, clients]);
+
+    // En «Mi Panel» el socio es quien tiene la sesión: se carga su perfil y se elige solo.
+    useEffect(() => {
+        if (!mio) return;
+        let vivo = true;
+        api.get('/admin/my/profile')
+            .then(res => { if (vivo) handleSelectSocio(res.data?.data ?? res.data); })
+            .catch(() => { if (vivo) toast.error('No se pudo cargar tu información. Intenta de nuevo.'); });
+        return () => { vivo = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mio]);
 
     const filteredClients = clients.filter(c => {
         const fullName = `${c.name || ''} ${c.surname1 || ''} ${c.surname2 || ''}`.toLowerCase();
@@ -609,7 +633,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
     return (
         <div className="space-y-5">
             {/* Título de página */}
-            <div className="flex items-center gap-3 print:hidden">
+            {!mio && <div className="flex items-center gap-3 print:hidden">
                 <div className="p-2 bg-brand-primary rounded-xl shadow-sm shadow-brand-primary/20">
                     <PiggyBank className="h-5 w-5 text-white" />
                 </div>
@@ -620,7 +644,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
                     <h1 className="text-xl font-black text-gray-900 leading-none">{selectedSocio ? `${selectedSocio.name || ''} ${selectedSocio.surname1 || ''} ${selectedSocio.surname2 || ''}`.trim() : 'Elige un socio'}</h1>
                     <p className="text-[11px] text-gray-400 font-semibold mt-0.5 uppercase tracking-wide">Estado de cuenta individual</p>
                 </div>
-            </div>
+            </div>}
             <style>{`
                 @media print {
                     @page { size: A4 landscape; margin: 12mm 15mm; }
@@ -721,7 +745,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
                     <button onClick={() => selectedSocio && fetchData(selectedSocio.cedula)} title="Recargar" className="h-9 px-3 rounded-xl bg-brand-primary text-white hover:bg-brand-dark transition-all shadow-lg shadow-brand-primary/20 active:scale-95"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /></button>
                 </>}
             >
-                <SocioSelect clients={clients} selectedSocio={selectedSocio} onSelect={handleSelectSocio} />
+                {!mio && <SocioSelect clients={clients} selectedSocio={selectedSocio} onSelect={handleSelectSocio} />}
                 <MultiSelect label="Año" icon={Calendar} selected={selectedYears} onChange={setSelectedYears}
                     options={opcionesAnio.map(y => ({ value: y, label: y }))} />
                 <MultiSelect label="Mes" icon={Calendar} selected={selectedMonths} onChange={setSelectedMonths}
@@ -744,7 +768,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
                     </p>
 
                     <TarjetasSocio resumen={resumen} crecimiento={userStats.crecimiento} promedioMensual={userStats.promedioMensual}
-                        mesesConAhorro={userStats.mesesConAhorro} periodo={periodoTxt} cargando={loading}
+                        mesesConAhorro={userStats.mesesConAhorro} periodo={periodoTxt} cargando={loading} mio={mio}
                         filtros={{ sentidos: selectedSentidos, conceptos: selectedConceptos }}
                         onFiltros={({ sentidos, conceptos }) => { if (sentidos) setSelectedSentidos(sentidos); if (conceptos) setSelectedConceptos(conceptos); setSoloPenalizadas(false); }}
                         soloPenalizadas={soloPenalizadas}
@@ -806,7 +830,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
                         {detalleAbierto && (
                             <div className="mt-4">
                                 <SavingsDetail sinTitulo title={tituloDetalle} icon={ListChecks} data={detalleFilas} loading={loading}
-                                    emptyMsg="Ningún movimiento pasa los filtros" />
+                                    emptyMsg="Ningún movimiento pasa los filtros" conSoporte={!mio} />
                             </div>
                         )}
                     </Card>
@@ -905,6 +929,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
                                 data={filtradas}
                                 loading={loading}
                                 emptyMsg="Sin registros de ahorro para este socio"
+                                conSoporte={!mio}
                             />
                         </div>
                     </div>

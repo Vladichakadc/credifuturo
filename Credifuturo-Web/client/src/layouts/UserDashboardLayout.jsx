@@ -228,7 +228,10 @@ const UserDashboardLayout = ({ user, onLogout }) => {
             icon: PiggyBank,
             label: 'Ahorros',
             children: [
-                { icon: Wallet, label: 'Mi Cuenta', path: '/dashboard/cuenta' },
+                // «Mi Cuenta» y la ficha de «Resumen Total Socio» viven dentro de Mi Panel (31 dic 2026): estos
+                // dos enlaces abren su botón. /dashboard/cuenta sigue funcionando y redirige al extracto.
+                { icon: Wallet, label: 'Mi Ficha', path: '/dashboard?vista=ficha' },
+                { icon: Wallet, label: 'Mi Extracto', path: '/dashboard?vista=extracto' },
                 // La misma rejilla de control que mira la Junta, con los datos
                 // del socio y de nadie más: mes a mes, cuál pagó y cuál no.
                 { icon: Grid3x3, label: 'Mi Matriz de Ahorros', path: '/dashboard/mi-matriz-ahorros' },

@@ -39,6 +39,7 @@ export const PAGINAS_INFO = {
             'Tu patrimonio en el fondo y cómo ha crecido mes a mes',
             'La próxima cuota que vence y tu racha de ahorro',
             'Tu capacidad de crédito y el estado de tus préstamos',
+            'Con los botones de arriba: tu ficha (ingresos y salidas por concepto) y tu extracto con saldo corrido',
         ],
     },
     '/dashboard/fondo': {
