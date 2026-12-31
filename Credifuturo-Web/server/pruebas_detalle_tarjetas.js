@@ -81,6 +81,23 @@ const entrar = async (cedula) => {
     comprobar('interesesPendientes = proyectados − cobrados', dp.total === Math.max(0, stats.totalIntereses - stats.totalInteresesPagados), String(dp.total));
     const da = await det('ahorros');
     comprobar('ahorros: Ana 150.000 y Beto 70.000, de mayor a menor', da.socios[0]?.valor === 150000 && da.socios[1]?.valor === 70000 && /Ana/.test(da.socios[0].nombre), JSON.stringify(da.socios));
+    console.log('\n══ SEGUNDO NIVEL: movimientos de un socio ══');
+    const detSocio = (t, id) => fetch(`${BASE}/admin/dashboard-stats/detalle-socios?tarjeta=${t}&clientId=${id}&status=Activo&years=${anios}`, { headers: H }).then(r => r.json());
+    const dAna = await detSocio('ahorros', ana.id);
+    comprobar('ahorros de Ana: 2 movimientos que suman 150.000 = su fila', dAna.ok && dAna.cantidad === 2 && dAna.total === 150000 && dAna.total === da.socios.find(x => x.clientId === ana.id).valor, JSON.stringify(dAna).slice(0, 200));
+    comprobar('cada movimiento trae idVm, fecha y valor', dAna.movimientos.every(m => m.idVm && m.fecha && m.valor > 0));
+    comprobar('los aportes iniciales no se cuelan en los ahorros mensuales', dAna.movimientos.every(m => m.valor !== 500000));
+    const dApAna = await detSocio('aportes', ana.id);
+    comprobar('aportes de Ana: 1 movimiento de 500.000', dApAna.ok && dApAna.cantidad === 1 && dApAna.total === 500000, JSON.stringify(dApAna).slice(0, 200));
+    const dOtro = await fetch(`${BASE}/admin/dashboard-stats/detalle-socios?tarjeta=cartera&clientId=${ana.id}`, { headers: H });
+    comprobar('otra tarjeta con clientId → 400', dOtro.status === 400, String(dOtro.status));
+    const dMalo = await fetch(`${BASE}/admin/dashboard-stats/detalle-socios?tarjeta=ahorros&clientId=abc`, { headers: H });
+    comprobar('clientId no numérico → 400', dMalo.status === 400, String(dMalo.status));
+    const dNo = await fetch(`${BASE}/admin/dashboard-stats/detalle-socios?tarjeta=ahorros&clientId=99999`, { headers: H });
+    comprobar('socio inexistente → 404', dNo.status === 404, String(dNo.status));
+    const dSocioCorriente = await fetch(`${BASE}/admin/dashboard-stats/detalle-socios?tarjeta=ahorros&clientId=${beto.id}`, { headers: HS });
+    comprobar('un socio corriente no lee los movimientos de otro (403)', dSocioCorriente.status === 403, String(dSocioCorriente.status));
+
     const ds = await det('socios');
     comprobar('socios: cuenta de los socios del filtro', ds.total === stats.clientsCount && ds.tipo === 'cantidad', `${ds.total} vs ${stats.clientsCount}`);
     const dd = await det('alDia');

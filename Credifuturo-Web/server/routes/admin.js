@@ -6576,6 +6576,33 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
         const pagos = (rows, f) => rows.map((p) => ({ clientId: p.clientId, Client: p.Client, valor: f(p) }));
         const num = (v) => parseFloat(v || 0);
 
+        // Segundo nivel (Vladi, 31 dic 2026): Enter sobre un socio de «Ahorros Mensuales» / «Base Patrimonial» abre los
+        // movimientos que forman su cifra. Mismas filas y mismo `amount` bruto que la tarjeta, así que la suma de la
+        // ventana del socio es el valor de su fila en la ventana de arriba.
+        const clientIdDetalle = req.query.clientId != null && req.query.clientId !== '' ? parseInt(req.query.clientId, 10) : null;
+        if (clientIdDetalle != null) {
+            if (!Number.isInteger(clientIdDetalle) || clientIdDetalle <= 0) return res.status(400).json({ ok: false, error: 'Socio no válido.' });
+            if (tarjeta !== 'ahorros' && tarjeta !== 'aportes') return res.status(400).json({ ok: false, error: 'Esa tarjeta no tiene detalle de movimientos.' });
+            const filtroTipo = tarjeta === 'aportes' ? 'Aporte Inicial' : NO_ES_APORTE_INICIAL();
+            const movs = await Saving.findAll({
+                where: { type: filtroTipo, clientId: clientIdDetalle },
+                attributes: ['id', 'externalId', 'date', 'mesAbonado', 'anioAbonado', 'status', 'amount', 'valorAhorrado', 'banco', 'numeroTransaccion'],
+                include: [clienteEfectivo],
+                order: [['date', 'DESC'], ['id', 'DESC']],
+            });
+            if (!movs.length) {
+                const existe = await Client.findByPk(clientIdDetalle, { attributes: attrsCliente });
+                if (!existe) return res.status(404).json({ ok: false, error: 'Socio no encontrado.' });
+                return res.json({ ok: true, tarjeta, clientId: clientIdDetalle, nombre: nombreDe(existe), cedula: existe.cedula || '', movimientos: [], total: 0, cantidad: 0 });
+            }
+            const movimientos = movs.map((m) => ({
+                id: m.id, idVm: m.externalId || '', fecha: m.date, mes: m.mesAbonado || null, anio: m.anioAbonado || null,
+                estado: m.status || '', valor: Math.round(num(m.amount)), banco: m.banco || '', transaccion: m.numeroTransaccion || '',
+            }));
+            const total = Math.round(movs.reduce((t, m) => t + num(m.amount), 0));
+            return res.json({ ok: true, tarjeta, clientId: clientIdDetalle, nombre: nombreDe(movs[0].Client), cedula: movs[0].Client?.cedula || '', movimientos, total, cantidad: movimientos.length });
+        }
+
         let r;
         switch (tarjeta) {
             case 'socios': {
