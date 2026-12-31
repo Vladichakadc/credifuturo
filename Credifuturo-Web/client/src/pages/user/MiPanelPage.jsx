@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import MenuVistas from '../../components/reparto/MenuVistas';
+import SavingsSummaryPage from '../admin/SavingsSummaryPage';
+import DetalleCuentaPage from './DetalleCuentaPage';
+import { VISTAS_MI_PANEL, vistaMiPanelValida, idPestanaMiPanel, idPanelMiPanel } from '../../utils/miPanelVistas';
 import api from '../../config/api';
 import ProyeccionCupo from '../../components/user/ProyeccionCupo';
 import { calcVerdict } from '../../utils/loanCapacity';
@@ -55,7 +59,7 @@ const parseFecha = (f) => {
     return isNaN(d) ? null : d;
 };
 
-const MiPanelPage = () => {
+const ResumenMiPanel = () => {
     const { toast } = useUi();
     const { esVisible } = useVisibilidad();
     const [loading, setLoading] = useState(true);
@@ -692,6 +696,32 @@ const MiPanelPage = () => {
                     Ver indicadores del fondo
                 </Link>
             </div>
+        </div>
+    );
+};
+
+// Mi Panel = menú de vistas (utils/miPanelVistas.js). Cada vista se monta la primera vez que se abre y se queda montada
+// (oculta), así cambiar de botón no vuelve a pedir los datos ni borra los filtros que el socio ya puso.
+const MiPanelPage = () => {
+    const [params, setParams] = useSearchParams();
+    const activa = vistaMiPanelValida(params.get('vista'));
+    const [abiertas, setAbiertas] = useState(() => new Set([activa]));
+    useEffect(() => { setAbiertas((prev) => (prev.has(activa) ? prev : new Set([...prev, activa]))); }, [activa]);
+    const cambiar = (id) => {
+        const nuevo = new URLSearchParams(params);
+        if (id === VISTAS_MI_PANEL[0].id) nuevo.delete('vista'); else nuevo.set('vista', id);
+        setParams(nuevo, { replace: true });
+    };
+    const contenido = { resumen: <ResumenMiPanel />, ficha: <SavingsSummaryPage mio />, extracto: <DetalleCuentaPage /> };
+    return (
+        <div className="space-y-4">
+            <MenuVistas vistas={VISTAS_MI_PANEL} activa={activa} onCambio={cambiar}
+                etiquetaNav="Vistas de Mi Panel" idDePestana={idPestanaMiPanel} idDePanel={idPanelMiPanel} />
+            {VISTAS_MI_PANEL.map((v) => abiertas.has(v.id) && (
+                <div key={v.id} role="tabpanel" id={idPanelMiPanel(v.id)} aria-labelledby={idPestanaMiPanel(v.id)} hidden={v.id !== activa}>
+                    {contenido[v.id]}
+                </div>
+            ))}
         </div>
     );
 };

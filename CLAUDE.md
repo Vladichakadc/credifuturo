@@ -693,6 +693,11 @@ Vladi pidió que la ficha muestre **la tabla de ingresos**: solo salía el total
 - Tarjetas «inteligentes» (`TarjetasSocio`): cada una dice una cifra, una lectura y, al tocarla, marca el filtro que la compone; la penalización lleva ícono y palabra (Al día / Atención / Alerta).
 - Ni la distribución, ni el aporte anual, ni la penalización descontada mueven caja: se muestran, no se suman a nada de la caja. Pruebas: `server/tests/ingresosSocio.test.js`.
 
+### Mi Panel del socio = Resumen + Mi ficha + Mi extracto (`utils/miPanelVistas.js`, 31 dic 2026)
+Vladi pidió llevar «Resumen Total Socio» (que solo tenía el administrador) al menú del socio, fundido con Mi Panel. `MiPanelPage` es ahora un menú de botones (`MenuVistas`, `?vista=`): **Resumen** (el Mi Panel de siempre), **Mi ficha** (`<SavingsSummaryPage mio />`: la misma ficha del admin, con ingresos y salidas por concepto, gráfico y tarjetas) y **Mi extracto** (la antigua «Mi Cuenta», `DetalleCuentaPage`, con saldo corrido y soporte). Cada vista se monta al abrirla y queda montada.
+- **`mio` solo cambia de dónde salen los datos.** Lee `/admin/my/profile|savings|initial-contributions|loans|payments|loan-capacity` (siempre del socio de la sesión), no pide la lista de socios, no muestra el selector y quita la columna Soporte (su enlace es del admin; el socio descarga el suyo desde Mi extracto). Sin `mio` todo corre como antes: `ResumenSociosPage` y la ficha del admin no cambian. Una prueba exige que cada llamada del admin siga detrás de `mio ? /my/… : /admin/…`.
+- `/dashboard/cuenta` redirige a `/dashboard?vista=extracto`; el menú lateral abre «Mi Ficha» y «Mi Extracto» (Ahorros). Pruebas: `server/tests/miPanelVistas.test.js`.
+
 ### Print clipping in DashboardLayout
 `DashboardLayout`'s content div has `overflow-x-hidden`, which creates a scroll container that clips all descendant content in print mode (a known browser behavior). Any page that needs full print output must include `* { overflow: visible !important; max-height: none !important; }` in its `@media print` CSS block.
 

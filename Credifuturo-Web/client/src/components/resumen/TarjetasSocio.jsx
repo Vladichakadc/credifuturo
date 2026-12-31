@@ -44,7 +44,7 @@ function Tarjeta({ titulo, valor, lectura, estado, icono: Icono, tono = 'verde',
  * @param {(cambios:object)=>void} p.onFiltros   aplica `{sentidos?, conceptos?}` (reemplaza; [] los quita)
  * @param {boolean} p.cargando
  */
-export default function TarjetasSocio({ resumen, crecimiento, promedioMensual, mesesConAhorro, periodo, filtros, onFiltros, soloPenalizadas, onPenalizadas, cargando }) {
+export default function TarjetasSocio({ resumen, crecimiento, promedioMensual, mesesConAhorro, periodo, filtros, onFiltros, soloPenalizadas, onPenalizadas, cargando, mio = false }) {
     const v = (x) => (cargando ? '…' : x);
     const { ingresos, salidas, neto, mayorFuente, ultimoReparto: u, penalizacion } = resumen;
     const igual = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
@@ -60,13 +60,13 @@ export default function TarjetasSocio({ resumen, crecimiento, promedioMensual, m
                 lectura={`Entra ${pesos(ingresos)} y sale ${pesos(Math.abs(salidas))} · ${periodo}`}
                 onClick={() => onFiltros({ sentidos: [], conceptos: [] })} />
             <Tarjeta titulo="Lo que entra" icono={ArrowUpRight} tono="verde" valor={v(pesos(ingresos))}
-                lectura={mayorFuente ? `Su mayor fuente: ${mayorFuente.etiqueta.toLowerCase()}, el ${Math.round(mayorFuente.parte * 100)} % de lo que entra.` : 'Todavía no entra nada en este período.'}
+                lectura={mayorFuente ? `${mio ? 'Tu' : 'Su'} mayor fuente: ${mayorFuente.etiqueta.toLowerCase()}, el ${Math.round(mayorFuente.parte * 100)} % de lo que entra.` : 'Todavía no entra nada en este período.'}
                 activa={igual(filtros.sentidos, ['entra'])} onClick={() => onFiltros({ sentidos: igual(filtros.sentidos, ['entra']) ? [] : ['entra'], conceptos: [] })} />
             <Tarjeta titulo="Lo que sale" icono={ArrowDownRight} tono={salidas < 0 ? 'rojo' : 'gris'} valor={v(salidas < 0 ? `−${pesos(Math.abs(salidas))}` : pesos(0))}
                 estado={salidas < 0 ? undefined : <><CheckCircle2 className="h-3 w-3" aria-hidden="true" />Sin salidas</>}
                 lectura={salidas < 0 ? 'Devoluciones de ahorro y descuentos por penalización.' : 'Sin devoluciones ni descuentos en este período.'}
                 activa={igual(filtros.sentidos, ['sale'])} onClick={salidas < 0 ? () => onFiltros({ sentidos: igual(filtros.sentidos, ['sale']) ? [] : ['sale'], conceptos: [] }) : undefined} />
-            <Tarjeta titulo={u ? `Su utilidad ${u.anio}` : 'Su utilidad'} icono={Coins} tono="teal" valor={v(u ? pesos(u.utilidad) : '—')}
+            <Tarjeta titulo={u ? `${mio ? 'Tu' : 'Su'} utilidad ${u.anio}` : `${mio ? 'Tu' : 'Su'} utilidad`} icono={Coins} tono="teal" valor={v(u ? pesos(u.utilidad) : '—')}
                 lectura={u
                     ? (u.aporteAnual > 0
                         ? `${pesos(u.distribucion)} como distribución + ${pesos(u.aporteAnual)} de aporte anual (${Math.round(u.pctAporte * 100)} %).`
