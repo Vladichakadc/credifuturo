@@ -17,6 +17,7 @@
 
 import { computeFundProjection } from './fundProjection.js';
 import { disponibleTotal } from './disponible.js';
+import { patrimonioBase } from './patrimonio.js';
 
 // Antes de que corra un mes, la fracción transcurrida es tan pequeña que
 // cualquier cociente se dispara. Por debajo de este umbral no se muestra
@@ -159,7 +160,7 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
     // ── Rentabilidad sobre lo aportado por los socios ─────────────────────────
     // Ganancia del año ÷ lo que los socios han puesto (ahorros + aportes iniciales). Se da también anualizada,
     // para leerla igual en marzo que en diciembre, y el mismo cociente del año anterior como referencia.
-    const aportado = Number(stats.totalAhorradoGeneral) || total;
+    const aportado = patrimonioBase(stats) || total;
     const rentabilidadAportes = aportado > 0 ? (gananciaYtd / aportado) * 100 : null;
     const rentabilidadAportesAnual = (rentabilidadAportes !== null && fraccionAnio > 0 && !comparacionPrematura)
         ? rentabilidadAportes / fraccionAnio

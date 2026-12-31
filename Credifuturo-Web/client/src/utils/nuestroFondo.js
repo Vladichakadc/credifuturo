@@ -1,4 +1,5 @@
 import { disponibleTotal, retenidoReparto } from './disponible.js';
+import { patrimonioBase } from './patrimonio.js';
 
 // Cifras de «Nuestro Fondo» (pages/admin/DashboardHome.jsx) sin React, para poder probarlas sin navegador
 // (server/tests/nuestroFondo.test.js).
@@ -56,7 +57,6 @@ export const estadoAhorroMes = (pctAlDia, diaHoy, diaLimite = 10) => {
  */
 export function indicadoresFondo(stats, { gananciaAnio = null } = {}) {
     const s = stats || {};
-    const patrimonio = num(s.totalAhorradoGeneral);
     const carteraActiva = num(s.carteraActiva);
     const carteraDia = num(s.carteraDia);
     const interesesProyectados = num(s.totalIntereses);
@@ -87,7 +87,7 @@ export function indicadoresFondo(stats, { gananciaAnio = null } = {}) {
         avanceInteresesPct: pct(interesesCobrados, interesesProyectados),
         // Rentabilidad del patrimonio en el año (la ROE de un banco): ganancia del año ÷ patrimonio de los socios.
         // Es del año corrido: no se anualiza ni se compara con un año completo (regla de fondoIndicadores).
-        rentabilidadPatrimonioPct: gananciaAnio == null ? null : pct(gananciaAnio, patrimonio),
+        rentabilidadPatrimonioPct: gananciaAnio == null ? null : pct(gananciaAnio, patrimonioBase(s)),
     };
 }
 
