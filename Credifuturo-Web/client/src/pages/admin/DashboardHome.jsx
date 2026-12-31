@@ -25,6 +25,7 @@ import { COLOR_CONCEPTO } from '../../utils/graficos';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
 import TarjetaInteligente from '../../components/admin/TarjetaInteligente';
 import TarjetasRetenido from '../../components/admin/TarjetasRetenido';
+import DetalleTarjetaModal from '../../components/admin/DetalleTarjetaModal';
 import { useVisibilidad } from '../../context/VisibilidadContext';
 import { notifyUpdate } from '../../utils/sync';
 import { pesos, miles } from '../../utils/pesos';
@@ -697,6 +698,15 @@ const DashboardHome = () => {
     const ind = indicadoresFondo(stats, { gananciaAnio });
     const estadoAhorro = estadoAhorroMes(ind.sociosAlDia.pct, Number(HOY.slice(8, 10)), DIA_LIMITE_AHORRO);
 
+    // Tarjetas con detalle por socio (Vladi, 31 dic 2026): en el Panel del administrador abren una ventana con el valor
+    // de cada socio y la suma total; «Ver lista completa» conserva el salto a la lista de siempre. El socio, que no
+    // puede ver nombres, sigue yendo a la lista.
+    const [detalleTarjeta, setDetalleTarjeta] = useState(null);
+    const abrirTarjeta = (clave, titulo, subtitulo, icono, path, params = {}) => () => {
+        if (!isAdmin) { handleCardClick(path, params); return; }
+        setDetalleTarjeta({ clave, titulo, subtitulo, icono, path, params });
+    };
+
     const handleCardClick = (path, params = {}) => {
         const queryParams = new URLSearchParams(params);
         if (statusFilter !== 'Todos') {
@@ -1247,7 +1257,7 @@ const DashboardHome = () => {
                         }
                         icon={Users}
                         color="text-gray-500"
-                        onClick={() => handleCardClick('/admin/clients/list')}
+                        onClick={abrirTarjeta('socios', 'Socios del Fondo', 'Los socios incluidos en el filtro de estatus', Users, '/admin/clients/list')}
                     />
                     <StatCard
                         title="Ahorros Mensuales"
@@ -1255,7 +1265,7 @@ const DashboardHome = () => {
                         description={`${textoPct(pct(stats?.totalSavings, stats?.totalAhorradoGeneral), 0)} del patrimonio · ${etiquetaSociosAhorro} · todos los años`}
                         icon={PiggyBank}
                         color={COLOR_CONCEPTO.ahorro.texto}
-                        onClick={() => handleCardClick('/admin/savings/list', { type: 'Mensual' })}
+                        onClick={abrirTarjeta('ahorros', 'Ahorros Mensuales por socio', 'Lo ahorrado por cada socio, todos los años', PiggyBank, '/admin/savings/list', { type: 'Mensual' })}
                     />
                     <StatCard
                         title="Base Patrimonial"
@@ -1263,7 +1273,7 @@ const DashboardHome = () => {
                         description={`Aportes iniciales · ${textoPct(pct(stats?.totalInitialContributions, stats?.totalAhorradoGeneral), 0)} del patrimonio · todos los años`}
                         icon={Database}
                         color={COLOR_CONCEPTO.aporte.texto}
-                        onClick={() => handleCardClick('/admin/contributions/initial-list')}
+                        onClick={abrirTarjeta('aportes', 'Base Patrimonial por socio', 'Aportes iniciales de cada socio, todos los años', Database, '/admin/contributions/initial-list')}
                     />
                     <StatCard
                         title={`Al día con el ahorro de ${MES_ACTUAL}`}
@@ -1274,7 +1284,7 @@ const DashboardHome = () => {
                         icon={CheckCircle}
                         color={COLOR_CONCEPTO.ahorro.texto}
                         estado={estadoAhorro}
-                        onClick={() => handleCardClick('/admin/savings/list', { type: 'Mensual' })}
+                        onClick={abrirTarjeta('alDia', `Al día con el ahorro de ${MES_ACTUAL}`, 'Qué socios activos ya abonaron este mes y cuánto', CheckCircle, '/admin/savings/list', { type: 'Mensual' })}
                     />
                 </div>
             </Tema>
@@ -1296,7 +1306,7 @@ const DashboardHome = () => {
                         description={`${ind.entradas30d.cuotas} cuotas por vencer · ${ind.entradas30d.socios} socios activos`}
                         icon={Calendar}
                         color={COLOR_CONCEPTO.prestamo.texto}
-                        onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pendiente' })}
+                        onClick={abrirTarjeta('entradas30d', 'Entradas en los próximos 30 días', 'Lo que cada socio activo debe pagar en los próximos 30 días', Calendar, '/admin/payments/list', { estado: 'Pendiente' })}
                     />
                 </div>
                 {/* Caja frente a capital prestado y recaudo esperado: sólo admin (el endpoint responde 403 al socio). */}
@@ -1314,7 +1324,7 @@ const DashboardHome = () => {
                         description={`${stats?.totalPrestamosCount || 0} préstamos entregados · años marcados`}
                         icon={DollarSign}
                         color={COLOR_CONCEPTO.prestamo.texto}
-                        onClick={() => handleCardClick('/admin/disbursed-loans/list')}
+                        onClick={abrirTarjeta('desembolsado', 'Capital Desembolsado por socio', 'Préstamos entregados en los años marcados', DollarSign, '/admin/disbursed-loans/list')}
                     />
                     <StatCard
                         title="Cartera Activa"
@@ -1323,7 +1333,7 @@ const DashboardHome = () => {
                         icon={TrendingUp}
                         color={COLOR_CONCEPTO.prestamo.texto}
                         progreso={ind.carteraDiaPct == null ? null : ind.carteraDiaPct / 100}
-                        onClick={() => handleCardClick('/admin/payments/list', { estadoPrestamo: 'Vigente' })}
+                        onClick={abrirTarjeta('cartera', 'Cartera Activa por socio', 'Cuotas por cobrar de cada socio en los años marcados', TrendingUp, '/admin/payments/list', { estadoPrestamo: 'Vigente' })}
                     />
                     <StatCard
                         title="Cuotas Recaudadas"
@@ -1331,7 +1341,7 @@ const DashboardHome = () => {
                         description={`${stats?.recaudoCuotasCount || 0} pagos completados · años marcados`}
                         icon={CheckCircle}
                         color={COLOR_CONCEPTO.prestamo.texto}
-                        onClick={() => handleCardClick('/admin/payments/list')}
+                        onClick={abrirTarjeta('recaudadas', 'Cuotas Recaudadas por socio', 'Lo realmente recibido de cada socio en los años marcados', CheckCircle, '/admin/payments/list')}
                     />
                 </div>
             </Tema>
@@ -1383,7 +1393,7 @@ const DashboardHome = () => {
                         description="Intereses de las cuotas de los años marcados"
                         icon={BarChart3}
                         color={COLOR_CONCEPTO.ganancia.texto}
-                        onClick={() => handleCardClick('/admin/payments/list')}
+                        onClick={abrirTarjeta('interesesProyectados', 'Intereses Proyectados por socio', 'Intereses de las cuotas de los años marcados', BarChart3, '/admin/payments/list')}
                     />
                     <StatCard
                         title="Intereses Cobrados"
@@ -1392,7 +1402,7 @@ const DashboardHome = () => {
                         icon={TrendingUp}
                         color={COLOR_CONCEPTO.ganancia.texto}
                         progreso={ind.avanceInteresesPct == null ? null : ind.avanceInteresesPct / 100}
-                        onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pago' })}
+                        onClick={abrirTarjeta('interesesCobrados', 'Intereses Cobrados por socio', 'Intereses de las cuotas ya pagadas en los años marcados', TrendingUp, '/admin/payments/list', { estado: 'Pago' })}
                     />
                     <StatCard
                         title="Intereses Pendientes"
@@ -1401,7 +1411,7 @@ const DashboardHome = () => {
                         icon={Clock}
                         color={COLOR_CONCEPTO.ganancia.texto}
                         customBg="linear-gradient(135deg, #f9fafb 0%, #f3f4f6 100%)"
-                        onClick={() => handleCardClick('/admin/payments/list', { estado: 'Pendiente' })}
+                        onClick={abrirTarjeta('interesesPendientes', 'Intereses Pendientes por socio', 'Proyectados que aún no se cobran, en los años marcados', Clock, '/admin/payments/list', { estado: 'Pendiente' })}
                     />
                     <StatCard
                         title="Recargos por Mora"
@@ -1474,6 +1484,13 @@ const DashboardHome = () => {
             )}
 
             {/* Modals */}
+            {detalleTarjeta && (
+                <DetalleTarjetaModal
+                    tarjeta={detalleTarjeta.clave} titulo={detalleTarjeta.titulo} subtitulo={detalleTarjeta.subtitulo} icono={detalleTarjeta.icono}
+                    status={statusFilter} years={selectedYears}
+                    onVerLista={() => { const d = detalleTarjeta; setDetalleTarjeta(null); handleCardClick(d.path, d.params); }}
+                    onClose={() => setDetalleTarjeta(null)} />
+            )}
             {showModal && <ValidateModal result={validateResult} onClose={() => setShowModal(false)} />}
             {showMoraModal && <MoraModal details={stats?.detalleMora} onClose={() => setShowMoraModal(false)} />}
             {showMoraEPModal && <MoraEPModal details={(stats?.detalleMoraEP || []).filter((d) => d.enFiltro !== false)} onClose={() => setShowMoraEPModal(false)} />}
