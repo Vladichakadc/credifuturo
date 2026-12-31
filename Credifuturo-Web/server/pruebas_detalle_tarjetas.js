@@ -69,7 +69,7 @@ const entrar = async (cedula) => {
     console.log('\n══ DETALLE POR SOCIO: cada total = su tarjeta ══');
     const pares = [
         ['ahorros', stats.totalSavings], ['aportes', stats.totalInitialContributions], ['desembolsado', stats.totalPrestamos],
-        ['cartera', stats.carteraActiva], ['recaudadas', stats.totalCuotasPagadas], ['interesesProyectados', stats.totalIntereses],
+        ['cartera', stats.carteraActiva], ['carteraDia', stats.carteraDia], ['recaudadas', stats.totalCuotasPagadas], ['interesesProyectados', stats.totalIntereses],
         ['interesesCobrados', stats.totalInteresesPagados], ['entradas30d', stats.proximosVencimientos30d?.monto],
     ];
     for (const [t, esperado] of pares) {

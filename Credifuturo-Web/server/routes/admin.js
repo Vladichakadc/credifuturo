@@ -6631,6 +6631,19 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
                 r = armarDetalle(pagos(rows, (x) => num(x.valorCuotaVariable)));
                 break;
             }
+            case 'carteraDia': {
+                // Cartera al día = cuotas pendientes que aún no vencen (hoy cuenta como al día), mismo corte que /dashboard-stats.
+                const rows = await LoanPayment.findAll({ where: { estado: 'Pendiente', fechaPagoMax: enAnios }, attributes: ['clientId', 'valorCuotaVariable', 'fechaPagoMax'], include: [conCliente] });
+                const corte = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+                const alDia = rows.filter((p) => {
+                    const t = p.fechaPagoMax instanceof Date ? p.fechaPagoMax.toISOString().split('T')[0] : String(p.fechaPagoMax || '').split('T')[0];
+                    const [y, m, d] = t.split('-').map(Number);
+                    const f = (y && m && d) ? new Date(y, m - 1, d) : null;
+                    return !f || f >= corte;
+                });
+                r = armarDetalle(pagos(alDia, (x) => num(x.valorCuotaVariable)));
+                break;
+            }
             case 'recaudadas': {
                 // Mismo deduplicado y mismo valor «realmente recibido» que totalCuotasPagadas.
                 const rows = await LoanPayment.findAll({
