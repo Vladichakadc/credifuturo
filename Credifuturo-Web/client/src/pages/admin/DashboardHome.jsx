@@ -33,6 +33,7 @@ import { computeFundProjection } from '../../utils/fundProjection';
 import { hoyISO } from '../../utils/fechas';
 import { DIA_LIMITE_AHORRO } from '../../utils/miCuenta';
 import { TEMAS_FONDO, estadoAhorroMes, indicadoresFondo, pct, textoPct } from '../../utils/nuestroFondo';
+import { patrimonioBase, ahorrosMensualesBase, aportesBase } from '../../utils/patrimonio';
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 // La tarjeta inteligente vive en components/admin/TarjetaInteligente.jsx desde el 13 dic 2026: la usan este panel y
@@ -459,6 +460,8 @@ const DashboardHome = () => {
         activeClientsCount: 0,
         inactiveClientsCount: 0,
         totalSavings: 0,
+        ahorrosMensualesSinUtilidades: null,
+        aportesSinUtilidades: null,
         carteraActiva: 0,
         carteraDia: 0,
         carteraDiaCount: 0,
@@ -541,6 +544,8 @@ const DashboardHome = () => {
                     activeClientsCount: res.data.activeClientsCount || 0,
                     inactiveClientsCount: res.data.inactiveClientsCount || 0,
                     totalSavings: res.data.totalSavings || 0,
+                    ahorrosMensualesSinUtilidades: res.data.ahorrosMensualesSinUtilidades ?? null,
+                    aportesSinUtilidades: res.data.aportesSinUtilidades ?? null,
                     carteraActiva: res.data.carteraActiva || 0,
                     carteraDia: res.data.carteraDia || 0,
                     carteraDiaCount: res.data.carteraDiaCount || 0,
@@ -1261,16 +1266,16 @@ const DashboardHome = () => {
                     />
                     <StatCard
                         title="Ahorros Mensuales"
-                        value={loading ? '...' : `${pesos(stats?.totalSavings || 0)}`}
-                        description={`${textoPct(pct(stats?.totalSavings, stats?.totalAhorradoGeneral), 0)} del patrimonio · ${etiquetaSociosAhorro} · todos los años`}
+                        value={loading ? '...' : `${pesos(ahorrosMensualesBase(stats))}`}
+                        description={`${textoPct(pct(ahorrosMensualesBase(stats), patrimonioBase(stats)), 0)} del patrimonio · ${etiquetaSociosAhorro} · todos los años`}
                         icon={PiggyBank}
                         color={COLOR_CONCEPTO.ahorro.texto}
                         onClick={abrirTarjeta('ahorros', 'Ahorros Mensuales por socio', 'Lo ahorrado por cada socio, todos los años', PiggyBank, '/admin/savings/list', { type: 'Mensual' })}
                     />
                     <StatCard
                         title="Base Patrimonial"
-                        value={loading ? '...' : `${pesos(stats?.totalInitialContributions || 0)}`}
-                        description={`Aportes iniciales · ${textoPct(pct(stats?.totalInitialContributions, stats?.totalAhorradoGeneral), 0)} del patrimonio · todos los años`}
+                        value={loading ? '...' : `${pesos(aportesBase(stats))}`}
+                        description={`Aportes iniciales · ${textoPct(pct(aportesBase(stats), patrimonioBase(stats)), 0)} del patrimonio · todos los años`}
                         icon={Database}
                         color={COLOR_CONCEPTO.aporte.texto}
                         onClick={abrirTarjeta('aportes', 'Base Patrimonial por socio', 'Aportes iniciales de cada socio, todos los años', Database, '/admin/contributions/initial-list')}

@@ -26,7 +26,7 @@ import { pesos } from '../../utils/pesos';
 import DetalleTarjetaModal from '../../components/admin/DetalleTarjetaModal';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 import { disponibleTotal, retenidoReparto } from '../../utils/disponible';
-import { patrimonioBase, notaRepartoEnPatrimonio } from '../../utils/patrimonio';
+import { patrimonioBase, notaRepartoEnPatrimonio, ahorrosMensualesBase, aportesBase } from '../../utils/patrimonio';
 
 const fmt = pesos;
 const fmtCorto = pesos;
@@ -738,9 +738,9 @@ const ExecutivePanelPage = () => {
                             <DetailCard title="Socios del Fondo" value={stats.clientsCount || 0}
                                 sub={`${stats.activeClientsCount || 0} activos · ${stats.inactiveClientsCount || 0} inactivos`} icon={Users} tone="info"
                                 onClick={abrirDetalle('socios', 'Socios del Fondo', 'Todos los socios del fondo', Users, '/admin/clients/list')} />
-                            <DetailCard title="Ahorros Mensuales" value={fmt(stats.totalSavings)} sub="Abonos acumulados · activos" icon={PiggyBank} tone="ok"
+                            <DetailCard title="Ahorros Mensuales" value={fmt(ahorrosMensualesBase(stats))} sub="Abonos acumulados · activos" icon={PiggyBank} tone="ok"
                                 onClick={abrirDetalle('ahorros', 'Ahorros Mensuales por socio', 'Lo ahorrado por cada socio activo, todos los años', PiggyBank, '/admin/savings/list')} />
-                            <DetailCard title="Base Patrimonial" value={fmt(stats.totalInitialContributions)} sub="Aportes iniciales" icon={Database} tone="gold"
+                            <DetailCard title="Base Patrimonial" value={fmt(aportesBase(stats))} sub="Aportes iniciales" icon={Database} tone="gold"
                                 onClick={abrirDetalle('aportes', 'Base Patrimonial por socio', 'Aportes iniciales de cada socio activo', Database, '/admin/contributions/initial-list')} />
                             <DetailCard title="Patrimonio de Socios" value={fmt(patrimonioBase(stats))} sub={notaRepartoEnPatrimonio(stats) ? `Ahorros + aportes · ${notaRepartoEnPatrimonio(stats)}` : 'Ahorros + aportes'} icon={Landmark} tone="ok"
                                 onClick={goToAdmin('/admin/savings/list')} />

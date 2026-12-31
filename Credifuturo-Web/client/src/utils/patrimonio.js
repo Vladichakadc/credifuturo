@@ -35,3 +35,18 @@ export function notaAhorroConReparto(stats) {
     if (!(Math.abs(r) >= 1)) return null;
     return `incluye ${pesos(r)} de utilidades ya repartidas`;
 }
+
+/**
+ * «Ahorros mensuales» y «Base patrimonial» SIN lo repartido (31 dic 2026). La distribución y la penalización descontada son
+ * líneas de ahorro mensual y el aporte anual es de tipo «Aporte Inicial», así que `totalSavings` y `totalInitialContributions`
+ * las traen dentro: al repartir, las dos tarjetas subían mientras el patrimonio no, y la utilidad se veía dos veces (como
+ * ganancia y dentro de esas tarjetas). Estas dos cifras suman exactamente el patrimonio que se muestra.
+ */
+export function ahorrosMensualesBase(stats) {
+    if (stats?.ahorrosMensualesSinUtilidades == null) return num(stats?.totalSavings); // servidor viejo
+    return num(stats.ahorrosMensualesSinUtilidades);
+}
+export function aportesBase(stats) {
+    if (stats?.aportesSinUtilidades == null) return num(stats?.totalInitialContributions);
+    return num(stats.aportesSinUtilidades);
+}

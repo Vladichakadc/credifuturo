@@ -84,6 +84,25 @@ const entrar = async (cedula) => {
     comprobar('la devolución baja la caja en 100.000', c.saldoEnBanco === h.saldoEnBanco - 100000, `${h.saldoEnBanco} → ${c.saldoEnBanco}`);
     comprobar('y no se cuenta como distribución', c.distribucionesNoEfectivo === 150000, String(c.distribucionesNoEfectivo));
 
+    console.log('\n══ LAS TARJETAS DE AHORRO/APORTES NO CUENTAN LO REPARTIDO (ya es ganancia) ══');
+    const anioRep = hoy.slice(0, 4);
+    await fila({ externalId: 'AA1', type: 'Aporte Inicial', status: 'Aporte Anual', amount: 50000, valorAhorrado: 50000, origen: 'AjusteGanancias', numeroTransaccion: `AJUSTE-${anioRep}` });
+    await fila({ externalId: 'DP1', status: 'Descuento Total Anual Penalizacion', amount: -10000, valorAhorrado: -10000, origen: 'PenalizacionReparto', numeroTransaccion: `PENALIZACION-${anioRep}` });
+    const d = await stats();
+    // Mensual: 1.000.000 + 150.000 (Repartir) + 70.000 (histórica) − 100.000 (devolución) − 10.000 (penalización) ; Aporte: 50.000 anual.
+    comprobar('«Ahorros mensuales» sin reparto: no incluye 150.000 de Repartir ni los −10.000 de la penalización',
+        d.ahorrosMensualesSinUtilidades === d.totalSavings - 150000 - 70000 + 10000, `${d.ahorrosMensualesSinUtilidades} vs bruto ${d.totalSavings}`);
+    comprobar('«Base patrimonial» sin reparto: el aporte anual de 50.000 no cuenta', d.aportesSinUtilidades === d.totalInitialContributions - 50000, `${d.aportesSinUtilidades} vs ${d.totalInitialContributions}`);
+    comprobar('las dos tarjetas suman EXACTAMENTE el patrimonio mostrado', d.ahorrosMensualesSinUtilidades + d.aportesSinUtilidades === d.patrimonioSinUtilidades,
+        `${d.ahorrosMensualesSinUtilidades} + ${d.aportesSinUtilidades} ≠ ${d.patrimonioSinUtilidades}`);
+    comprobar('el ahorro real (suma) no se toca', d.totalAhorradoGeneral === d.totalSavings + d.totalInitialContributions, String(d.totalAhorradoGeneral));
+    const dv = (t) => fetch(`${BASE}/admin/dashboard-stats/detalle-socios?tarjeta=${t}`, { headers: H }).then(r => r.json());
+    const dAh = await dv('ahorros'), dAp = await dv('aportes');
+    comprobar('la ventana por socio de «Ahorros mensuales» suma lo que la tarjeta', dAh.total === d.ahorrosMensualesSinUtilidades, `${dAh.total} vs ${d.ahorrosMensualesSinUtilidades}`);
+    comprobar('la ventana por socio de «Base patrimonial» suma lo que la tarjeta', dAp.total === d.aportesSinUtilidades, `${dAp.total} vs ${d.aportesSinUtilidades}`);
+    const ana1 = await fetch(`${BASE}/admin/dashboard-stats/detalle-socios?tarjeta=ahorros&clientId=2`, { headers: H }).then(r => r.json());
+    comprobar('el detalle del socio tampoco lista el reparto', (ana1.movimientos || []).length > 0 && ana1.movimientos.every(m => !/istribuc|escuento total/i.test(m.estado)), JSON.stringify((ana1.movimientos || []).map(m => m.idVm)));
+
     console.log(`\n${fallos ? '✗' : '✓'} ${ok} comprobaciones correctas · ${fallos} fallidas`);
     try { fs.unlinkSync(RUTA); } catch { /* en uso */ }
     process.exit(fallos ? 1 : 0);
