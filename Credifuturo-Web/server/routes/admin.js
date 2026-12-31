@@ -10010,6 +10010,8 @@ module.exports = router;
 // Reutilizada por el cron de snapshots de score en server.js
 module.exports.getLoanCapacityAnalysis = getLoanCapacityAnalysis;
 module.exports.JUNTA_CEDULAS = JUNTA_CEDULAS;
+// La usa services/recordatoriosMora.js para leer la fecha máxima de cada cuota con la misma corrección día/mes.
+module.exports.safeParseDateAdmin = safeParseDateAdmin;
 // La usa server.js al arrancar, después de listen(): ver "El Buzón de
 // Propuestas arranca vacío" allí.
 module.exports.sembrarPropuestasOcultas = sembrarPropuestasOcultas;

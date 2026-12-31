@@ -231,8 +231,35 @@ async function enviarSoporteRegistro(datos) {
     });
 }
 
+// Recordatorio de pago (ahorro o cuota): el mismo texto de la campana, en el correo del socio.
+async function sendRecordatorioPago(socio, { title, message }) {
+    if (!correoConfigurado() || !tieneCorreoReal(socio.email)) return;
+    const nombre = socio.name || 'socio';
+    await enviarCorreo({
+        to: socio.email,
+        subject: title,
+        html: `
+            <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+                <div style="background:#166534;padding:20px 24px;">
+                    <p style="color:#bbf7d0;margin:0 0 4px;font-size:12px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;">Recordatorio de pago</p>
+                    <h2 style="color:#fff;margin:0;font-size:20px;">${title}</h2>
+                </div>
+                <div style="padding:24px;">
+                    <p style="color:#374151;margin:0 0 12px;line-height:1.6;">Hola, ${nombre}.</p>
+                    <p style="color:#374151;margin:0 0 16px;line-height:1.6;">${message}</p>
+                    <p style="color:#6b7280;margin:0;font-size:13px;line-height:1.5;">Si ya pagaste, ignora este mensaje: el pago puede tardar en quedar registrado.</p>
+                </div>
+                <div style="padding:12px 24px;background:#f9fafb;border-top:1px solid #f3f4f6;font-size:12px;color:#9ca3af;">
+                    Fondo Familiar Credifuturo · Este es un mensaje automático del sistema.
+                </div>
+            </div>
+        `
+    });
+}
+
 module.exports = {
     ADMIN_EMAIL,
+    sendRecordatorioPago,
     tieneCorreoReal,
     sendResetCode,
     enviarSoporteRegistro,

@@ -698,6 +698,14 @@ Vladi pidió llevar «Resumen Total Socio» (que solo tenía el administrador) a
 - **`mio` solo cambia de dónde salen los datos.** Lee `/admin/my/profile|savings|initial-contributions|loans|payments|loan-capacity` (siempre del socio de la sesión), no pide la lista de socios, no muestra el selector y quita la columna Soporte (su enlace es del admin; el socio descarga el suyo desde Mi extracto). Sin `mio` todo corre como antes: `ResumenSociosPage` y la ficha del admin no cambian. Una prueba exige que cada llamada del admin siga detrás de `mio ? /my/… : /admin/…`.
 - `/dashboard/cuenta` redirige a `/dashboard?vista=extracto`; el menú lateral abre «Mi Ficha» y «Mi Extracto» (Ahorros). Pruebas: `server/tests/miPanelVistas.test.js`.
 
+### Recordatorios de pago (`services/recordatoriosMora.js`, 31 dic 2026)
+Vladi: desde el 1 de enero de 2027 la mora cuesta $1.500 por día —ahorro mensual desde el día 11, cuota de préstamo desde el día siguiente a su fecha máxima—. La regla ya estaba en `moraAhorro.js`/`moraPrestamo.js`; lo nuevo es **avisar antes de cobrar**.
+- **Tres momentos por obligación, cada uno una sola vez:** `previo` (5 a 1 días antes), `ultimo` (el día del vencimiento) y `mora` (1.º a 3.er día de atraso, con lo acumulado). Pasado el 3.er día no se insiste: el socio ya está en mora y la ve en su panel. Campana siempre (`type: recordatorio_pago`); correo solo en `previo` y `mora`, y solo a socios con correo real.
+- **El importe sale de las funciones que cobran** (`valorMoraAhorro`, `recargoCuota`), nunca de una segunda cuenta. Si el primer día de mora cae antes de la vigencia el aviso no promete recargo (o dice $1.000 en el ahorro).
+- **Quién recibe:** socios `Activo` (rol user/admin). El ahorro no se avisa a quien ya consignó el mes (una fila de concepto —distribución, devolución— no cubre) ni al socio nuevo en su mes de gracia (misma regla que `calcularMoraAhorros`). Las cuotas: solo préstamos vivos, sin `Pago` ni prepago, con la fecha máxima leída por `safeParseDateAdmin` (exportada de `admin.js`) para corregir el `YYYY-DD-MM` de las importadas.
+- **Idempotente y a lo sumo una vez:** lo avisado queda en `AppSettings` `recordatorios.enviados` (`socio|obligación|etapa → fecha`, podado a 120 días) y se anota **antes** de enviar. Corre a las 8:00 AM Bogotá y 90 s después de arrancar (después de `listen()`, sin lanzar).
+- Pruebas: `server/tests/recordatoriosMora.test.js` (núcleo puro) y `node server/pruebas_recordatorios.js` (11, base temporal: dedupe, etapas, cuota importada con fecha invertida, inactivo y préstamo cancelado).
+
 ### Print clipping in DashboardLayout
 `DashboardLayout`'s content div has `overflow-x-hidden`, which creates a scroll container that clips all descendant content in print mode (a known browser behavior). Any page that needs full print output must include `* { overflow: visible !important; max-height: none !important; }` in its `@media print` CSS block.
 

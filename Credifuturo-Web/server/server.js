@@ -672,6 +672,16 @@ sequelize.sync().then(async () => {
         };
         cron.schedule('0 50 20 * * *', runTasasSocio, { scheduled: true, timezone: 'America/Bogota' });
         setTimeout(runTasasSocio, 70000);
+        // ── Recordatorios de pago (ahorro mensual y cuotas de préstamo) ───────────
+        // La mora cuesta $1.500 por día desde el 1 de enero de 2027; el socio se entera ANTES, no al cobrarla.
+        // 8:00 AM Colombia y una pasada al arrancar; idempotente (lo ya avisado queda anotado), así que repetir no duplica.
+        // Después de listen() y sin lanzar, como todo lo que escribe al arrancar.
+        const runRecordatorios = () => {
+            require('./services/recordatoriosMora').recordar().catch(e => console.error('[RECORDATORIOS] Error:', e.message));
+        };
+        cron.schedule('0 0 8 * * *', runRecordatorios, { scheduled: true, timezone: 'America/Bogota' });
+        setTimeout(runRecordatorios, 90000);
+        console.log('[CRON] 🔔 Recordatorios de pago a las 8:00 AM (hora Colombia) y al arranque.');
         // Una sola vez: retira los avisos de tasa que se contradijeron el 2-dic-2026 (con copia). Después de la pasada de tasas.
         setTimeout(() => require('./services/limpiezaAvisosTasa').limpiarAvisosDeTasa(), 100000);
         // Una sola vez: la subgerente y la tesorera pasan a administradoras (pedido de Vladi, 14-dic-2026).
