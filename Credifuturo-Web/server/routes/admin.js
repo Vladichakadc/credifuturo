@@ -8986,6 +8986,12 @@ router.get('/year-comparison', async (req, res) => {
 // Regla de gobernanza de gráficas: las devoluciones (meses negativos) se
 // muestran, no se filtran. Serie por mes acreditado (mesAbonado/anioAbonado),
 // a nivel fondo o por socio (?clientId=). Neto = valorAhorrado; bruto = amount.
+// Lo que el fondo mueve entre «utilidades por distribuir» y el ahorro del socio (reparto, penalización descontada, ajuste)
+// NO es plata que el socio consignó ni retiró: contarlo como «abono» o «retiro» infla diciembre con la utilidad del año,
+// que ya era de los socios. Se separa en su propia columna (`utilidades`); `neto` y `bruto` lo siguen incluyendo porque
+// el patrimonio sí lo suma. Cubre las líneas de «Repartir»/ajustes y las distribuciones históricas importadas.
+const SQL_ES_UTILIDAD = `(COALESCE(origen,'') IN ('Repartir','PenalizacionReparto','AjusteGanancias') OR (LOWER(COALESCE(status,'')) LIKE '%distribuc%' AND LOWER(COALESCE(status,'')) NOT LIKE '%devoluc%') OR LOWER(COALESCE(status,'')) LIKE '%descuento total anual%')`;
+
 router.get('/savings-evolution', async (req, res) => {
     try {
         const sequelize = require('../config/database');
@@ -9016,8 +9022,9 @@ router.get('/savings-evolution', async (req, res) => {
         const [serieMensual, aportesRow] = await Promise.all([
             sequelize.query(`
                 SELECT anioAbonado anio, CAST(mesAbonado AS INTEGER) mes,
-                       ROUND(SUM(CASE WHEN amount >= 0 THEN amount ELSE 0 END)) abonos,
-                       ROUND(SUM(CASE WHEN amount < 0 THEN amount ELSE 0 END) - SUM(COALESCE(valorAPenalizar, 0))) retiros,
+                       ROUND(SUM(CASE WHEN amount >= 0 AND NOT (${SQL_ES_UTILIDAD}) THEN amount ELSE 0 END)) abonos,
+                       ROUND(SUM(CASE WHEN amount < 0 AND NOT (${SQL_ES_UTILIDAD}) THEN amount ELSE 0 END) - SUM(COALESCE(valorAPenalizar, 0))) retiros,
+                       ROUND(SUM(CASE WHEN ${SQL_ES_UTILIDAD} THEN amount ELSE 0 END)) utilidades,
                        ROUND(SUM(COALESCE(valorAhorrado, amount))) neto,
                        ROUND(SUM(amount)) bruto
                 FROM Savings

@@ -60,6 +60,11 @@ const entrar = async (cedula) => {
         b.totalAhorradoGeneral === a.totalAhorradoGeneral + 150000, `${a.totalAhorradoGeneral} → ${b.totalAhorradoGeneral}`);
     comprobar('antes de repartir no hay reparto dentro del patrimonio', a.repartoDelAnioEnPatrimonio === 0 && a.patrimonioAntesDelReparto === a.totalAhorradoGeneral,
         `${a.repartoDelAnioEnPatrimonio} / ${a.patrimonioAntesDelReparto}`);
+    const evo = await fetch(`${BASE}/admin/savings-evolution`, { headers: H }).then(r => r.json());
+    const sumaSerie = (k) => (evo.serieMensual || []).reduce((t, f) => t + (Number(f[k]) || 0), 0);
+    comprobar('la serie mensual NO cuenta el reparto como abono (solo lo que el socio consignó: 1.000.000)', sumaSerie('abonos') === 1000000, String(sumaSerie('abonos')));
+    comprobar('el reparto va en su propia columna «utilidades»: 150.000', sumaSerie('utilidades') === 150000, String(sumaSerie('utilidades')));
+    comprobar('el neto (patrimonio) sí lo incluye: 1.150.000', sumaSerie('neto') === 1150000, String(sumaSerie('neto')));
     comprobar('se informa lo que el reparto del año metió al patrimonio: 150.000', b.repartoDelAnioEnPatrimonio === 150000, String(b.repartoDelAnioEnPatrimonio));
     comprobar('el patrimonio ANTES del reparto no se mueve al repartir (la base sobre la que se ganó)',
         b.patrimonioAntesDelReparto === a.patrimonioAntesDelReparto, `${a.patrimonioAntesDelReparto} → ${b.patrimonioAntesDelReparto}`);
