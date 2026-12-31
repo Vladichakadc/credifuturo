@@ -1,13 +1,20 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import api from '../../config/api';
 import {
-    Users, PiggyBank, BarChart3, CheckCircle, CreditCard,
-    AlertTriangle, Database, TrendingUp, Landmark,
+    Users, PiggyBank, CheckCircle, CreditCard,
+    TrendingUp, Layers, ArrowLeftRight, ListChecks,
     ChevronRight, Loader2, RefreshCw, X, Search,
-    ShieldAlert, Download, Calendar, ChevronDown, Maximize2
+    Download, Calendar, ChevronDown, Maximize2
 } from 'lucide-react';
 import MultiSelect from '../../components/ui/MultiSelect';
-import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
+import BarraFiltros, { CampoBusqueda, contarFiltros } from '../../components/ui/BarraFiltros';
+import GraficoIngresos from '../../components/resumen/GraficoIngresos';
+import TablaIngresos from '../../components/resumen/TablaIngresos';
+import TarjetasSocio from '../../components/resumen/TarjetasSocio';
+import UtilidadesDelSocio from '../../components/resumen/UtilidadesDelSocio';
+import {
+    CONCEPTO, CONCEPTOS, SENTIDOS, conceptoDe, filtrarIngresos, repartosDelSocio, resumenIngresos, serieIngresos, tablaIngresos,
+} from '../../utils/ingresosSocio';
 import ChartExpandModal, { analyzeMonthlyTrend } from '../../components/ChartExpandModal';
 import { useUi } from '../../context/UiContext';
 import LoanCapacityWidget from '../../components/admin/LoanCapacityWidget';
@@ -20,53 +27,13 @@ import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TooltipGrafico, TablaDeDatos } 
 import { COLOR_MARCA, COLOR_CONCEPTO, TEMA_GRAFICO, ticksBonitos } from '../../utils/graficos';
 import { hoyISO } from '../../utils/fechas';
 import {
-    MESES_NOMBRE, netoDeAhorro, periodoDeAhorro, estadoDe, filtrarAhorros, crecimientoMismoTramo, tendenciaMensualSocio,
+    MESES_NOMBRE, netoDeAhorro, periodoDeAhorro, filtrarAhorros, crecimientoMismoTramo, tendenciaMensualSocio,
     aniosDeAhorros, resumenAhorros,
 } from '../../utils/gestionAhorros';
 import { useAniosFondo } from '../../utils/useAniosFondo';
 import { pesos, pesosOGuion } from '../../utils/pesos';
 
 // ─── Shared Components ───────────────────────────────────────────────────────
-
-const VerticalStatCard = ({ title, value, description, icon: Icon, color, bgColor, active, onClick, destacada }) => (
-    // Antes «Total Ahorrado» se pintaba con el morado de Nu, que en la app significa «dinero en Nu», no «total».
-    // Ahora la tarjeta principal (`destacada`) usa el verde de la marca y todas comparten el mismo sistema.
-    <button
-        type="button"
-        onClick={onClick}
-        aria-pressed={!!active}
-        className={`w-full text-left px-5 py-4 rounded-xl border-2 transition-all duration-200 group flex items-center gap-4 print:break-inside-avoid
-            ${active
-                ? 'border-brand-primary bg-brand-primary/5 shadow-md shadow-brand-primary/10'
-                : destacada
-                ? 'border-brand-primary/20 bg-brand-primary/[0.04] hover:border-brand-primary/40 hover:shadow-sm'
-                : 'border-gray-100 bg-white hover:border-brand-primary/30 hover:shadow-sm hover:bg-gray-50/80'
-            }`}
-    >
-        <div className={`shrink-0 w-11 h-11 rounded-xl flex items-center justify-center transition-colors
-            ${active || destacada ? 'bg-brand-primary/15' : bgColor || 'bg-gray-100'}`}>
-            <Icon className={`h-5 w-5 ${active || destacada ? 'text-brand-primary' : color}`} />
-        </div>
-        <div className="flex-1 min-w-0">
-            <p className={`text-[11px] font-semibold uppercase tracking-wide mb-0.5 ${active ? 'text-brand-primary' : 'text-gray-500'}`}>
-                {title}
-            </p>
-            <p className={`text-lg font-bold tabular-nums truncate leading-tight ${active || destacada ? 'text-brand-dark' : 'text-gray-800'}`}>
-                {value}
-            </p>
-            {description && (
-                <p className={`text-[11px] mt-0.5 truncate ${active ? 'text-brand-primary/80' : 'text-gray-500'}`}>
-                    {description}
-                </p>
-            )}
-        </div>
-        {onClick && (
-            <ChevronRight className={`h-4 w-4 shrink-0 transition-all duration-200
-                ${active ? 'text-brand-primary translate-x-0.5' : 'text-gray-300 group-hover:text-brand-primary/60'}`}
-            />
-        )}
-    </button>
-);
 
 const SocioSelect = ({ clients, selectedSocio, onSelect }) => {
     const [open, setOpen] = useState(false);
@@ -191,35 +158,45 @@ const SAVINGS_COLS = [
     { key: 'soporte',            label: 'Soporte',                minW: 100 },
 ];
 
-const APORTES_COLS = [
-    { key: 'externalId',        label: 'Id_AI',                  minW: 80  },
-    { key: 'clientCustomerId',  label: 'Customer_id',            minW: 100 },
-    { key: 'clientName',        label: 'Nombre',                 minW: 120 },
-    { key: 'clientSurname',     label: 'Apellido',               minW: 120 },
-    { key: 'status',            label: 'Estado',                 minW: 100 },
-    { key: 'date',              label: 'Fecha Pago',             minW: 110 },
-    { key: 'year',              label: 'Año',                    minW: 80  },
-    { key: 'month',             label: 'Mes',                    minW: 100 },
-    { key: 'amount',            label: 'Valor',                  minW: 120, isCur: true },
-    { key: 'itemQuantity',      label: 'Item_Quantity',          minW: 100 },
-    { key: 'banco',             label: 'Banco',                  minW: 120 },
-    { key: 'numeroTransaccion', label: '# Transacción',          minW: 130 },
-    { key: 'origen',            label: 'Desde Cuenta de Ahorros', minW: 180 },
-];
-
-const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg }) => {
+const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg, sinTitulo = false }) => {
     return (
         <>
             <div className="flex items-center justify-between mb-4 shrink-0">
                 <div>
-                    <h2 className="text-lg font-bold text-brand-primary flex items-center gap-2">
-                        <Icon className="h-5 w-5" /> {title}
-                    </h2>
+                    {!sinTitulo && (
+                        <h2 className="text-lg font-bold text-brand-primary flex items-center gap-2">
+                            <Icon className="h-5 w-5" /> {title}
+                        </h2>
+                    )}
                     <p className="text-xs text-gray-400 mt-0.5">Mostrando todos los registros ({data.length}) para el periodo seleccionado</p>
                 </div>
             </div>
             {loading ? <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-brand-primary/30" /></div> : data.length === 0 ? <div className="text-center py-16 text-gray-400">{emptyMsg || 'Sin registros para mostrar'}</div> : (
-                <div className="overflow-auto print:overflow-visible rounded-lg border border-gray-100 print:border-0 max-h-[500px] print:max-h-none">
+                <>
+                {/* Teléfono: una tarjeta por movimiento (una tabla de 16 columnas obliga a arrastrar en horizontal). */}
+                <ul className="sm:hidden print:hidden flex flex-col gap-2 max-h-[520px] overflow-y-auto" aria-label="Movimientos">
+                    {data.map((row, i) => {
+                        const n = netoDeAhorro(row);
+                        const c = CONCEPTO[conceptoDe(row)];
+                        return (
+                            <li key={row.id || i} className="rounded-xl border border-gray-100 bg-white p-3">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <p className="flex items-center gap-1.5 text-xs font-bold text-gray-800"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: c.color }} aria-hidden="true" />{c.etiqueta}</p>
+                                        <p className="mt-0.5 text-[11px] text-gray-500">{row.externalId || '—'} · {row.date || '—'}</p>
+                                    </div>
+                                    <p className={`shrink-0 text-sm font-black tabular-nums ${n < 0 ? 'text-red-600' : 'text-gray-900'}`}>{pesos(n)}</p>
+                                </div>
+                                {(parseInt(row.diasPenalizacion, 10) > 0 || row.banco) && (
+                                    <p className="mt-1 text-[11px] text-gray-500">
+                                        {parseInt(row.diasPenalizacion, 10) > 0 && <span className="font-semibold text-red-600">{row.diasPenalizacion} día(s) tarde · </span>}{row.banco || ''}
+                                    </p>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+                <div className="hidden sm:block print:block overflow-auto print:overflow-visible rounded-lg border border-gray-100 print:border-0 max-h-[500px] print:max-h-none">
                     <table className="text-xs border-collapse w-full" style={{ minWidth: `100%` }}>
                         <thead className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 text-left font-semibold text-gray-500 uppercase tracking-wide text-[10px]">
                             <tr>{SAVINGS_COLS.map(col => <th key={col.key} style={{ minWidth: col.minW }} className="px-3 py-2.5 whitespace-nowrap border-r border-gray-100 last:border-r-0">{col.label}</th>)}</tr>
@@ -228,6 +205,7 @@ const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg }) => {
                             {data.map((row, i) => {
                                 let rowClass = `transition-colors hover:bg-brand-primary/5 ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/60'}`;
                                 if (row.status === 'Distribucion Intereses Ahorros Mensuales') rowClass = 'transition-colors bg-brand-primary/10 hover:bg-brand-primary/20';
+                                else if (row.status === 'Aporte Anual') rowClass = 'transition-colors bg-cyan-50 hover:bg-cyan-100';
                                 else if (row.status === 'Descuento Total Anual Penalizacion') rowClass = 'transition-colors bg-amber-100 hover:bg-amber-200';
                                 else if (row.status?.trim() === 'Devolucion Total Intereses Ahorros Mensuales' || row.status?.includes('Devolucion Total Intereses')) rowClass = 'transition-colors bg-purple-100 hover:bg-purple-200';
 
@@ -243,7 +221,7 @@ const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg }) => {
                                                      </a>
                                                  ) : <span className="text-gray-300 italic text-xs">—</span>
                                              ) :
-                                             col.key === 'externalId' || col.key === 'clientCustomerId' ? <span className="font-semibold text-brand-primary">{fmtVal(row[col.key])}</span> : col.key === 'status' ? <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${row[col.key] === 'Abono' ? 'bg-green-100 text-green-700' : row[col.key] === 'Distribucion Intereses Ahorros Mensuales' ? 'bg-brand-primary/20 text-brand-dark' : row[col.key] === 'Descuento Total Anual Penalizacion' ? 'bg-amber-200 text-amber-900' : (row[col.key]?.trim() === 'Devolucion Total Intereses Ahorros Mensuales' || row[col.key]?.includes('Devolucion Total Intereses')) ? 'bg-purple-200 text-purple-900' : 'bg-amber-100 text-amber-700'}`}>{row[col.key] || '—'}</span> : <span className="text-gray-700">{fmtVal(row[col.key])}</span>}
+                                             col.key === 'externalId' || col.key === 'clientCustomerId' ? <span className="font-semibold text-brand-primary">{fmtVal(row[col.key])}</span> : col.key === 'status' ? <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${row[col.key] === 'Abono' ? 'bg-green-100 text-green-700' : row[col.key] === 'Distribucion Intereses Ahorros Mensuales' ? 'bg-brand-primary/20 text-brand-dark' : row[col.key] === 'Aporte Anual' ? 'bg-cyan-100 text-cyan-800' : row[col.key] === 'Descuento Total Anual Penalizacion' ? 'bg-amber-200 text-amber-900' : (row[col.key]?.trim() === 'Devolucion Total Intereses Ahorros Mensuales' || row[col.key]?.includes('Devolucion Total Intereses')) ? 'bg-purple-200 text-purple-900' : 'bg-amber-100 text-amber-700'}`}>{row[col.key] || '—'}</span> : <span className="text-gray-700">{fmtVal(row[col.key])}</span>}
                                         </td>
                                     ))}
                                 </tr>
@@ -252,39 +230,7 @@ const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg }) => {
                         </tbody>
                     </table>
                 </div>
-            )}
-        </>
-    );
-};
-
-const AportesDetail = ({ data, loading }) => {
-    return (
-        <>
-            <div className="flex items-center justify-between mb-4 shrink-0">
-                <div>
-                    <h2 className="text-lg font-bold text-brand-primary flex items-center gap-2"><Database className="h-5 w-5" /> Total Aportes Iniciales</h2>
-                    <p className="text-xs text-gray-400 mt-0.5">{data.length} registros · aportes iniciales detectados</p>
-                </div>
-            </div>
-            {loading ? <div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-brand-primary/30" /></div> : data.length === 0 ? <div className="text-center py-16 text-gray-400">Sin aportes iniciales para este socio</div> : (
-                <div className="overflow-auto print:overflow-visible rounded-lg border border-gray-100 print:border-0 max-h-[500px] print:max-h-none">
-                    <table className="text-xs border-collapse w-full" style={{ minWidth: `100%` }}>
-                        <thead className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 text-left font-semibold text-gray-500 uppercase tracking-wide text-[10px]">
-                            <tr>{APORTES_COLS.map(col => <th key={col.key} style={{ minWidth: col.minW }} className="px-3 py-2.5 whitespace-nowrap border-r border-gray-100 last:border-r-0">{col.label}</th>)}</tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-50">
-                            {data.map((row, i) => (
-                                <tr key={row.id || i} className={`transition-colors hover:bg-brand-primary/5 ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/60'}`}>
-                                    {APORTES_COLS.map(col => (
-                                        <td key={col.key} style={{ minWidth: col.minW }} className="px-3 py-2 whitespace-nowrap border-r border-gray-50 last:border-r-0">
-                                            {col.isCur ? <span className="font-medium text-gray-800 tabular-nums">{fmtCur(row[col.key])}</span> : col.key === 'externalId' || col.key === 'clientCustomerId' ? <span className="font-semibold text-brand-primary">{fmtVal(row[col.key])}</span> : col.key === 'status' ? <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${row[col.key] === 'Abono' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>{row[col.key] || '—'}</span> : <span className="text-gray-700">{fmtVal(row[col.key])}</span>}
-                                        </td>
-                                    ))}
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                </>
             )}
         </>
     );
@@ -407,7 +353,8 @@ const DefaultDetail = () => (
 
 const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
     const { toast } = useUi();
-    const [activeCard, setActiveCard] = useState(null);
+    const [detalleAbierto, setDetalleAbierto] = useState(true);
+    const [soloPenalizadas, setSoloPenalizadas] = useState(false);
     const [loading, setLoading] = useState(false);
     // Años marcados (selección múltiple); [] = todos (components/ui/MultiSelect). `selectedYear` queda como la lectura
     // «un año o Todos» que entienden el gráfico de tendencia y su análisis; con varios años marcados se les pasa 'Todos'
@@ -425,7 +372,9 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
     // Filtros nuevos (15 dic 2026), también de selección múltiple: mes y estado de la cuota. Todos los filtros miran
     // el PERIODO DE LA CUOTA (anioAbonado/mesAbonado), no la fecha de consignación: así coinciden con Gestión de Ahorros.
     const [selectedMonths, setSelectedMonths] = useState([]);
-    const [selectedEstados, setSelectedEstados] = useState([]);
+    const [selectedConceptos, setSelectedConceptos] = useState([]);
+    const [selectedSentidos, setSelectedSentidos] = useState([]);
+    const [busqueda, setBusqueda] = useState('');
     
     // Partner Selection
     const [clients, setClients] = useState([]);
@@ -448,8 +397,6 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
     // Año en curso por el reloj de Bogotá (antes salía del reloj del equipo).
     const hoy = hoyISO();
     const currentYear = Number(hoy.slice(0, 4));
-
-    const fmt = pesos;
 
     // Load initial client list (skip if socio is locked)
     useEffect(() => {
@@ -508,8 +455,10 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
         setShowSocioList(false);
         setSelectedYears([]);
         setSelectedMonths([]);
-        setSelectedEstados([]);
-        setActiveCard('savings');
+        setSelectedConceptos([]);
+        setSelectedSentidos([]);
+        setBusqueda('');
+        setSoloPenalizadas(false);
         fetchData(socio.cedula);
         if (onSocioChange) onSocioChange(socio);
 
@@ -561,10 +510,13 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
         return fullName.includes(search) || (c.cedula && c.cedula.includes(search));
     });
 
-    // Filtros activos. Año, mes y estado miran el periodo de la cuota; el gráfico de tendencia omite el filtro de mes
-    // (lo atenúa en vez de recortarlo) para que se vea el año completo.
-    const filtros = React.useMemo(() => ({ anios: selectedYears, meses: selectedMonths, estados: selectedEstados }),
-        [selectedYears, selectedMonths, selectedEstados]);
+    // Filtros activos. Año y mes miran el periodo de la cuota; concepto y sentido (entra / sale) clasifican cada movimiento
+    // (utils/ingresosSocio.js). Todo —tarjetas, gráfico, tabla y detalle— sale de las MISMAS filas filtradas. El gráfico
+    // de tendencia omite el filtro de mes (lo atenúa en vez de recortarlo) para que se vea el año completo.
+    const filtros = React.useMemo(() => ({ anios: selectedYears, meses: selectedMonths, conceptos: selectedConceptos, sentidos: selectedSentidos, busqueda }),
+        [selectedYears, selectedMonths, selectedConceptos, selectedSentidos, busqueda]);
+    const todas = React.useMemo(() => [...rawSavings, ...rawAportes], [rawSavings, rawAportes]);
+    const nombreDe = React.useCallback((r) => `${r.numeroTransaccion || ''} ${r.banco || ''} ${r.status || ''}`, []);
     const ordenarAhorros = (arr) => arr.sort((a, b) => {
         const dateA = a.date ? new Date(a.date).getTime() : 0;
         const dateB = b.date ? new Date(b.date).getTime() : 0;
@@ -573,58 +525,47 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
         if ((pb.anio || 0) !== (pa.anio || 0)) return (pb.anio || 0) - (pa.anio || 0);
         return (pb.mes || 0) - (pa.mes || 0);
     });
-    const filteredSavings = React.useMemo(() => ordenarAhorros(filtrarAhorros(rawSavings, filtros)), [rawSavings, filtros]);
-    const filteredAportes = React.useMemo(() => filtrarAhorros(rawAportes, filtros), [rawAportes, filtros]);
-    const estadosDisponibles = React.useMemo(() => {
-        const m = new Map();
-        [...rawSavings, ...rawAportes].forEach(r => { const e = estadoDe(r); m.set(e, (m.get(e) || 0) + 1); });
-        return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([e, n]) => ({ value: e, label: e, hint: `${n}` }));
-    }, [rawSavings, rawAportes]);
-    const filtrosActivos = contarFiltros(selectedYears, selectedMonths, selectedEstados);
-    const limpiarFiltros = () => { setSelectedYears([]); setSelectedMonths([]); setSelectedEstados([]); };
+    const filtradas = React.useMemo(() => ordenarAhorros([...filtrarIngresos(todas, filtros, { nombreDe })]), [todas, filtros, nombreDe]);
+    const tabla = React.useMemo(() => tablaIngresos(filtradas), [filtradas]);
+    const serie = React.useMemo(() => serieIngresos(filtrarIngresos(todas, filtros, { omitir: ['anios', 'meses'], nombreDe }),
+        { anios: selectedYears, meses: selectedMonths }, hoy), [todas, filtros, nombreDe, selectedYears, selectedMonths, hoy]);
+    // La utilidad de un reparto se arma con TODAS sus líneas: el aporte anual de la utilidad 2026 está acreditado a 2027,
+    // y con el año 2026 marcado quedaría fuera. Por eso estas filas no se recortan por año, mes, concepto ni sentido.
+    const repartos = React.useMemo(() => repartosDelSocio(filtrarIngresos(todas, filtros, { omitir: ['anios', 'meses', 'conceptos', 'sentidos'], nombreDe }))
+        .filter(r => !selectedYears.length || selectedYears.includes(String(r.anio))), [todas, filtros, nombreDe, selectedYears]);
+    const resumen = React.useMemo(() => ({ ...resumenIngresos(filtradas), repartos, ultimoReparto: repartos.length ? repartos[repartos.length - 1] : null }), [filtradas, repartos]);
+    const conceptosDisponibles = React.useMemo(() => CONCEPTOS.map(c => ({
+        value: c.id, label: c.etiqueta, hint: `${todas.filter(r => conceptoDe(r) === c.id).length}`,
+    })).filter(o => o.hint !== '0'), [todas]);
+    const hayFiltroBusqueda = busqueda.trim().length > 0;
+    const filtrosActivos = contarFiltros(selectedYears, selectedMonths, selectedConceptos, selectedSentidos, hayFiltroBusqueda ? busqueda : '') + (soloPenalizadas ? 1 : 0);
+    const limpiarFiltros = () => { setSelectedYears([]); setSelectedMonths([]); setSelectedConceptos([]); setSelectedSentidos([]); setBusqueda(''); setSoloPenalizadas(false); };
     const alternarMes = (m) => { if (!m) return; setSelectedMonths(prev => prev.map(Number).includes(Number(m)) ? prev.filter(x => Number(x) !== Number(m)) : [...prev, String(m)]); };
+    const alternarAnio = (a) => { if (!a) return; setSelectedYears(prev => prev.map(String).includes(String(a)) ? prev.filter(x => String(x) !== String(a)) : [...prev, String(a)]); };
+    // Tocar una celda, un concepto o un año de la tabla marca esos filtros (y tocarlo de nuevo los quita).
+    const alSeleccionar = ({ concepto, anio }) => {
+        if (concepto && anio) {
+            const yaEsta = selectedConceptos.length === 1 && selectedConceptos[0] === concepto && selectedYears.length === 1 && selectedYears[0] === String(anio);
+            setSelectedConceptos(yaEsta ? [] : [concepto]); setSelectedYears(yaEsta ? [] : [String(anio)]);
+        } else if (concepto) {
+            setSelectedConceptos(selectedConceptos.length === 1 && selectedConceptos[0] === concepto ? [] : [concepto]);
+        } else if (anio) alternarAnio(anio);
+        setDetalleAbierto(true);
+    };
+    const alTocarBarra = (b) => { if (b?.mes) alternarMes(b.mes); else if (b?.anio) alternarAnio(b.anio); };
 
     const userStats = React.useMemo(() => {
-        // Sumas en NETO (lo que de verdad queda ahorrado: valorAhorrado, o bruto menos penalidad si falta).
-        // Antes se tomaba `valorAhorrado || amount`, que con un neto de 0 tomaba el bruto.
-        const sumNeto = (arr) => arr.reduce((acc, s) => acc + netoDeAhorro(s), 0);
-        const totalSavings = sumNeto(filteredSavings);
-        const totalInitialContributions = sumNeto(filteredAportes);
-        // Cada estado suma el neto de SUS filas. Antes sumaba el bruto y metía todas las penalidades en un estado
-        // inventado «Descuento Total Anual Penalizacion», que además juntaba filas de otros estados en su detalle.
-        const statusMap = {};
-        [...filteredSavings, ...filteredAportes].forEach(item => {
-            const st = estadoDe(item);
-            statusMap[st] = (statusMap[st] || 0) + netoDeAhorro(item);
-        });
-        // Penalidades: siguen los filtros. Sin filtros, todo el historial (antes miraba en silencio solo el año del equipo).
-        let totalDiasPenalizacion = 0;
-        let totalValorPenalizarAnual = 0;
-        filteredSavings.forEach(s => {
-            totalDiasPenalizacion += parseInt(s.diasPenalizacion || 0, 10) || 0;
-            totalValorPenalizarAnual += Math.max(0, parseFloat(s.valorAPenalizar || 0) || 0);
-        });
+        // Penalidades: siguen los filtros. Sin filtros, todo el historial.
         // Tendencia: filtra y agrupa por el MISMO campo (periodo de la cuota). Antes filtraba por `year` y agrupaba por
         // `anioAbonado`, así una cuota de dic. pagada en enero caía en un año que el filtro no mostraba.
         const filasTendencia = filtrarAhorros(rawSavings, filtros, { omitir: ['meses'] });
         const monthlyTrend = tendenciaMensualSocio(filasTendencia, availableYears);
-        const resumen = resumenAhorros(filteredSavings);
+        // El promedio y el crecimiento miden el ahorro mensual: no se mueven con el filtro de concepto ni de movimiento.
+        const rs = resumenAhorros(filtrarIngresos(rawSavings, filtros, { omitir: ['conceptos', 'sentidos'], nombreDe }));
         const crecimiento = crecimientoMismoTramo(filtrarAhorros(rawSavings, filtros, { omitir: ['anios'] }), hoy,
             selectedYears.length ? Math.max(...selectedYears.map(Number)) : null);
-
-        return {
-            totalSavings,
-            totalInitialContributions,
-            totalAhorradoGeneral: totalSavings + totalInitialContributions,
-            monthlyTrend,
-            statusMap,
-            totalDiasPenalizacion,
-            totalValorPenalizarAnual,
-            promedioMensual: resumen.promedioMensual,
-            mesesConAhorro: resumen.mesesConAhorro,
-            crecimiento,
-        };
-    }, [filteredSavings, filteredAportes, rawSavings, filtros, availableYears, selectedYears, hoy]);
+        return { monthlyTrend, promedioMensual: rs.promedioMensual, mesesConAhorro: rs.mesesConAhorro, crecimiento };
+    }, [rawSavings, filtros, nombreDe, availableYears, selectedYears, hoy]);
 
     // Años que dibuja el gráfico cuando se mira «Todos»: todos, o solo los marcados si son varios.
     const aniosGrafico = React.useMemo(
@@ -657,80 +598,13 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
         textoAnios,
         selectedMonths.length ? [...selectedMonths].map(Number).sort((a, b) => a - b).map(m => MESES_NOMBRE[m - 1]?.slice(0, 3)).join(', ') : null,
     ].filter(Boolean).join(' · ') || 'Todo el historial';
-    const cre = userStats.crecimiento;
-    const cards = [
-        { id: 'totalAhorrado', title: 'Total Ahorrado', value: loading ? '…' : fmt(userStats.totalAhorradoGeneral), description: `Cuotas + aportes · ${periodoTxt}`, icon: PiggyBank, color: 'text-brand-primary', bgColor: 'bg-brand-primary/10', destacada: true },
-        { id: 'savings', title: 'Capital Ahorrado', value: loading ? '…' : fmt(userStats.totalSavings), description: 'Cuotas mensuales, neto', icon: PiggyBank, color: 'text-emerald-600', bgColor: 'bg-emerald-50', panel: 'savings' },
-        { id: 'aportes', title: 'Total Aportes Iniciales', value: loading ? '…' : fmt(userStats.totalInitialContributions), icon: Database, color: 'text-amber-600', bgColor: 'bg-amber-50', panel: 'aportes' },
-        { id: 'promedioMensual', title: 'Promedio mensual', value: loading ? '…' : fmt(userStats.promedioMensual), description: `${userStats.mesesConAhorro} mes(es) con ahorro`, icon: BarChart3, color: 'text-sky-700', bgColor: 'bg-sky-50' },
-        { id: 'crecimiento', title: `Crecimiento ${cre.anio} vs ${cre.anioPrevio}`, value: loading ? '…' : (cre.pct === null ? 'Sin base' : `${cre.pct >= 0 ? '+' : ''}${cre.pct.toFixed(1)} %`), description: cre.pct === null ? `Sin ahorro en ${cre.anioPrevio} para comparar` : `Mismo tramo: ${cre.tramo}`, icon: TrendingUp, color: cre.pct !== null && cre.pct < 0 ? 'text-rose-600' : 'text-emerald-600', bgColor: cre.pct !== null && cre.pct < 0 ? 'bg-rose-50' : 'bg-emerald-50' },
-        { id: 'penalizacion', title: 'Penalización', value: loading ? '…' : fmt(userStats.totalValorPenalizarAnual), description: `${userStats.totalDiasPenalizacion} días de mora · ${periodoTxt}`, icon: ShieldAlert, color: 'text-rose-600', bgColor: 'bg-rose-50', panel: 'penalizacion' },
-    ];
 
-    const statusCards = Object.keys(userStats.statusMap || {}).filter(n => n !== 'Activo' && n !== 'Abono').map(stName => {
-        let style = { icon: AlertTriangle, color: 'text-slate-500', bgColor: 'bg-slate-50' };
-        if (stName === 'Abono') style = { icon: CheckCircle, color: 'text-emerald-600', bgColor: 'bg-emerald-50' };
-        else if (stName === 'Distribucion Intereses Ahorros Mensuales') style = { icon: Landmark, color: 'text-amber-700', bgColor: 'bg-amber-50' };
-        return { 
-            id: `status-${stName}`,
-            panel: `status-${stName}`,
-            title: stName, 
-            value: fmt(userStats.statusMap[stName]), 
-            description: `Neto · ${periodoTxt}`,
-            ...style 
-        };
-    });
-
-    const renderDetail = () => {
-        if (!selectedSocio) return <DefaultDetail />;
-        
-        if (activeCard === 'savings') {
-            return <SavingsDetail title="Capital Ahorrado" icon={PiggyBank} data={filteredSavings} loading={loading} emptyMsg="Sin registros de ahorro para este socio" />;
-        }
-        
-        if (activeCard === 'aportes') {
-            return <AportesDetail data={filteredAportes} loading={loading} />;
-        }
-
-        if (activeCard === 'penalizacion') {
-            const recordsWithPenalty = filteredSavings.filter(s => 
-                (parseInt(s.diasPenalizacion) > 0) || (parseFloat(s.valorAPenalizar) > 0)
-            );
-            const title = 'Cuotas con penalización';
-            const icon = ShieldAlert;
-
-            return (
-                <SavingsDetail 
-                    title={title} 
-                    icon={icon} 
-                    data={recordsWithPenalty}  
-                    loading={loading} 
-                    emptyMsg="No hay registros con penalizaciones en este periodo" 
-                />
-            );
-        }
-
-        if (activeCard && activeCard.startsWith('status-')) {
-            const stName = activeCard.replace('status-', '');
-            // Merge both datasets to find records with this status
-            const allRecords = [...filteredSavings, ...filteredAportes];
-            // El detalle muestra exactamente las filas que suma la tarjeta.
-            const recordsWithStatus = allRecords.filter(r => estadoDe(r) === stName);
-            const style = statusCards.find(c => c.title === stName) || { icon: AlertTriangle };
-
-            return (
-                <SavingsDetail 
-                    title={`Detalle: ${stName}`} 
-                    icon={style.icon} 
-                    data={recordsWithStatus}  
-                    loading={loading} 
-                    emptyMsg={`No hay registros con estado "${stName}"`} 
-                />
-            );
-        }
-
-        return <DefaultDetail />;
-    };
+    // El detalle muestra exactamente los movimientos que suman las cifras de arriba (con «solo cuotas con penalización»
+    // cuando se toca esa tarjeta).
+    const detalleFilas = React.useMemo(() => (soloPenalizadas
+        ? filtradas.filter(s => (parseInt(s.diasPenalizacion, 10) > 0) || (parseFloat(s.valorAPenalizar) > 0)) : filtradas), [filtradas, soloPenalizadas]);
+    const tituloDetalle = soloPenalizadas ? 'Cuotas con penalización'
+        : selectedConceptos.length ? selectedConceptos.map(id => CONCEPTOS.find(c => c.id === id)?.etiqueta).filter(Boolean).join(' + ') : 'Movimientos del socio';
 
     return (
         <div className="space-y-5">
@@ -836,7 +710,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
                 activos={filtrosActivos}
                 onLimpiar={limpiarFiltros}
                 className="relative z-50"
-                nota={!selectedSocio ? 'Elige un socio para ver su estado de cuenta' : 'Año, mes y estado de la cuota · tocar un mes del gráfico también filtra'}
+                nota={!selectedSocio ? 'Elige un socio para ver su estado de cuenta' : 'Año y mes de la cuota, concepto y movimiento · tocar una barra, un concepto o una cifra de la tabla también filtra'}
                 acciones={<>
                     <button
                         onClick={() => window.print()}
@@ -852,23 +726,54 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
                     options={opcionesAnio.map(y => ({ value: y, label: y }))} />
                 <MultiSelect label="Mes" icon={Calendar} selected={selectedMonths} onChange={setSelectedMonths}
                     options={MESES_NOMBRE.map((m, i) => ({ value: String(i + 1), label: m }))} />
-                <MultiSelect label="Estado" icon={CheckCircle} selected={selectedEstados} onChange={setSelectedEstados}
-                    searchable options={estadosDisponibles} />
+                <MultiSelect label="Concepto" icon={Layers} selected={selectedConceptos} onChange={setSelectedConceptos}
+                    options={conceptosDisponibles} />
+                <MultiSelect label="Movimiento" icon={ArrowLeftRight} selected={selectedSentidos} onChange={setSelectedSentidos}
+                    options={SENTIDOS.map(x => ({ value: x.id, label: x.etiqueta }))} />
+                <CampoBusqueda value={busqueda} onChange={setBusqueda} label="Buscar movimiento" placeholder="Id_VM, # transacción o banco…" />
             </BarraFiltros>
 
             {!selectedSocio ? (
                 <Card className="py-20"><DefaultDetail /></Card>
             ) : (
                 <>
-                    {userStats.totalAhorradoGeneral > 0 && (
+                    <p className="text-[11px] font-semibold text-gray-500 print:hidden" aria-live="polite">
+                        {filtradas.length === todas.length
+                            ? `${todas.length} movimientos · ${periodoTxt}`
+                            : `Mostrando ${filtradas.length} de ${todas.length} movimientos · ${periodoTxt}`}
+                    </p>
+
+                    <TarjetasSocio resumen={resumen} crecimiento={userStats.crecimiento} promedioMensual={userStats.promedioMensual}
+                        mesesConAhorro={userStats.mesesConAhorro} periodo={periodoTxt} cargando={loading}
+                        filtros={{ sentidos: selectedSentidos, conceptos: selectedConceptos }}
+                        onFiltros={({ sentidos, conceptos }) => { if (sentidos) setSelectedSentidos(sentidos); if (conceptos) setSelectedConceptos(conceptos); setSoloPenalizadas(false); }}
+                        soloPenalizadas={soloPenalizadas}
+                        onPenalizadas={() => { setSoloPenalizadas(v => !v); setDetalleAbierto(true); }} />
+
+                    <Card className="print:break-inside-avoid">
+                        <h2 className="mb-1 flex items-center gap-2 text-base font-bold text-brand-primary sm:text-lg"><ArrowLeftRight className="h-5 w-5" />De dónde viene y a dónde va su ahorro</h2>
+                        <p className="mb-3 text-xs text-gray-500">Cada barra se parte por concepto: ahorro mensual, aporte inicial, aporte anual, distribución de utilidades… Apaga conceptos con la leyenda o toca una barra para filtrar.</p>
+                        <GraficoIngresos serie={serie} onBarra={alTocarBarra} hayFiltroDeBarra={serie.nivel === 'anio' ? selectedYears.length > 0 : selectedMonths.length > 0} />
+                    </Card>
+
+                    <Card className="print:break-inside-avoid">
+                        <h2 className="mb-1 flex items-center gap-2 text-base font-bold text-brand-primary sm:text-lg"><Layers className="h-5 w-5" />Ingresos y salidas por concepto</h2>
+                        <p className="mb-3 text-xs text-gray-500">La tabla de ingresos del socio: cada concepto por año de la cuota, con lo que entra, lo que sale y el neto. Toca una cifra, un concepto o un año para ver sus movimientos abajo.</p>
+                        <TablaIngresos tabla={tabla} conceptosMarcados={selectedConceptos} aniosMarcados={selectedYears} onSeleccion={alSeleccionar} />
+                    </Card>
+
+                    <UtilidadesDelSocio repartos={repartos}
+                        onConcepto={(id) => { setSelectedConceptos([id]); setDetalleAbierto(true); }} />
+
+                    {userStats.monthlyTrend.some(d => d.monto) && (
                         <div className="w-full print:break-inside-avoid">
-                            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 flex flex-col print:h-[400px] print:shadow-none print:border-gray-200 transition-all duration-500"
+                            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-6 flex flex-col print:h-[400px] print:shadow-none print:border-gray-200 transition-all duration-500"
                                 style={{ height: trendChartHeight }}>
-                                <h2 className="text-lg font-bold text-brand-primary mb-4 flex items-center gap-2">
+                                <h2 className="text-base sm:text-lg font-bold text-brand-primary mb-4 flex items-center gap-2">
                                     <TrendingUp className="h-5 w-5" /> Ahorro por mes de la cuota
                                     <button onClick={() => setExpandTrendChart(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-primary hover:bg-brand-dark text-white text-xs font-bold shadow-sm active:scale-95 transition-all duration-200 print:hidden" title="Ampliar y analizar">
                                         <Maximize2 className="h-3.5 w-3.5" />
-                                        <span>Ampliar y analizar</span>
+                                        <span className="hidden sm:inline">Ampliar y analizar</span>
                                     </button>
                                 </h2>
                                 <div className="flex-1 min-h-[300px]"><MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={aniosGrafico} selectedYear={selectedYear} mesesMarcados={selectedMonths} onMesClick={alternarMes} /></div>
@@ -890,28 +795,21 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
                         <MonthlySavingsTrendChart data={userStats.monthlyTrend} availableYears={aniosGrafico} selectedYear={selectedYear} mesesMarcados={selectedMonths} />
                     </ChartExpandModal>
 
-                    <div className="flex flex-col lg:flex-row print:block items-start gap-5 min-h-[580px] print:min-h-0 w-full mt-4">
-                        <div className="w-full lg:w-72 print:w-full shrink-0 flex flex-col print:block gap-3">
-                            <div className="space-y-3 print:space-y-0 print:grid print:grid-cols-3 print:gap-4 print:mb-6">
-                                {cards.map(card => (
-                                    <VerticalStatCard key={card.id} {...card} active={!!card.panel && activeCard === card.panel}
-                                        onClick={card.panel ? () => setActiveCard(activeCard === card.panel ? null : card.panel) : undefined} />
-                                ))}
+                    {/* Detalle: exactamente los movimientos que suman las cifras de arriba */}
+                    <Card className="print:hidden">
+                        <button type="button" onClick={() => setDetalleAbierto(v => !v)} aria-expanded={detalleAbierto}
+                            className="flex w-full min-h-[40px] items-center justify-between gap-3 text-left">
+                            <span className="flex items-center gap-2 text-base font-bold text-brand-primary sm:text-lg"><ListChecks className="h-5 w-5" />Detalle: {tituloDetalle}
+                                <span className="rounded-full bg-brand-primary/10 px-2 py-0.5 text-[11px] font-bold text-brand-primary">{detalleFilas.length}</span></span>
+                            <ChevronDown className={`h-5 w-5 shrink-0 text-gray-400 transition-transform ${detalleAbierto ? 'rotate-180' : ''}`} aria-hidden="true" />
+                        </button>
+                        {detalleAbierto && (
+                            <div className="mt-4">
+                                <SavingsDetail sinTitulo title={tituloDetalle} icon={ListChecks} data={detalleFilas} loading={loading}
+                                    emptyMsg="Ningún movimiento pasa los filtros" />
                             </div>
-                            <div className="mt-4 mb-2 flex items-center gap-2 px-1 print:mt-6 print:mb-4"><div className="h-px bg-gray-100 print:bg-gray-300 flex-1" /><span className="text-[10px] font-bold text-gray-400 print:text-gray-600 uppercase tracking-widest whitespace-nowrap">Resumen Histórico del Socio</span><div className="h-px bg-gray-100 print:bg-gray-300 flex-1" /></div>
-                            <div className="grid grid-cols-1 print:grid-cols-3 gap-3 print:gap-4">
-                                {statusCards.map((card, i) => (
-                                    <VerticalStatCard 
-                                        key={i} 
-                                        {...card} 
-                                        active={activeCard === card.panel} 
-                                        onClick={() => activeCard === card.panel ? setActiveCard(null) : setActiveCard(card.panel)} 
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                        <div className="flex-1 min-w-0 bg-white rounded-2xl border border-gray-100 shadow-sm p-6 overflow-y-auto print:hidden max-h-[640px]">{renderDetail()}</div>
-                    </div>
+                        )}
+                    </Card>
 
                     {/* ── Préstamos del Socio ──────────────────────────────── */}
                     {(loadingLoans || socioLoans.length > 0) && (
@@ -1002,9 +900,9 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null }) => {
                     <div className="hidden print:block w-full mt-8 break-before-auto">
                         <div className="bg-white rounded-2xl print:border-none print:shadow-none">
                             <SavingsDetail
-                                title="Capital Ahorrado - Lista Completa"
+                                title="Movimientos del socio - Lista Completa"
                                 icon={PiggyBank}
-                                data={filteredSavings}
+                                data={filtradas}
                                 loading={loading}
                                 emptyMsg="Sin registros de ahorro para este socio"
                             />
