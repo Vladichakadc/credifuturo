@@ -6575,6 +6575,14 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
         const activo = { model: Client, where: { estatus: 'Activo' }, required: true, attributes: attrsCliente };
         const pagos = (rows, f) => rows.map((p) => ({ clientId: p.clientId, Client: p.Client, valor: f(p) }));
         const num = (v) => parseFloat(v || 0);
+        // Lo repartido (distribución, penalización descontada, aporte anual) vive dentro de estas dos tarjetas pero ya cuenta
+        // como ganancia: la ventana lo deja fuera, igual que la cifra de la tarjeta (`ahorrosMensualesSinUtilidades` /
+        // `aportesSinUtilidades`), para que el total de la ventana siga siendo el de la tarjeta.
+        const { tipoDeReparto } = require('../services/repartosRegistrados');
+        const sinReparto = (rows, tarjetaDe) => rows.filter((m) => {
+            const t = tipoDeReparto(m);
+            return tarjetaDe === 'aportes' ? t !== 'aporteAnual' : (t !== 'utilidad' && t !== 'penalizacion');
+        });
 
         // Segundo nivel (Vladi, 31 dic 2026): Enter sobre un socio de «Ahorros Mensuales» / «Base Patrimonial» abre los
         // movimientos que forman su cifra. Mismas filas y mismo `amount` bruto que la tarjeta, así que la suma de la
@@ -6584,12 +6592,13 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
             if (!Number.isInteger(clientIdDetalle) || clientIdDetalle <= 0) return res.status(400).json({ ok: false, error: 'Socio no válido.' });
             if (tarjeta !== 'ahorros' && tarjeta !== 'aportes') return res.status(400).json({ ok: false, error: 'Esa tarjeta no tiene detalle de movimientos.' });
             const filtroTipo = tarjeta === 'aportes' ? 'Aporte Inicial' : NO_ES_APORTE_INICIAL();
-            const movs = await Saving.findAll({
+            const movsTodos = await Saving.findAll({
                 where: { type: filtroTipo, clientId: clientIdDetalle },
-                attributes: ['id', 'externalId', 'date', 'mesAbonado', 'anioAbonado', 'status', 'amount', 'valorAhorrado', 'banco', 'numeroTransaccion'],
+                attributes: ['id', 'externalId', 'date', 'mesAbonado', 'anioAbonado', 'status', 'origen', 'amount', 'valorAhorrado', 'banco', 'numeroTransaccion'],
                 include: [clienteEfectivo],
                 order: [['date', 'DESC'], ['id', 'DESC']],
             });
+            const movs = sinReparto(movsTodos, tarjeta);
             if (!movs.length) {
                 const existe = await Client.findByPk(clientIdDetalle, { attributes: attrsCliente });
                 if (!existe) return res.status(404).json({ ok: false, error: 'Socio no encontrado.' });
@@ -6613,12 +6622,12 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
                 break;
             }
             case 'ahorros': {
-                const rows = await Saving.findAll({ where: { type: NO_ES_APORTE_INICIAL() }, attributes: ['clientId', 'amount'], include: [clienteEfectivo] });
+                const rows = sinReparto(await Saving.findAll({ where: { type: NO_ES_APORTE_INICIAL() }, attributes: ['clientId', 'amount', 'status', 'origen'], include: [clienteEfectivo] }), 'ahorros');
                 r = armarDetalle(pagos(rows, (x) => num(x.amount)));
                 break;
             }
             case 'aportes': {
-                const rows = await Saving.findAll({ where: { type: 'Aporte Inicial' }, attributes: ['clientId', 'amount'], include: [clienteEfectivo] });
+                const rows = sinReparto(await Saving.findAll({ where: { type: 'Aporte Inicial' }, attributes: ['clientId', 'amount', 'status', 'origen'], include: [clienteEfectivo] }), 'aportes');
                 r = armarDetalle(pagos(rows, (x) => num(x.amount)));
                 break;
             }
@@ -7030,6 +7039,7 @@ router.get('/dashboard-stats', async (req, res) => {
         // todos los años (líneas de «Repartir», ajustes, aporte anual, penalización descontada y las distribuciones históricas
         // importadas, p. ej. 2025) y se resta. `totalAhorradoGeneral` no cambia: sigue siendo el ahorro real de los socios.
         let utilidadesRepartidasEnPatrimonio = 0;
+        let repartoPorTipo = { utilidad: 0, aporteAnual: 0, penalizacion: 0 };
         try {
             const Op = require('sequelize').Op;
             const filasReparto = await Saving.findAll({
@@ -7045,7 +7055,9 @@ router.get('/dashboard-stats', async (req, res) => {
                 include: [{ model: Client, attributes: [], where: effectiveClientWhere, required: true }],
                 raw: true,
             });
-            utilidadesRepartidasEnPatrimonio = require('../services/repartosRegistrados').resumirRepartos(filasReparto).total;
+            const resumenReparto = require('../services/repartosRegistrados').resumirRepartos(filasReparto);
+            utilidadesRepartidasEnPatrimonio = resumenReparto.total;
+            repartoPorTipo = resumenReparto.porTipo;
         } catch (err) {
             console.error('[DASHBOARD] No se pudo medir lo repartido dentro del patrimonio:', err.message);
         }
@@ -7532,6 +7544,11 @@ router.get('/dashboard-stats', async (req, res) => {
             // Todo lo repartido que el patrimonio trae dentro (ya cuenta como ganancia) y el patrimonio sin eso. Ver 3.55.
             utilidadesRepartidasEnPatrimonio: Math.round(utilidadesRepartidasEnPatrimonio),
             patrimonioSinUtilidades: Math.round(totalSavingsResult + totalInitialContributions - utilidadesRepartidasEnPatrimonio),
+            // Las dos tarjetas que componen el patrimonio, SIN lo repartido: la distribución y la penalización descontada son
+            // líneas «Mensual» y el aporte anual es de tipo «Aporte Inicial», así que `totalSavings` y `totalInitialContributions`
+            // las traen dentro. Estas dos cifras suman exactamente `patrimonioSinUtilidades` (31 dic 2026).
+            ahorrosMensualesSinUtilidades: Math.round(totalSavingsResult - repartoPorTipo.utilidad - repartoPorTipo.penalizacion),
+            aportesSinUtilidades: Math.round(totalInitialContributions - repartoPorTipo.aporteAnual),
             // ── El capital que de verdad trabajó ────────────────────────────────
             // El patrimonio es el dinero que los socios TIENEN; el capital
             // ponderado es el que el fondo TUVO PARA PRESTAR, contando los días

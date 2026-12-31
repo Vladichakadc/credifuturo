@@ -9,6 +9,7 @@ import { DIA_LIMITE_AHORRO } from '../../utils/miCuenta';
 import { estadoAhorroMes, indicadoresFondo, pct, textoPct } from '../../utils/nuestroFondo';
 import { actividadCredito } from '../../utils/inteligenciaFiltros';
 import { TerminoAyuda } from './GlosarioFondo';
+import { patrimonioBase, ahorrosMensualesBase, aportesBase } from '../../utils/patrimonio';
 
 /**
  * Las tarjetas inteligentes del Panel Principal del administrador, traídas a «Nuestro Fondo» (pedido de Vladi,
@@ -33,19 +34,19 @@ export const TarjetasAhorro = ({ stats, loading = false }) => {
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
             <TarjetaInteligente
                 title="Ahorros mensuales"
-                value={cargando(loading, pesos(stats?.totalSavings || 0))}
-                description={`${textoPct(pct(stats?.totalSavings, stats?.totalAhorradoGeneral), 0)} del patrimonio · socios activos · todos los años`}
+                value={cargando(loading, pesos(ahorrosMensualesBase(stats)))}
+                description={`${textoPct(pct(ahorrosMensualesBase(stats), patrimonioBase(stats)), 0)} del patrimonio · socios activos · todos los años`}
                 icon={PiggyBank}
                 color={COLOR_CONCEPTO.ahorro.texto}
-                progreso={(() => { const p = pct(stats?.totalSavings, stats?.totalAhorradoGeneral); return p == null ? null : p / 100; })()}
+                progreso={(() => { const p = pct(ahorrosMensualesBase(stats), patrimonioBase(stats)); return p == null ? null : p / 100; })()}
             />
             <TarjetaInteligente
                 title="Base patrimonial"
-                value={cargando(loading, pesos(stats?.totalInitialContributions || 0))}
-                description={`Aportes iniciales · ${textoPct(pct(stats?.totalInitialContributions, stats?.totalAhorradoGeneral), 0)} del patrimonio`}
+                value={cargando(loading, pesos(aportesBase(stats)))}
+                description={`Aportes iniciales · ${textoPct(pct(aportesBase(stats), patrimonioBase(stats)), 0)} del patrimonio`}
                 icon={Database}
                 color={COLOR_CONCEPTO.aporte.texto}
-                progreso={(() => { const p = pct(stats?.totalInitialContributions, stats?.totalAhorradoGeneral); return p == null ? null : p / 100; })()}
+                progreso={(() => { const p = pct(aportesBase(stats), patrimonioBase(stats)); return p == null ? null : p / 100; })()}
             />
             <TarjetaInteligente
                 title={`Al día con el ahorro de ${mes}`}

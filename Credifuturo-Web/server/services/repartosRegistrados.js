@@ -45,18 +45,22 @@ const redondear = (n) => Math.round(Number(n) || 0);
 
 /**
  * @param {Array} filas  Savings con `clientId`, `amount`, `status`, `origen`, `numeroTransaccion`, `anioAbonado`, `year`, `date`
- * @returns {{total:number, porAnio:Array<{anio,utilidad,aporteAnual,penalizacion,neto,socios}>}}
+ * @returns {{total:number, porTipo:{utilidad,aporteAnual,penalizacion}, porAnio:Array<{anio,utilidad,aporteAnual,penalizacion,neto,socios}>}}
  *   `total` = suma de todo lo registrado, de todos los años (lo que el patrimonio trae de reparto).
  */
 function resumirRepartos(filas) {
     const porAnio = new Map();
     let total = 0;
+    // Lo mismo por tipo, de todos los años y de las filas sin año legible también: es lo que cada tarjeta del panel
+    // debe restar para no mostrar la utilidad repartida dentro de «Ahorros mensuales» / «Base patrimonial».
+    const porTipo = { utilidad: 0, aporteAnual: 0, penalizacion: 0 };
     for (const f of filas || []) {
         const tipo = tipoDeReparto(f);
         if (!tipo) continue;
         const anio = anioDeReparto(f);
         const v = Number(f.amount) || 0;
         total += v;
+        porTipo[tipo] += v;
         if (anio == null) continue;
         const a = porAnio.get(anio) || { anio, utilidad: 0, aporteAnual: 0, penalizacion: 0, neto: 0, _socios: new Set() };
         a[tipo] += v;
@@ -68,7 +72,7 @@ function resumirRepartos(filas) {
         ...a, utilidad: redondear(a.utilidad), aporteAnual: redondear(a.aporteAnual),
         penalizacion: redondear(a.penalizacion), neto: redondear(a.neto), socios: _socios.size,
     }));
-    return { total: redondear(total), porAnio: lista };
+    return { total: redondear(total), porAnio: lista, porTipo: { utilidad: redondear(porTipo.utilidad), aporteAnual: redondear(porTipo.aporteAnual), penalizacion: redondear(porTipo.penalizacion) } };
 }
 
 /** El detalle de un año: una fila por socio con lo que se le registró. */
