@@ -16,6 +16,10 @@ import { comoPorcentaje } from '../../utils/porcentaje';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import { pesos } from '../../utils/pesos';
 
+// La penalización que «Repartir» descuenta de las utilidades: fila negativa «Descuento Total Anual Penalizacion»
+// (el valor vive en `amount`, no en `valorAPenalizar`). Misma definición del servidor (services/ajustesGanancias.js).
+const esDescuentoPenalizacion = (s) => String(s?.status || '').trim().toLowerCase() === 'descuento total anual penalizacion';
+
 const StatCard = ({ title, value, description, icon: Icon, color, customBg, isDark = false, textColor, onClick }) => (
     <Card
         className={`transition-all duration-200 overflow-hidden relative ${onClick ? 'cursor-pointer hover:shadow-md active:scale-[0.98]' : ''}`}
@@ -472,10 +476,13 @@ const SavingsListPage = () => {
         let diasPenalizados = 0;
         let valorPenalizado = 0;
 
+        let penalizacionEnAmount = 0;
         filteredSavings.forEach(s => {
             const amount = parseFloat(s.amount) || 0;
             const penalty = parseFloat(s.valorAPenalizar) || 0;
-            const saved = parseFloat(s.valorAhorrado) || 0;
+            // La penalización que «Repartir» descuenta de las utilidades vive negativa en `amount` (valorAPenalizar = 0):
+            // cuenta como valor penalizado, pero no se resta otra vez del ahorro neto (ya está en el monto negativo).
+            if (esDescuentoPenalizacion(s)) penalizacionEnAmount += Math.abs(amount);
 
             // User requested "Capital Ahorrado (Activos)" to use "Valor Mensual" (amount)
             if (s.clientEstatus && s.clientEstatus.toLowerCase() === 'activo') {
@@ -489,7 +496,7 @@ const SavingsListPage = () => {
 
         const ahorroNeto = ahorroTotalFiltro - valorPenalizado;
 
-        return { capitalAhorrado, diasPenalizados, valorPenalizado, ahorroNeto };
+        return { capitalAhorrado, diasPenalizados, valorPenalizado: valorPenalizado + penalizacionEnAmount, ahorroNeto };
     }, [filteredSavings]);
 
     // ── Cartera en Mora, siguiendo los filtros ─────────────────────────────
@@ -518,13 +525,13 @@ const SavingsListPage = () => {
     // El detalle de «Valor Penalizado» sale de las mismas filas que la tarjeta (antes era la lista del año en curso
     // del servidor, que no cambiaba con los filtros y no sumaba lo que la tarjeta decía).
     const detallePenalidadFiltrado = useMemo(() => filteredSavings
-        .filter((s) => (parseFloat(s.valorAPenalizar) || 0) > 0)
+        .filter((s) => (parseFloat(s.valorAPenalizar) || 0) > 0 || esDescuentoPenalizacion(s))
         .map((s) => ({
             id: s.id,
             nombre: `${s.clientName} ${s.clientSurname}`.trim(),
             cedula: s.clientCedula,
             dias: s.diasPenalizacion,
-            valor: s.valorAPenalizar,
+            valor: esDescuentoPenalizacion(s) ? Math.abs(parseFloat(s.amount) || 0) : s.valorAPenalizar,
             fecha: s.date,
             mes: s.month,
         })), [filteredSavings]);
