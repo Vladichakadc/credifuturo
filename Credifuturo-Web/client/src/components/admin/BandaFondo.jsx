@@ -7,6 +7,7 @@ import { COLOR_CONCEPTO, TEMA_GRAFICO, semaforoMora, variacionPct } from '../../
 import { computeFundProjection } from '../../utils/fundProjection';
 import { hoyISO } from '../../utils/fechas';
 import { Medidor } from '../charts/ChartKit';
+import { notaRepartoEnPatrimonio } from '../../utils/patrimonio';
 
 // Las cuatro cifras con las que se abre el panel: cuánto hay, cuánto está disponible, cuánto se atrasa y cuánto se ha
 // ganado. Cada una lee la MISMA fuente que el resto de la pantalla (no recalcula nada) y solo lleva mini-gráfico donde
@@ -74,7 +75,7 @@ export default function BandaFondo({ stats, execStats }) {
                         {signo ? '+' : '−'}{Math.abs(vsHaceUnAnio).toFixed(1).replace('.', ',')} %
                     </span>
                 )}
-                pie={<>{fmt(patrimonio)}{vsHaceUnAnio != null && ' · frente a hace 12 meses'}</>}>
+                pie={<>{fmt(patrimonio)}{vsHaceUnAnio != null && ' · frente a hace 12 meses'}{notaRepartoEnPatrimonio(stats) && <> · {notaRepartoEnPatrimonio(stats)}</>}</>}>
                 {puntos.length > 1 && (
                     <div className="h-12 -mx-1" aria-hidden="true">
                         <ResponsiveContainer width="100%" height="100%">

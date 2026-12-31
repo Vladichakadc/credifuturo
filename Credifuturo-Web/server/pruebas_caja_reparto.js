@@ -52,12 +52,17 @@ const entrar = async (cedula) => {
     comprobar('sin distribuciones, nada que restar', a.distribucionesNoEfectivo === 0, String(a.distribucionesNoEfectivo));
 
     console.log('\n══ SE ACREDITA LA DISTRIBUCIÓN (capitalizar) ══');
-    await fila({ externalId: 'DI1', status: 'Distribucion Intereses Ahorros Mensuales', amount: 150000, valorAhorrado: 150000, origen: 'Repartir', numeroTransaccion: 'REPARTO-2026' });
+    await fila({ externalId: 'DI1', status: 'Distribucion Intereses Ahorros Mensuales', amount: 150000, valorAhorrado: 150000, origen: 'Repartir', numeroTransaccion: `REPARTO-${hoy.slice(0, 4)}` });
     const b = await stats();
     comprobar('la caja NO sube: la utilidad ya estaba en caja', b.saldoEnBanco === a.saldoEnBanco, `${a.saldoEnBanco} → ${b.saldoEnBanco}`);
     comprobar('se informa lo no efectivo: 150.000', b.distribucionesNoEfectivo === 150000, String(b.distribucionesNoEfectivo));
     comprobar('el patrimonio de los socios SÍ sube 150.000 con el ahorro acreditado',
         b.totalAhorradoGeneral === a.totalAhorradoGeneral + 150000, `${a.totalAhorradoGeneral} → ${b.totalAhorradoGeneral}`);
+    comprobar('antes de repartir no hay reparto dentro del patrimonio', a.repartoDelAnioEnPatrimonio === 0 && a.patrimonioAntesDelReparto === a.totalAhorradoGeneral,
+        `${a.repartoDelAnioEnPatrimonio} / ${a.patrimonioAntesDelReparto}`);
+    comprobar('se informa lo que el reparto del año metió al patrimonio: 150.000', b.repartoDelAnioEnPatrimonio === 150000, String(b.repartoDelAnioEnPatrimonio));
+    comprobar('el patrimonio ANTES del reparto no se mueve al repartir (la base sobre la que se ganó)',
+        b.patrimonioAntesDelReparto === a.patrimonioAntesDelReparto, `${a.patrimonioAntesDelReparto} → ${b.patrimonioAntesDelReparto}`);
 
     console.log('\n══ UNA DISTRIBUCIÓN HISTÓRICA (importada) NO SE TOCA ══');
     await fila({ externalId: 'DI0', status: 'Distribucion Intereses Ahorros Mensuales', amount: 70000, valorAhorrado: 70000 });

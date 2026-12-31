@@ -6821,6 +6821,35 @@ router.get('/dashboard-stats', async (req, res) => {
             console.error('[DASHBOARD] No se pudieron medir los ajustes de ganancias:', err.message);
         }
 
+        // ── 3.55 PATRIMONIO ANTES DEL REPARTO DEL AÑO ──
+        // Lo que se reparte ya era de los socios: la utilidad del año es de ellos desde que se gana. Al repartirla, el
+        // patrimonio SUBE (la línea entra al ahorro, y está bien que se vea) pero esa subida es la ganancia pasando de
+        // «por distribuir» al ahorro, no capital nuevo. Quien divide la ganancia del año entre el patrimonio lo estaría
+        // contando dos veces: cada clic de «Repartir» inflaría el denominador con el propio resultado del año. Se mide
+        // aparte lo que el reparto del año en curso metió al patrimonio (línea de reparto + aporte anual − penalización
+        // descontada, las tres de ese año) y se resta para tener la base sobre la que se ganó.
+        let repartoDelAnioEnPatrimonio = 0;
+        try {
+            const anioReparto = hoyISOFondo().slice(0, 4);
+            const ajustesGan2 = require('../services/ajustesGanancias');
+            const repartirSvc = require('../services/repartir');
+            const filasReparto = await Saving.findAll({
+                where: {
+                    [require('sequelize').Op.or]: [
+                        { origen: repartirSvc.ORIGEN_REPARTIR, numeroTransaccion: repartirSvc.marcaDelAnio(anioReparto) },
+                        { origen: ajustesGan2.ORIGEN_AJUSTE, numeroTransaccion: ajustesGan2.marcaAjuste(anioReparto) },
+                        { origen: ajustesGan2.ORIGEN_PENALIZACION, numeroTransaccion: ajustesGan2.marcaPenalizacion(anioReparto) },
+                    ],
+                },
+                attributes: ['amount'],
+                include: [{ model: Client, attributes: [], where: effectiveClientWhere, required: true }],
+                raw: true,
+            });
+            repartoDelAnioEnPatrimonio = filasReparto.reduce((t, f) => t + (Number(f.amount) || 0), 0);
+        } catch (err) {
+            console.error('[DASHBOARD] No se pudo medir el reparto del año en el patrimonio:', err.message);
+        }
+
         // ── 3.6 AHORRO POR AÑO (no acumulable) ──
         // Lo que los socios ahorraron cada año: ahorro mensual + aportes iniciales.
         // Cada año es independiente (NO acumulado).
@@ -7300,6 +7329,10 @@ router.get('/dashboard-stats', async (req, res) => {
             totalInteresesPagados,
             totalInitialContributions: Math.round(totalInitialContributions),
             totalAhorradoGeneral: Math.round(totalSavingsResult + totalInitialContributions),
+            // Lo que el reparto del año en curso metió al patrimonio, y el patrimonio sin eso (la base sobre la que se
+            // ganó la utilidad). Ver 3.55: los rendimientos se miden contra esta base, no contra el patrimonio inflado.
+            repartoDelAnioEnPatrimonio: Math.round(repartoDelAnioEnPatrimonio),
+            patrimonioAntesDelReparto: Math.round(totalSavingsResult + totalInitialContributions - repartoDelAnioEnPatrimonio),
             // ── El capital que de verdad trabajó ────────────────────────────────
             // El patrimonio es el dinero que los socios TIENEN; el capital
             // ponderado es el que el fondo TUVO PARA PRESTAR, contando los días

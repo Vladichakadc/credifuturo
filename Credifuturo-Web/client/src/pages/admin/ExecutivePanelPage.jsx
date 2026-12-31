@@ -25,6 +25,7 @@ import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import { pesos } from '../../utils/pesos';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
 import { disponibleTotal, retenidoReparto } from '../../utils/disponible';
+import { patrimonioBase, notaRepartoEnPatrimonio } from '../../utils/patrimonio';
 
 const fmt = pesos;
 const fmtCorto = pesos;
@@ -725,7 +726,7 @@ const ExecutivePanelPage = () => {
                                 onClick={goToAdmin('/admin/savings/list')} />
                             <DetailCard title="Base Patrimonial" value={fmt(stats.totalInitialContributions)} sub="Aportes iniciales" icon={Database} tone="gold"
                                 onClick={goToAdmin('/admin/contributions/initial-list')} />
-                            <DetailCard title="Patrimonio de Socios" value={fmt(stats.totalAhorradoGeneral)} sub="Ahorros + aportes" icon={Landmark} tone="ok"
+                            <DetailCard title="Patrimonio de Socios" value={fmt(stats.totalAhorradoGeneral)} sub={notaRepartoEnPatrimonio(stats) ? `Ahorros + aportes · ${notaRepartoEnPatrimonio(stats)}` : 'Ahorros + aportes'} icon={Landmark} tone="ok"
                                 onClick={goToAdmin('/admin/savings/list')} />
                             <DetailCard title="Días en Retraso" value={stats.totalPenaltyDays || 0} sub="Mora en ahorros · año en curso"
                                 icon={Clock} tone={(stats.totalPenaltyDays || 0) > 0 ? 'risk' : 'neutral'}
@@ -934,7 +935,8 @@ const ExecutivePanelPage = () => {
                     { name: 'Recargos por mora', value: Number(stats.totalPenaltyValue || 0) + Number(stats.descuentoAnualVigente || 0), color: '#f59e0b' },
                 ].filter(d => d.value > 0);
                 const totalIngresos = ingresos.reduce((s, d) => s + d.value, 0);
-                const retornoCapital = patrimonio > 0 ? (totalIngresos / patrimonio) * 100 : 0;
+                const baseRetornoPatrimonio = patrimonioBase(stats);
+                const retornoCapital = baseRetornoPatrimonio > 0 ? (totalIngresos / baseRetornoPatrimonio) * 100 : 0;
                 return (
                     <div className="space-y-3">
                         <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
