@@ -109,6 +109,22 @@ const api = (metodo, ruta, cuerpo) => fetch(`${BASE}/admin${ruta}`, { method: me
     comprobar('los recargos cobrados NO se duplican', s1.totalPenaltyValue === s0.totalPenaltyValue, `${s0.totalPenaltyValue} → ${s1.totalPenaltyValue}`);
     comprobar('la cartera mora de Ana quedó saldada', s1.carteraMora === 0, String(s1.carteraMora));
     comprobar('la caja no se mueve por descontar (es un asiento, no efectivo)', s1.saldoEnBanco === cajaInicial, `${cajaInicial} → ${s1.saldoEnBanco}`);
+
+    // Caso real del 31 dic 2026: la penalización de un socio se EDITÓ desde Lista de Ahorros, el formulario reenvió el
+    // importe en positivo y la fila quedó en +$20.000: subió $40.000 el ahorro, el patrimonio y la caja.
+    console.log('\n══ EDITAR LA PENALIZACIÓN NO LE CAMBIA EL SIGNO ══');
+    const ed = await api('PUT', `/savings/${lPen.id}`, { clientId: lPen.clientId, amount: 10000, status: 'Descuento Total Anual Penalizacion',
+        date: lPen.date, month: lPen.month, mesAbonado: lPen.mesAbonado, anioAbonado: lPen.anioAbonado, year: lPen.year, type: 'Mensual' });
+    comprobar('la edición se acepta y responde la fila ya en negativo', ed.id === lPen.id && ed.amount === -10000, JSON.stringify(ed).slice(0, 200));
+    const [lEd] = await lineas({ origen: 'PenalizacionReparto' });
+    comprobar('el importe sigue NEGATIVO aunque el formulario lo mande positivo', lEd.amount === -10000 && lEd.valorAhorrado === -10000, JSON.stringify(lEd));
+    const sEd = await stats();
+    comprobar('la caja no se mueve por editarla', sEd.saldoEnBanco === cajaInicial, `${cajaInicial} → ${sEd.saldoEnBanco}`);
+    // Y si una fila ya estuviera mal guardada en positivo, la caja tampoco debe subir.
+    await Saving.update({ amount: 10000, valorAhorrado: 10000 }, { where: { id: lPen.id } });
+    const sMal = await stats();
+    comprobar('con la fila ya guardada en positivo la caja sigue igual (se neutraliza por su signo real)', sMal.saldoEnBanco === cajaInicial, `${cajaInicial} → ${sMal.saldoEnBanco}`);
+    await Saving.update({ amount: -10000, valorAhorrado: -10000 }, { where: { id: lPen.id } });
     // «Disponible total» = caja + NU − lo retenido. La penalización no toca la caja; solo puede mover lo retenido, y
     // únicamente si la regla es un % (el % de una ganancia que subió). Con una retención fija no se mueve nada.
     const ponerRet = (regla) => api('PUT', '/settings/reparto.retencion', { value: regla });
