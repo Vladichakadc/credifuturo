@@ -3391,7 +3391,11 @@ router.put('/savings/:id', async (req, res) => {
         if (esDescuentoAhorro && !(montoSolicitado > 0)) {
             return res.status(400).json({ error: 'El valor a devolver debe ser mayor a 0.' });
         }
-        const monto = esDescuentoAhorro ? -Math.abs(montoSolicitado) : montoSolicitado;
+        // El «Descuento Total Anual Penalizacion» SIEMPRE se guarda en negativo (es plata que sale de la utilidad del
+        // socio). Editar la fila desde Lista de Ahorros reenvía el importe en positivo y la volvía a +: el 31 dic 2026 la
+        // penalización de Jesús Vladimir quedó en +$20.000 y subió $40.000 su ahorro, el patrimonio y la caja.
+        const esDescuentoPenalizacion = String(estadoResultante || '').trim().toLowerCase() === 'descuento total anual penalizacion';
+        const monto = (esDescuentoAhorro || esDescuentoPenalizacion) ? -Math.abs(montoSolicitado) : montoSolicitado;
 
         let saldoDescuento = null;
         if (esDescuentoAhorro) {
@@ -3515,7 +3519,7 @@ router.put('/savings/:id', async (req, res) => {
         // anuales están guardados con valorAhorrado en cero, y volverlos a
         // calcular como `monto` los pondría en negativo, alterando el ranking
         // de ahorro por editar, por ejemplo, una observación.
-        const valorAhorrado = esDescuentoAhorro || esAporte
+        const valorAhorrado = esDescuentoAhorro || esDescuentoPenalizacion || esAporte
             ? monto
             : esConcepto
                 ? (req.body.valorAhorrado !== undefined
@@ -7017,6 +7021,7 @@ router.get('/dashboard-stats', async (req, res) => {
         // y el descuento (negativo) la bajaría por la vía de los ahorros; se neutralizan los dos.
         let aporteAnualDeUtilidades = 0;
         let penalizacionDescontada = 0;
+        let penalizacionNeta = 0; // con su signo: lo que esas filas movieron de verdad dentro de `totalSavingsResult`
         try {
             const ajustesGan = require('../services/ajustesGanancias');
             const filasAjuste = await Saving.findAll({
@@ -7028,7 +7033,7 @@ router.get('/dashboard-stats', async (req, res) => {
             for (const f of filasAjuste) {
                 const v = Number(f.amount) || 0;
                 if (f.origen === ajustesGan.ORIGEN_AJUSTE) aporteAnualDeUtilidades += v;
-                else penalizacionDescontada += Math.abs(v);
+                else { penalizacionDescontada += Math.abs(v); penalizacionNeta += v; }
             }
         } catch (err) {
             console.error('[DASHBOARD] No se pudieron medir los ajustes de ganancias:', err.message);
@@ -7597,7 +7602,7 @@ router.get('/dashboard-stats', async (req, res) => {
             // Caja = lo que entró en efectivo − lo que salió. Las distribuciones de utilidades acreditadas al ahorro no
             // son efectivo (ver 3.5): se restan de los ahorros antes de sumar.
             saldoEnBanco: Math.round(
-                (totalSavingsResult - distribucionesNoEfectivo + penalizacionDescontada + totalInitialContributions - aporteAnualDeUtilidades - totalPrestamos) + totalCuotasPagadas
+                (totalSavingsResult - distribucionesNoEfectivo - penalizacionNeta + totalInitialContributions - aporteAnualDeUtilidades - totalPrestamos) + totalCuotasPagadas
             ),
             distribucionesNoEfectivo: Math.round(distribucionesNoEfectivo),
             aporteAnualDeUtilidades: Math.round(aporteAnualDeUtilidades),

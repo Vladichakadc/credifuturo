@@ -687,6 +687,9 @@ sequelize.sync().then(async () => {
         // Una sola vez: la subgerente y la tesorera pasan a administradoras (pedido de Vladi, 14-dic-2026).
         // Va antes de la semilla de score (20 s) para que su foto del mes ya las encuentre.
         setTimeout(() => require('./services/promocionAdministradores').promoverAdministradores(require('./routes/admin').JUNTA_CEDULAS), 5000);
+        // Una vez por arranque, sin efecto si no hay nada que corregir: una penalización de «Repartir» que quedó en positivo
+        // por una edición vuelve a ser negativa (31-dic-2026, caso PEN09). Ver services/correccionSignoPenalizacion.js.
+        setTimeout(() => require('./services/correccionSignoPenalizacion').corregirSignoPenalizacion(), 8000);
         console.log('[CRON] 🏷️ Tasa por retiro de ahorros: al registrar devoluciones, a las 8:50 PM (hora Colombia) y al arranque.');
         // Semilla al arrancar (20s después, para no competir con el arranque):
         // garantiza que el mes en curso siempre tenga snapshot aunque el server
