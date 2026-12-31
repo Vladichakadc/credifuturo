@@ -75,8 +75,12 @@ export default function CarteraFondo({ stats }) {
                 </div>
                 {data ? (
                     <>
+                        <div className="flex items-baseline justify-between gap-2 border-b border-gray-100 pb-2">
+                            <span className="text-xs font-medium text-gray-600">Total del fondo (caja + prestado)</span>
+                            <span className="text-lg font-semibold text-gray-900">{fmt(caja + capital)}</span>
+                        </div>
                         <BarraSegmentada formato={fmt}
-                            ariaLabel={`Caja ${fmt(caja)} y prestado ${fmt(capital)}`}
+                            ariaLabel={`Caja ${fmt(caja)} y prestado ${fmt(capital)}, total ${fmt(caja + capital)}`}
                             partes={[{ clave: 'caja', etiqueta: 'En caja', valor: caja, color: COLOR_CONCEPTO.nu.hex }, { clave: 'prestado', etiqueta: 'Prestado (capital)', valor: capital, color: COLOR_CAPITAL }]} />
                         <p className="text-[11px] text-gray-500 leading-snug">
                             El capital prestado es lo que los socios deben hoy, sin intereses. No incluye los intereses por cobrar ni el rendimiento de la cuenta NU.
@@ -84,7 +88,7 @@ export default function CarteraFondo({ stats }) {
                         </p>
                         <TablaDeDatos
                             columnas={[{ clave: 'parte', etiqueta: 'Parte' }, { clave: 'monto', etiqueta: 'Monto', alinear: 'der' }]}
-                            filas={[{ parte: 'En caja', monto: fmt(caja) }, { parte: 'Prestado (capital)', monto: fmt(capital) }]} />
+                            filas={[{ parte: 'En caja', monto: fmt(caja) }, { parte: 'Prestado (capital)', monto: fmt(capital) }, { parte: 'Total', monto: fmt(caja + capital) }]} />
                     </>
                 ) : <div className="h-24 rounded-lg bg-gray-100 animate-pulse" />}
             </section>
