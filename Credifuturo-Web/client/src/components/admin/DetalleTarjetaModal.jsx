@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Search, ExternalLink } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { Button } from '../ui/Button';
+import DetalleSocioMovimientosModal from './DetalleSocioMovimientosModal';
 import api from '../../config/api';
 import { pesos } from '../../utils/pesos';
 
@@ -14,6 +15,9 @@ const DetalleTarjetaModal = ({ tarjeta, titulo, subtitulo, status, years, icono,
     const [datos, setDatos] = useState(null);
     const [error, setError] = useState(null);
     const [buscar, setBuscar] = useState('');
+    const [socioAbierto, setSocioAbierto] = useState(null);
+    // Solo ahorros y aportes tienen segundo nivel: son los que se componen de movimientos del socio.
+    const conMovimientos = tarjeta === 'ahorros' || tarjeta === 'aportes';
 
     useEffect(() => {
         let vivo = true;
@@ -54,7 +58,9 @@ const DetalleTarjetaModal = ({ tarjeta, titulo, subtitulo, status, years, icono,
     );
 
     return (
-        <Modal onClose={onClose} title={titulo} subtitle={subtitulo} icon={icono} footer={pie} size="max-w-3xl">
+        <>
+        {/* Con el detalle de un socio encima, Escape y la X cierran solo esa ventana: la de abajo no debe irse con ella. */}
+        <Modal onClose={socioAbierto ? () => {} : onClose} title={titulo} subtitle={subtitulo} icon={icono} footer={pie} size="max-w-3xl">
             {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             {!error && !datos && <div className="h-40 animate-pulse rounded-lg bg-gray-100" aria-label="Cargando detalle" />}
             {datos && (
@@ -65,6 +71,7 @@ const DetalleTarjetaModal = ({ tarjeta, titulo, subtitulo, status, years, icono,
                         <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por nombre o cédula"
                             className="h-10 w-full rounded-lg border border-gray-200 pl-9 pr-3 text-sm outline-none focus:border-brand-primary" />
                     </label>
+                    {conMovimientos && filas.length > 0 && <p className="text-[11px] text-gray-500">Pulsa Enter (o toca) sobre un socio para ver los movimientos que forman su suma.</p>}
                     {filas.length === 0 ? (
                         <p className="py-8 text-center text-sm text-gray-500">{datos.socios.length === 0 ? 'Ningún socio aporta a esta tarjeta con los filtros actuales.' : 'Ningún socio coincide con la búsqueda.'}</p>
                     ) : (
@@ -82,7 +89,13 @@ const DetalleTarjetaModal = ({ tarjeta, titulo, subtitulo, status, years, icono,
                                 </thead>
                                 <tbody className="divide-y divide-gray-100">
                                     {filas.map((s, i) => (
-                                        <tr key={s.clientId} className="hover:bg-gray-50/60">
+                                        <tr key={s.clientId}
+                                            {...(conMovimientos ? {
+                                                tabIndex: 0, role: 'button', 'aria-label': `Ver movimientos de ${s.nombre}`,
+                                                onClick: () => setSocioAbierto(s),
+                                                onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSocioAbierto(s); } },
+                                            } : {})}
+                                            className={conMovimientos ? 'cursor-pointer hover:bg-gray-50/60 focus:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary' : 'hover:bg-gray-50/60'}>
                                             <td className="px-3 py-2 text-gray-400 tabular-nums">{i + 1}</td>
                                             <td className="px-3 py-2 font-medium text-gray-900">{s.nombre}</td>
                                             <td className="hidden px-3 py-2 text-gray-500 tabular-nums sm:table-cell">{s.cedula}</td>
@@ -102,6 +115,10 @@ const DetalleTarjetaModal = ({ tarjeta, titulo, subtitulo, status, years, icono,
                 </div>
             )}
         </Modal>
+        {socioAbierto && (
+            <DetalleSocioMovimientosModal tarjeta={tarjeta} socio={socioAbierto} status={status} years={years} onClose={() => setSocioAbierto(null)} />
+        )}
+        </>
     );
 };
 
