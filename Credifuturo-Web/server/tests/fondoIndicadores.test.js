@@ -99,3 +99,16 @@ test('la tasa de los préstamos viene del servidor y sin rendimiento de caja no 
     assert.equal(ind.rendimientoCajaAnual, null);
     assert.equal(ind.diferencialPuntos, null);
 });
+
+test('en el primer mes el ahorro y la meta no ponen el fondo en alerta; después se miden contra lo que toca a hoy', async () => {
+    const { computeFondoIndicadores } = await cargar();
+    const con = (fraccionAnio, ahorro) => Object.fromEntries(computeFondoIndicadores({
+        stats: statsBase({ ahorroPorAnio: [{ anio: 2026, total: 1200, mensual: 1200 }, { anio: 2027, total: ahorro, mensual: ahorro }], baselines: { anio: 2026, patrimonio: 1000, metaGanancia: 1000 } }),
+        execStats: null, yearCmp: { corte: { anioActual: 2027, mes: 1, dia: 1, fraccionAnio }, series: [] },
+    }).senalesDetalle.map((s) => [s.clave, s]));
+    assert.equal(con(0.0027, 0).ahorro.ok, true);
+    assert.equal(con(0.0027, 0).meta.ok, true);
+    assert.equal(con(0.5, 600).ahorro.ok, true);   // la mitad del año, la mitad del ahorro
+    assert.equal(con(0.5, 300).ahorro.ok, false);
+    assert.equal(con(0.5, 600).meta.ok, false);    // media meta sin ganancia
+});

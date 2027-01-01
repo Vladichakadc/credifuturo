@@ -111,7 +111,7 @@ const YearProgressCard = ({
     );
 
     const m = useMemo(() => {
-        const { prev, act, esperadoAhora, cambio, bueno } = calcularVeredicto({ totalPrev, actual, fraccionAnio, tipo, masEsMejor });
+        const { prev, act, esperadoAhora, cambio, bueno, prematuro } = calcularVeredicto({ totalPrev, actual, fraccionAnio, tipo, masEsMejor });
 
         // Avance sobre el año anterior completo. Es un porcentaje de PROGRESO
         // ("llevamos el 136% de lo del año pasado"), nunca una caída: que falten
@@ -133,13 +133,14 @@ const YearProgressCard = ({
             })),
         ];
 
-        return { prev, act, avancePct, esperadoAhora, cambio, bueno, barras };
+        return { prev, act, avancePct, esperadoAhora, cambio, bueno, prematuro, barras };
     }, [totalPrev, actual, fraccionAnio, tipo, masEsMejor, anioPrev, anioActual, siguientes]);
 
     // «vs año completo» compara lo que llevamos con los 12 meses del año anterior. Mientras el año esté en curso
     // casi siempre queda por debajo, y eso es aritmética de calendario, no un mal resultado: por eso esa vista no
     // se pinta en rojo, va en azul neutro.
-    const puedeCambiarVista = tipo === 'flujo' && m.prev > 0;
+    // En el primer mes no hay nada que comparar: se dice, sin porcentaje ni color.
+    const puedeCambiarVista = tipo === 'flujo' && m.prev > 0 && !m.prematuro;
     const enCompleto = puedeCambiarVista && vista === 'completo';
     const cambioVista = enCompleto ? m.avancePct - 100 : m.cambio;
     const VERDE = { texto: 'text-emerald-700', fondo: 'bg-emerald-50', borde: 'border-emerald-100' };
@@ -248,10 +249,10 @@ const YearProgressCard = ({
                 <Icono className={`h-5 w-5 shrink-0 ${colorVeredicto.texto}`} />
                 <div className="min-w-0">
                     <p className={`text-base font-black leading-none ${colorVeredicto.texto}`}>
-                        {fmtCambio(cambioVista)}
-                        <span className="text-[11px] font-bold ml-1.5 opacity-80">
+                        {m.prematuro ? `${anioActual} apenas empieza` : fmtCambio(cambioVista)}
+                        {!m.prematuro && <span className="text-[11px] font-bold ml-1.5 opacity-80">
                             {tipo === 'saldo' ? `vs cierre ${anioPrev}` : enCompleto ? `vs ${anioPrev} completo` : `vs ritmo ${anioPrev}`}
-                        </span>
+                        </span>}
                     </p>
                     {/* Segunda línea con la referencia contra la que se compara. Un
                         saldo no tiene "ritmo" prorrateado, así que su referencia es
@@ -267,6 +268,10 @@ const YearProgressCard = ({
                     ) : enCompleto ? (
                         <p className="text-[11px] text-gray-600 font-semibold mt-1 leading-snug">
                             En todo {anioPrev} se logró {fmtCOP(m.prev)}; el año en curso aún no termina
+                        </p>
+                    ) : m.prematuro ? (
+                        <p className="text-[11px] text-gray-600 font-semibold mt-1 leading-snug">
+                            {m.prev > 0 ? `En todo ${anioPrev} se logró ${fmtCOP(m.prev)}. La comparación empieza cuando corra un mes` : `Sin datos de ${anioPrev} para comparar`}
                         </p>
                     ) : m.esperadoAhora !== null && (
                         <p className="text-[11px] text-gray-600 font-semibold mt-1 leading-snug">

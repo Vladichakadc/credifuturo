@@ -18,7 +18,8 @@ async function tomarSnapshots() {
     // Perezoso a propósito: routes/admin es quien llama a este servicio desde la
     // revisión de la base, y un require en la cabecera cerraría el círculo.
     const { getLoanCapacityAnalysis } = require('../routes/admin');
-    const hoy = new Date();
+    // El mes es el de Colombia: a las 8:10 p. m. del último día, en UTC ya es el mes siguiente.
+    const hoy = require('./fechaFondo').ahoraFondo();
     const anio = hoy.getFullYear();
     const mes = hoy.getMonth() + 1;
     const socios = await Client.findAll({

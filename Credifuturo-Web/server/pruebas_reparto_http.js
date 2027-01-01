@@ -47,7 +47,7 @@ const entrar = async (cedula) => {
 
 // Se reparte sobre un año cerrado para que las cifras esperadas no dependan del
 // día en que se corran las pruebas.
-const ANIO = new Date().getUTCFullYear() - 1;
+const ANIO = require("./services/fechaFondo").anioFondo() - 1; // el año de Colombia, como el servidor
 const P = construirPeriodo(ANIO, `${ANIO + 2}-01-01`);
 // El peso de una fecha concreta: la ponderación es por día, no por mes.
 const pesoDe = (iso) => pesoDeFecha(diaUTC(iso), P);
@@ -410,7 +410,7 @@ const CUOTA = 200000;
 
         // Un año imposible no puede tumbar la pantalla ni, peor, calcular un
         // reparto sobre un período inventado: se ignora y se usa el año en curso.
-        const anioActual = new Date().getUTCFullYear();
+        const anioActual = ANIO + 1;
         for (const malo of ['1999', '3000', 'ayer', '']) {
             const r = await fetch(`${BASE}/admin/savings/ranking?anio=${malo}`, { headers: H }).then(r => r.json());
             comprobar(`un año inválido ("${malo}") cae al año en curso`,

@@ -236,7 +236,7 @@ const ANUAL = 'Devolución Ahorros Anuales';                 // devuelve solo ah
     // ── 13. «Resultados del Año»: lo que ya existe del año siguiente ───────────────────────────
     console.log('\n13. El año siguiente trae sus intereses agendados, sin contar lo ya cobrado ni lo de préstamos muertos');
     const { DisbursedLoan, LoanPayment } = require('./models');
-    const anioSig = new Date().getFullYear() + 1;
+    const anioSig = require("./services/fechaFondo").anioFondo() + 1;
     await DisbursedLoan.create({ idVm: 'VM_S1', clientId: ana.id, estado: 'Vigente', fechaPrestamo: '2026-06-10', valorPrestado: 1000000, cuotas: 4, interesMensual: 0.014, itemQuantity: 1 });
     await DisbursedLoan.create({ idVm: 'VM_S0', clientId: ana.id, estado: 'Cancelado', fechaPrestamo: '2025-06-10', valorPrestado: 500000, cuotas: 2, interesMensual: 0.014, itemQuantity: 1 });
     const cuotaS = (idVm, n, estado, interes, fecha) => LoanPayment.create({ clientId: ana.id, idVm, itemQuantity: n, externalId: `${idVm}-P${n}`, estado, saldoInicial: 100000, saldoFinal: 90000,

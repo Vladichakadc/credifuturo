@@ -15,12 +15,12 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import logo from '../../assets/logo.jpg';
 import YearComparisonChart from './YearComparisonChart';
 import YearProgressCard from './YearProgressCard';
-import { calcularVeredicto } from '../../utils/veredictoIndicador';
 import { pesos } from '../../utils/pesos';
 import { seVe } from '../../utils/inteligenciaFiltros';
 import { computeFondoIndicadores } from '../../utils/fondoIndicadores';
 import { COLOR_FUENTE_GANANCIA } from '../../utils/graficos';
 import VeredictoFondo from './VeredictoFondo';
+import { calcularVeredicto, FRACCION_MINIMA } from '../../utils/veredictoIndicador';
 import { disponibleTotal } from '../../utils/disponible';
 import { patrimonioBase, notaAhorroConReparto } from '../../utils/patrimonio';
 
@@ -76,14 +76,15 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     // Baselines del año anterior — calculados por el backend desde la BD y AppSettings
     // (plan de mejora de gráficas: sin cifras congeladas en el código; los valores
     // 2025 quedan como semilla por defecto en dashboard-stats si AppSettings está vacío).
-    const baselinePrestamos = Number(stats?.baselines?.prestamos) || 29750000;
-    const baselinePatrimonio = Number(stats?.baselines?.patrimonio) || 36126201;
-    const baselineIntereses = Number(stats?.baselines?.intereses) || 1206913;
-    const baselineAnio = stats?.baselines?.anio || 2025;
+    // Sin respaldo fijo: había cifras de 2025 escritas aquí, y al pasar a 2027 aparecían rotuladas como de 2026.
+    const baselinePrestamos = Number(stats?.baselines?.prestamos) || 0;
+    const baselinePatrimonio = Number(stats?.baselines?.patrimonio) || 0;
+    const baselineIntereses = Number(stats?.baselines?.intereses) || 0;
+    const baselineAnio = stats?.baselines?.anio || (new Date().getFullYear() - 1);
     // NU: sin serie histórica por año (saldo único editado manualmente) — gobernado
     // por AppSetting rentabilidadCajaNUCierre{año}, igual patrón que patrimonioCierre.
     // Mora: sí tiene serie histórica real (Saving.valorAPenalizar por año) — dinámico.
-    const baselineNU = Number(stats?.baselines?.nu) || 1029139;
+    const baselineNU = Number(stats?.baselines?.nu) || 0;
     const baselineMora = Number(stats?.baselines?.mora) || 0;
     // Ganancia REAL del año anterior = suma de los 3 baselines de arriba. Distinto,
     // a propósito, de "rentabilidad2025"/metaGanancia más abajo — esa es la META del
@@ -100,7 +101,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     // usaba solo estado 'Pago' mientras el baseline del año anterior usa
     // ('Pago','Abono'). El fallback conserva el cálculo anterior por si la serie del
     // Panel Ejecutivo no cargó.
-    const anioActualProyeccion = new Date().getFullYear();
+    // El año en curso lo dice el servidor (calendario de Colombia): el de la referencia más uno.
+    const anioActualProyeccion = yearCmp?.corte?.anioActual || Number(baselineAnio) + 1;
     const proyeccionFondo = computeFundProjection({ exec: execStats, stats, anioActual: anioActualProyeccion });
     const rentabilidadActual = proyeccionFondo?.gananciaRealYtd
         ?? ((stats.totalInteresesPagados || 0) + (stats.rentabilidadCajaNU || 0)
@@ -275,7 +277,6 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     // Guarda de arranque de año: en enero la fracción transcurrida es tan pequeña
     // que cualquier cociente se dispara. Antes de que haya un mes corrido no se
     // muestra porcentaje, se dice que aún es pronto.
-    const FRACCION_MINIMA = 0.08; // ≈ un mes
     const baseComparableValida = gananciaPrevRitmo !== null
         && gananciaPrevRitmo > 0
         && fraccionAnio >= FRACCION_MINIMA;
@@ -316,17 +317,19 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
 
     const rentabilidad2025 = Number(stats?.baselines?.metaGanancia) || 2448052;
     const achievement = (rentabilidadActual / rentabilidad2025) * 100; // Porcentaje de cumplimiento de la meta
+    // El color mira si la ganancia va a tiempo, no cuánto falta para diciembre: en enero, el 1% de la meta no es una alerta.
+    const estadoMeta = achievement >= 100 ? achievement : comparacionPrematura ? 80 : Math.min(99, fraccionAnio > 0 ? achievement / fraccionAnio : achievement);
     const growthValue = achievement - 100; // Avance sobre la meta anual (NO es "vs año anterior")
 
     let growthBgClass = "bg-gray-50 border-gray-200 text-gray-500";
     let growthTextClass = "text-gray-900";
     let growthLabelClass = "text-gray-500";
 
-    if (achievement < 80) {
+    if (estadoMeta < 80) {
         growthBgClass = "bg-red-50 border-red-100"; // Rojo muy suave (estilo Cartera en Mora)
         growthTextClass = "text-red-700";
         growthLabelClass = "text-red-600/70";
-    } else if (achievement >= 80 && achievement < 100) {
+    } else if (estadoMeta >= 80 && estadoMeta < 100) {
         growthBgClass = "bg-orange-50 border-orange-100"; // Naranja suave
         growthTextClass = "text-orange-700";
         growthLabelClass = "text-orange-600/70";
@@ -462,11 +465,11 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 )}
 
                 {/* KPI 4: Ganancia YTD */}
-                <div className={`relative p-5 flex transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:z-10 flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 bg-gradient-to-br ${achievement >= 100 ? 'from-emerald-50' : achievement >= 80 ? 'from-amber-50' : 'from-red-50'} to-white`}>
+                <div className={`relative p-5 flex transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:z-10 flex-col gap-3 border-b md:border-b-0 border-r border-gray-100 bg-gradient-to-br ${estadoMeta >= 100 ? 'from-emerald-50' : estadoMeta >= 80 ? 'from-amber-50' : 'from-red-50'} to-white`}>
                     <div className="flex items-center justify-between">
                         <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Ganancia {new Date().getFullYear()}</p>
-                        <div className={`p-1.5 rounded-xl ${achievement >= 80 ? 'bg-emerald-100' : 'bg-amber-100'}`}>
-                            <TrendingUp className={`h-3.5 w-3.5 ${achievement >= 80 ? 'text-emerald-600' : 'text-amber-600'}`} />
+                        <div className={`p-1.5 rounded-xl ${estadoMeta >= 80 ? 'bg-emerald-100' : 'bg-amber-100'}`}>
+                            <TrendingUp className={`h-3.5 w-3.5 ${estadoMeta >= 80 ? 'text-emerald-600' : 'text-amber-600'}`} />
                         </div>
                     </div>
                     <p className="text-[19px] font-black text-gray-900 font-mono leading-none">
@@ -489,7 +492,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     )}
                     <div>
                         <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                            <div className={`h-full rounded-full ${achievement >= 100 ? 'bg-emerald-500' : achievement >= 80 ? 'bg-amber-500' : 'bg-red-500'}`}
+                            <div className={`h-full rounded-full ${estadoMeta >= 100 ? 'bg-emerald-500' : estadoMeta >= 80 ? 'bg-amber-500' : 'bg-red-500'}`}
                                 style={{ width: `${Math.min(achievement, 100)}%` }} />
                         </div>
                         {onEditMeta ? (
@@ -524,7 +527,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         {retornoCapital.toFixed(1)}<span className="text-sm font-bold text-gray-400 ml-0.5">%</span>
                     </p>
                     <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full self-start ${retornoCapital >= 5 ? 'bg-emerald-100 text-emerald-700' : retornoCapital >= 2 ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600'}`}>
-                        {retornoCapital >= 5 ? '▲ Saludable' : retornoCapital >= 2 ? '● Moderado' : '▼ Revisar'}
+                        {retornoCapital >= 5 ? '▲ Saludable' : retornoCapital >= 2 ? '● Moderado' : comparacionPrematura ? 'El año apenas empieza' : '▼ Revisar'}
                     </span>
                     <div>
                         <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
@@ -901,7 +904,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         : ((ritmoBase > 0 && !comparacionPrematura) ? (actSel / ritmoBase) * 100 - 100 : null);
                     const growthOk = ritmoPct === null || (masEsMejorSel ? ritmoPct >= 0 : ritmoPct < 0);
                     // En recargos por mora crecer no es un logro (son cuotas pagadas tarde): el recuadro queda neutro.
-                    const tonoCaja = crec === null ? 'gris' : (crec >= 0 && masEsMejorSel) ? 'verde' : 'azul';
+                    const tonoCaja = (crec === null || comparacionPrematura) ? 'gris' : (crec >= 0 && masEsMejorSel) ? 'verde' : 'azul';
                     const CAJA = {
                         gris: { caja: 'bg-gray-50 border-gray-200', rotulo: 'text-gray-500', cifra: 'text-gray-900', dif: 'text-gray-700', nota: 'text-gray-500' },
                         verde: { caja: 'bg-emerald-50 border-emerald-100', rotulo: 'text-emerald-600/70', cifra: 'text-emerald-700', dif: 'text-emerald-700/90', nota: 'text-emerald-700/80' },
@@ -909,6 +912,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     }[tonoCaja];
                     const fraseCaja = crec === null
                         ? `Sin datos de ${baselineAnio} para comparar`
+                        : comparacionPrematura
+                            ? `Empezamos ${baselineAnio + 1} en ceros: la comparación con ${baselineAnio} se muestra cuando corra un mes`
                         : !masEsMejorSel
                             ? (dif >= 0 ? `Ya hay más recargos que en todo ${baselineAnio}: más cuotas pagadas tarde` : `Menos recargos que en todo ${baselineAnio} hasta hoy`)
                             : dif >= 0
@@ -966,9 +971,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                 <div aria-live="polite" className={`mt-3 border rounded-xl p-4 flex flex-col items-center justify-center shadow-sm transition-all duration-500 ${CAJA.caja}`}>
                                     <span className={`text-[10px] font-black uppercase tracking-widest mb-1 ${CAJA.rotulo}`}>{esTotal ? 'Resultado total' : sel.titulo}</span>
                                     <span className={`text-3xl font-black font-mono ${CAJA.cifra}`}>
-                                        {crec === null ? '—' : `${crec >= 0 ? '▲' : '▼'} ${fmtVariacion(crec)}`}
+                                        {comparacionPrematura ? pesos(actSel) : crec === null ? '—' : `${crec >= 0 ? '▲' : '▼'} ${fmtVariacion(crec)}`}
                                     </span>
-                                    {dif !== null && (
+                                    {dif !== null && !comparacionPrematura && (
                                         <span className={`text-sm font-black font-mono mt-0.5 ${CAJA.dif}`}>
                                             {dif >= 0 ? '+' : '−'}{pesos(Math.abs(dif))}
                                         </span>
@@ -998,7 +1003,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
 
                                     {/* Ritmo: contexto secundario ("¿vamos a tiempo respecto a como cerró el año
                                         pasado?"), no el titular. */}
-                                    {ritmoBase !== null && (
+                                    {ritmoBase !== null && !comparacionPrematura && (
                                         <p className="mt-2.5 w-full text-[10px] text-gray-500 font-semibold text-center leading-snug border-t border-black/5 pt-2">
                                             Ajustado al {fraccionAnio !== null ? `${(fraccionAnio * 100).toFixed(0)}% del año transcurrido` : 'ritmo'} (comparación vs. el ritmo de {baselineAnio}):{' '}
                                             <span className={`font-black ${growthOk ? 'text-emerald-700' : 'text-amber-700'}`}>
@@ -1175,7 +1180,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                             <span className="text-gray-800">{it.corto}</span>
                                             <span className={`inline-flex items-center gap-0.5 font-black ${tono}`}>
                                                 {IconoV && <IconoV className="h-3.5 w-3.5" aria-hidden="true" />}
-                                                {it.v.cambio === null ? 'sin dato' : fmtVariacion(it.v.cambio)}
+                                                {it.v.cambio === null ? (it.v.prematuro ? 'aún es pronto' : 'sin dato') : fmtVariacion(it.v.cambio)}
                                             </span>
                                         </button>
                                     );
@@ -1285,12 +1290,12 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 {/* ── Modales de expansión de gráficas comparativas ── */}
                 <ChartExpandModal isOpen={expandComp === 'ahorro'} onClose={() => setExpandComp(null)}
                     title={`Ahorro de los Socios — Análisis vs ${baselineAnio}`}
-                    analysisResult={analyzeComparativeChart({ title: 'Ahorro de los Socios', historic: ritmoPrev(ahorroPrevTotal), current: ahorroActualTotal, progressPct: Math.min((ahorroActualTotal / (ritmoPrev(ahorroPrevTotal) || 1)) * 100, 150) })}>
+                    analysisResult={analyzeComparativeChart({ prematuro: comparacionPrematura, title: 'Ahorro de los Socios', historic: ritmoPrev(ahorroPrevTotal), current: ahorroActualTotal, progressPct: Math.min((ahorroActualTotal / (ritmoPrev(ahorroPrevTotal) || 1)) * 100, 150) })}>
                     <YearProgressCard compact title="Ahorro de los Socios" subtitle="Ahorro mensual + aportes iniciales, por año" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={ahorroPrevTotal} actual={ahorroActualTotal} fraccionAnio={fraccionAnio} siguiente={siguienteAhorro} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'prestamos'} onClose={() => setExpandComp(null)}
                     title={`Préstamos Entregados — Análisis vs ${baselineAnio}`}
-                    analysisResult={analyzeComparativeChart({ title: 'Préstamos Entregados', historic: ritmoPrev(baselinePrestamos), current: colocacionActualYtd, progressPct: Math.min((colocacionActualYtd / (ritmoPrev(baselinePrestamos) || 1)) * 100, 150) })}>
+                    analysisResult={analyzeComparativeChart({ prematuro: comparacionPrematura, title: 'Préstamos Entregados', historic: ritmoPrev(baselinePrestamos), current: colocacionActualYtd, progressPct: Math.min((colocacionActualYtd / (ritmoPrev(baselinePrestamos) || 1)) * 100, 150) })}>
                     <YearProgressCard compact title="Préstamos Entregados" subtitle="Dinero colocado en créditos a los socios" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselinePrestamos} actual={colocacionActualYtd} fraccionAnio={fraccionAnio} siguiente={siguientePrestamos} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'patrimonio'} onClose={() => setExpandComp(null)}
@@ -1300,17 +1305,17 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'intereses'} onClose={() => setExpandComp(null)}
                     title={`Ganancias por Intereses — Análisis vs ${baselineAnio}`}
-                    analysisResult={analyzeComparativeChart({ title: 'Ganancias por Intereses', historic: ritmoPrev(baselineIntereses), current: interesesActualYtd, projectedYearEnd: proyeccionIntereses, progressPct: Math.min((interesesActualYtd / (ritmoPrev(baselineIntereses) || 1)) * 100, 150) })}>
+                    analysisResult={analyzeComparativeChart({ prematuro: comparacionPrematura, title: 'Ganancias por Intereses', historic: ritmoPrev(baselineIntereses), current: interesesActualYtd, projectedYearEnd: proyeccionIntereses, progressPct: Math.min((interesesActualYtd / (ritmoPrev(baselineIntereses) || 1)) * 100, 150) })}>
                     <YearProgressCard compact title="Ganancias por Intereses" subtitle="Lo que pagan los socios por sus préstamos" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineIntereses} actual={interesesActualYtd} fraccionAnio={fraccionAnio} siguiente={siguienteIntereses} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'nu'} onClose={() => setExpandComp(null)}
                     title={`Rendimiento Cuenta NU — Análisis vs ${baselineAnio}`}
-                    analysisResult={analyzeComparativeChart({ title: 'Rendimiento Cuenta NU', historic: ritmoPrev(baselineNU), current: stats.rentabilidadCajaNU || 0, projectedYearEnd: proyeccionCajaNU, progressPct: Math.min(((stats.rentabilidadCajaNU || 0) / (ritmoPrev(baselineNU) || 1)) * 100, 150) })}>
+                    analysisResult={analyzeComparativeChart({ prematuro: comparacionPrematura, title: 'Rendimiento Cuenta NU', historic: ritmoPrev(baselineNU), current: stats.rentabilidadCajaNU || 0, projectedYearEnd: proyeccionCajaNU, progressPct: Math.min(((stats.rentabilidadCajaNU || 0) / (ritmoPrev(baselineNU) || 1)) * 100, 150) })}>
                     <YearProgressCard compact title="Rendimiento Cuenta NU" subtitle="Interés que genera el dinero guardado en NU" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineNU} actual={stats.rentabilidadCajaNU || 0} fraccionAnio={fraccionAnio} siguiente={siguienteNU} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'mora'} onClose={() => setExpandComp(null)}
                     title={`Cobros por Pagos Tardíos — Análisis vs ${baselineAnio}`}
-                    analysisResult={analyzeComparativeChart({ title: 'Cobros por Pagos Tardíos', historic: ritmoPrev(baselineMora), current: moraActualYtd, projectedYearEnd: proyeccionPenalidad, progressPct: Math.min((moraActualYtd / (ritmoPrev(baselineMora) || 1)) * 100, 150), masEsMejor: false })}>
+                    analysisResult={analyzeComparativeChart({ prematuro: comparacionPrematura, title: 'Cobros por Pagos Tardíos', historic: ritmoPrev(baselineMora), current: moraActualYtd, projectedYearEnd: proyeccionPenalidad, progressPct: Math.min((moraActualYtd / (ritmoPrev(baselineMora) || 1)) * 100, 150), masEsMejor: false })}>
                     <YearProgressCard compact title="Cobros por Pagos Tardíos" subtitle="Recargo aplicado a socios con cuotas vencidas" tono="rojo" masEsMejor={false} anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselineMora} actual={moraActualYtd} fraccionAnio={fraccionAnio} />
                 </ChartExpandModal>
                 </>)}
@@ -1335,6 +1340,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     const rentabilidadActual = indFondo.gananciaYtd;
                     const achievement = rentabilidad2025 > 0 ? (rentabilidadActual / rentabilidad2025) * 100 : 0;
                     const { baselineAnio, baselinePrestamos, baselineIntereses, colocacionActualYtd, interesesActualYtd, fraccionAnio, comparacionPrematura, ritmoPrev } = indFondo;
+                    const estadoMeta = achievement >= 100 ? achievement : comparacionPrematura ? 80 : Math.min(99, fraccionAnio > 0 ? achievement / fraccionAnio : achievement);
                     const ahorroYearPrev = indFondo.baselineAnio;
                     const ahorroMeta = indFondo.ahorroPrevTotal;
                     const ahorroActual = indFondo.ahorroActualTotal;
@@ -1355,7 +1361,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     const interesesAheadOfPace = interesesComparable && interesesActualYtd >= interesesPaceTarget;
                     const interesesPacePct = interesesComparable ? ((interesesActualYtd / interesesPaceTarget) * 100).toFixed(0) : null;
                     // Lo que la meta pediría a esta altura del año si la ganancia entrara pareja mes a mes.
-                    const metaAlRitmo = achievement / (Number(pctYearElapsed) || 100) * 100;
+                    const metaAlRitmo = fraccionAnio > 0 ? achievement / fraccionAnio : achievement;
 
                     return (
                         <div id="fi-diagnostico" className="scroll-mt-24 mt-6 bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden" data-pdf-section="true">
@@ -1388,8 +1394,11 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                         </span>
                                     </div>
                                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                                        En {ahorroYearPrev} los socios ahorraron <strong>{pesos(ahorroMeta)}</strong>. En {ahorroYearPrev + 1} llevan <strong className={ahorroHealthy ? 'text-emerald-700' : 'text-amber-700'}>{pesos(ahorroActual)}</strong>{ahorroPct !== null ? ` (${ahorroPct}% del año anterior; en verde desde el 85%)` : ''}.
-                                        {ahorroDiff >= 0 ? ` Hay ${pesos(ahorroDiff)} más que el año pasado.` : ` Hay ${pesos(Math.abs(ahorroDiff))} menos que el año pasado.`}
+                                        En {ahorroYearPrev} los socios ahorraron <strong>{pesos(ahorroMeta)}</strong>. En {ahorroYearPrev + 1} llevan <strong className={ahorroHealthy ? 'text-emerald-700' : 'text-amber-700'}>{pesos(ahorroActual)}</strong>{ahorroPct !== null ? ` (${ahorroPct}% del año anterior completo)` : ''}.
+                                        {comparacionPrematura
+                                            ? ` ${ahorroYearPrev + 1} apenas empieza: todavía no se compara.`
+                                            : ahorroDiff >= 0 ? ` Ya van ${pesos(ahorroDiff)} más que en todo ${ahorroYearPrev}.`
+                                                : ` A esta altura de ${ahorroYearPrev} se llevaban unos ${pesos(ritmoPrev(ahorroMeta))}; está en verde desde el 85% de eso.`}
                                     </p>
                                     <div className={`rounded-lg p-3 mt-auto border ${ahorroHealthy ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
                                         <p className="text-[11px] font-black uppercase tracking-wider mb-1 text-gray-500">Recomendación</p>
@@ -1432,34 +1441,34 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                 </div>
 
                                 {/* Card 3: Rentabilidad */}
-                                <div className={`p-5 flex flex-col gap-3 ${achievement < 80 ? 'bg-red-50/30' : ''}`}>
+                                <div className={`p-5 flex flex-col gap-3 ${estadoMeta < 80 ? 'bg-red-50/30' : ''}`}>
                                     <div className="flex items-start gap-2">
-                                        <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-black flex-shrink-0 mt-0.5 ${achievement >= 100 ? 'bg-emerald-500' : achievement >= 80 ? 'bg-amber-500' : 'bg-red-500'}`}>
-                                            {achievement >= 80 ? '✓' : '!'}
+                                        <div className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-black flex-shrink-0 mt-0.5 ${estadoMeta >= 100 ? 'bg-emerald-500' : estadoMeta >= 80 ? 'bg-amber-500' : 'bg-red-500'}`}>
+                                            {estadoMeta >= 80 ? '✓' : '!'}
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest">Módulo 3 · Rentabilidad</p>
                                             <h5 className="text-sm font-black text-gray-900 leading-snug">¿Está ganando el fondo?</h5>
                                         </div>
-                                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full flex-shrink-0 ${achievement >= 100 ? 'bg-emerald-100 text-emerald-700' : achievement >= 80 ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
-                                            {achievement >= 100 ? 'META' : achievement >= 80 ? 'EN CURSO' : 'REVISAR'}
+                                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full flex-shrink-0 ${estadoMeta >= 100 ? 'bg-emerald-100 text-emerald-700' : estadoMeta >= 80 ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                                            {estadoMeta >= 100 ? 'META' : estadoMeta >= 80 ? 'EN CURSO' : 'REVISAR'}
                                         </span>
                                     </div>
                                     <p className="text-[11px] text-gray-600 leading-relaxed">
-                                        Ganancia acumulada: <strong className={achievement >= 80 ? 'text-emerald-700' : 'text-amber-700'}>{pesos(rentabilidadActual)}</strong> ({achievement.toFixed(0)}% de la meta, con el {pctYearElapsed}% del año corrido).
+                                        Ganancia acumulada: <strong className={estadoMeta >= 80 ? 'text-emerald-700' : 'text-amber-700'}>{pesos(rentabilidadActual)}</strong> ({achievement.toFixed(0)}% de la meta, con el {pctYearElapsed}% del año corrido).
                                         {!interesesComparable
                                             ? ` Aún es pronto para comparar los intereses con ${baselineAnio}.`
                                             : interesesAheadOfPace
                                                 ? ` Los intereses van al ${interesesPacePct}% del ritmo de ${baselineAnio}.`
                                                 : ` Los intereses van al ${interesesPacePct}% del ritmo de ${baselineAnio}: por debajo.`}
                                     </p>
-                                    <div className={`rounded-lg p-3 mt-auto border ${achievement >= 100 ? 'bg-emerald-50 border-emerald-100' : achievement >= 80 ? 'bg-amber-50 border-amber-100' : 'bg-red-50 border-red-100'}`}>
+                                    <div className={`rounded-lg p-3 mt-auto border ${estadoMeta >= 100 ? 'bg-emerald-50 border-emerald-100' : estadoMeta >= 80 ? 'bg-amber-50 border-amber-100' : 'bg-red-50 border-red-100'}`}>
                                         <p className="text-[11px] font-black uppercase tracking-wider mb-1 text-gray-500">Recomendación</p>
                                         <p className="text-[10px] font-semibold text-gray-700 leading-snug">
-                                            {achievement >= 100
+                                            {estadoMeta >= 100
                                                 ? 'Meta superada. Evaluar distribución del excedente o incremento del fondo de reserva.'
-                                                : achievement >= 80
-                                                ? (metaAlRitmo >= 100
+                                                : estadoMeta >= 80
+                                                ? comparacionPrematura ? 'El año apenas empieza: la meta se mide cuando corra un mes.' : (metaAlRitmo >= 100
                                                     ? `Va por delante del calendario (${metaAlRitmo.toFixed(0)}% de lo esperado a hoy). Mantener colocación y controlar mora.`
                                                     : `Va al ${metaAlRitmo.toFixed(0)}% de lo esperado a hoy. Sostener la colocación para no quedarse corto en diciembre.`)
                                                 : 'Revisar cuotas atrasadas y nivel de colocación para recuperar el ritmo de ingresos.'}
@@ -1495,10 +1504,10 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                                 : `Liquidez ajustada (${liquidity}%, por debajo del 20%). Priorizar cobro antes de aprobar nuevos créditos.`
                                         },
                                         {
-                                            severity: achievement < 80 ? 'high' : achievement < 100 ? 'medium' : 'low',
+                                            severity: estadoMeta < 80 ? 'high' : estadoMeta < 100 && !comparacionPrematura ? 'medium' : 'low',
                                             icon: '📈',
                                             title: 'Cumplimiento de Meta de Rentabilidad',
-                                            action: achievement >= 100
+                                            action: estadoMeta >= 100
                                                 ? `Meta anual superada (${achievement.toFixed(0)}%). Evaluar distribución de excedentes.`
                                                 : `Se lleva el ${achievement.toFixed(0)}% de la meta con el ${pctYearElapsed}% del año. Mantener ritmo para alcanzar ${pesos(rentabilidad2025)}.`
                                         },
@@ -1525,7 +1534,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     <h5 className="text-[10px] font-black text-brand-primary uppercase tracking-wider">En Resumen</h5>
                                 </div>
                                 <p className="text-[11px] text-gray-700 leading-relaxed font-medium">
-                                    {ahorroHealthy && parseFloat(riskIndex) <= 5 && achievement >= 80
+                                    {ahorroHealthy && parseFloat(riskIndex) <= 5 && estadoMeta >= 80
                                         ? <>El fondo <strong className="text-brand-primary">Credifuturo</strong> está operando bien al {today.toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}. Los socios ahorran, la mora es controlada y los ingresos van en la dirección correcta. La recomendación es mantener el ritmo de colocación y hacer seguimiento a socios con cuotas atrasadas para cerrar {baselineAnio + 1} mejor que {baselineAnio}.</>
                                         : <>El fondo <strong className="text-brand-primary">Credifuturo</strong> tiene señales que requieren atención al {today.toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}. Revisar los indicadores marcados y ejecutar las acciones prioritarias listadas arriba para retomar el ritmo esperado y cerrar el año en positivo.</>
                                     }

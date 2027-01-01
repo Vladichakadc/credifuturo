@@ -807,7 +807,7 @@ const ExecutivePanelPage = () => {
                                 </p>
                                 <p className="text-[11px] text-gray-500 mt-0.5">
                                     {fmt(derived.intCobradosAnio)} cobrados + {fmt(derived.intAgendadosAnio)} agendados
-                                    {derived.intAnioPrevio > 0 && (
+                                    {derived.intAnioPrevio > 0 && !ind?.comparacionPrematura && (
                                         <Delta pct={((derived.intCobradosAnio + derived.intAgendadosAnio) / derived.intAnioPrevio - 1) * 100} anio={anioActual - 1} base="total" />
                                     )}
                                 </p>
