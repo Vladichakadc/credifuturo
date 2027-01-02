@@ -157,6 +157,19 @@ const api = (metodo, ruta, cuerpo) => fetch(`${BASE}/admin${ruta}`, { method: me
     comprobar('«Cobros por Pagos Tardíos» (year-comparison) ya incluye la penalización', (serie26?.ytdAlCorte?.mora || 0) >= 10000 && (serie26?.totalAnio?.mora || 0) >= 10000, JSON.stringify({ ytd: serie26?.ytdAlCorte?.mora, total: serie26?.totalAnio?.mora }));
     const GAN2 = GANANCIA + 10000;
 
+    // Caso AM583 (2 ene 2027): pagar la cuota atrasada cobraba otra vez los días ya descontados de las utilidades.
+    console.log('\n══ PAGAR LA CUOTA DESPUÉS DEL DESCUENTO SOLO COBRA LOS DÍAS QUE FALTAN ══');
+    const cuota = { clientId: ana.id, date: '2027-01-02', month: 'Diciembre', mesAbonado: 12, year: 2026, anioAbonado: 2026, amount: 100000, type: 'Mensual', status: 'Abono' };
+    const pago = await api('POST', '/savings', cuota);
+    // Descuento al 20 dic: faltan 11 días de diciembre a $1.000 y 2 de enero a $1.500.
+    comprobar('POST: 13 días y $14.000, no 23 días y $24.000', pago.status === 'Abono' && pago.diasPenalizacion === 13 && Number(pago.valorAPenalizar) === 14000 && Number(pago.valorAhorrado) === 86000, JSON.stringify(pago).slice(0, 300));
+    const editado = await api('PUT', `/savings/${pago.id}`, { ...cuota, observaciones: 'x' });
+    comprobar('PUT: editar la fila conserva la misma mora', editado.diasPenalizacion === 13 && Number(editado.valorAPenalizar) === 14000, JSON.stringify(editado).slice(0, 300));
+    await Saving.destroy({ where: { id: pago.id } });
+    const mismoDia = await api('POST', '/savings', { ...cuota, date: '2026-12-20' });
+    comprobar('pagar el mismo día del descuento no cobra nada más', mismoDia.penalizacion === 'NO' && Number(mismoDia.valorAPenalizar) === 0 && Number(mismoDia.valorAhorrado) === 100000, JSON.stringify(mismoDia).slice(0, 300));
+    await Saving.destroy({ where: { id: mismoDia.id } });
+
     console.log('\n══ REPARTIR SOCIO A SOCIO ══');
     const sinSel = await api('POST', '/reparto/repartir', { anio: 2026, monto: GAN2, clientIds: [] });
     comprobar('sin socios marcados se rechaza', sinSel.status === 400);

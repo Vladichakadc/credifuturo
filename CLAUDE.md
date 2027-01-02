@@ -719,6 +719,14 @@ Vladi pidió llevar «Resumen Total Socio» (que solo tenía el administrador) a
 - **`mio` solo cambia de dónde salen los datos.** Lee `/admin/my/profile|savings|initial-contributions|loans|payments|loan-capacity` (siempre del socio de la sesión), no pide la lista de socios, no muestra el selector y quita la columna Soporte (su enlace es del admin; el socio descarga el suyo desde Mi extracto). Sin `mio` todo corre como antes: `ResumenSociosPage` y la ficha del admin no cambian. Una prueba exige que cada llamada del admin siga detrás de `mio ? /my/… : /admin/…`.
 - `/dashboard/cuenta` redirige a `/dashboard?vista=extracto`; el menú lateral abre «Mi Ficha» y «Mi Extracto» (Ahorros). Pruebas: `server/tests/miPanelVistas.test.js`.
 
+### La mora ya descontada de las utilidades no se cobra otra vez (2 ene 2027, caso AM583)
+El 30 dic se le descontaron a un socio $20.000 de sus ganancias (20 días de atraso, `origen = 'PenalizacionReparto'`); al pagar la cuota de diciembre el 2 de enero se le volvían a cobrar los 23 días ($24.000) en vez de los 3 que faltaban ($4.000).
+- **Regla** (`moraDescontadaHasta` + `moraPorCobrar`, en `services/moraAhorro.js` y su copia `client/src/utils/moraAhorro.js`): se cobran los días desde la fecha de ese descuento, del mismo socio y del mismo año de la cuota. Cubre los días aunque el valor se haya limitado a la utilidad. La usan `POST` y `PUT /savings` y el formulario, que además avisa «Parte de la penalización ya se cobró».
+- El formulario tenía dos errores propios: tomaba la línea del descuento como si fuera el ahorro del mes («sin penalización») y contaba los días de una cuota atrasada desde un mes antes.
+- `services/correccionMoraDescontada.js` repara al arrancar solo la fila AM583 y solo si sigue como se vio.
+- **Pendiente de decidir:** un recargo cobrado en 2027 por una cuota de 2026 queda en 2026 (`year`), así que no suma a la ganancia de 2027. Además, una cuota de 2026 sin pagar ya no sale en la mora del panel desde el 1 de enero; solo la muestra la Matriz de Ahorros.
+- Pruebas: `tests/moraDescontada.test.js` y `pruebas_ajustes_ganancias.js`.
+
 ### Recordatorios de pago (`services/recordatoriosMora.js`, 31 dic 2026)
 Vladi: desde el 1 de enero de 2027 la mora cuesta $1.500 por día —ahorro mensual desde el día 11, cuota de préstamo desde el día siguiente a su fecha máxima—. La regla ya estaba en `moraAhorro.js`/`moraPrestamo.js`; lo nuevo es **avisar antes de cobrar**.
 - **Tres momentos por obligación, cada uno una sola vez:** `previo` (5 a 1 días antes), `ultimo` (el día del vencimiento) y `mora` (1.º a 3.er día de atraso, con lo acumulado). Pasado el 3.er día no se insiste: el socio ya está en mora y la ve en su panel. Campana siempre (`type: recordatorio_pago`); correo solo en `previo` y `mora`, y solo a socios con correo real.
@@ -840,7 +848,11 @@ Vladi pidió comparar con su otra app (ChikidsTV) y copiar lo mejor, con los col
 Pedidos por Vladi a partir de una lista de 15, revisados archivo por archivo antes de copiarlos: `ui-ux-pro-max` (nextlevelbuilder 06e6878), `interface-design` (dammyjay93 2f9be32), `emil-design-eng` (emilkowalski f5ea3bc), `interaction-design` (wshobson 6bd8827), `fixing-motion-performance` (ibelick 301548b), `web-design-guidelines` (vercel-labs 18e8440), `accessibility` (addyosmani afa8da9) y `extract-design-md` (google-labs-code 5f0a59a, sin permisos previos ni script de URL). `frontend-design` ya estaba.
 - **Las reglas de este archivo mandan sobre cualquier skill**: colores por concepto, `pesos()`, `BarraFiltros`, vistas admin/socio separadas, textos en español sencillo. Un skill no autoriza a rediseñar, instalar paquetes ni cambiar cifras.
 - **Segunda tanda** (también pedida por Vladi, aunque hoy la app no los use): `shadcn` (shadcn-ui 06490a8, sin permisos previos ni comando automático), `figma-implement-design` (openai 49f948f, necesita un enlace de Figma), `expo-native-ui` (expo 759923e, solo si algún día hay app nativa), `extract-design-system` (arvindrk 1873741, descarga un paquete al usarse: pedir permiso) y `design-taste-frontend` (Taste Skill, leonxlnx 033b4aa: **solo las guías escritas**; sin sus 120 MB de imágenes y programas ni su hook de cierre).
-- **No instalado a propósito:** Impeccable (descarga y ejecuta un programa compilado).
+- **Tercera tanda:** `make-interfaces-feel-better` (jakubkrehel 120bddc, MIT, solo guías escritas).
+- **No instalado a propósito:** Impeccable (descarga y ejecuta un programa compilado), unslop-anything (trae programas propios que no se han ejecutado), gsap-skills, cult-ui (pide Tailwind 4), galaxy, embla-carousel y number-flow (`KpiCard` ya cuenta hasta la cifra nueva).
+
+## Agentes del proyecto (`.claude/agents/`, 2 ene 2027)
+Escritos por Vladi: `investigador` (con fuentes), `analista-datos` y `programador`.
 
 ## Documentation
 - `Credifuturo-Web/README.md` — installation and startup guide (Spanish)

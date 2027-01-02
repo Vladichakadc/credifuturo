@@ -1,4 +1,4 @@
-import { valorMoraAhorro } from './moraAhorro.js';
+import { valorMoraAhorro, moraDescontadaHasta, moraPorCobrar, numeroDeDia } from './moraAhorro.js';
 // Reglas de negocio para el registro de un ahorro mensual/aporte inicial.
 // Debe coincidir con la lógica de penalización del backend (server/routes/admin.js) —
 // si cambia una, cambia la otra, o el admin verá en pantalla un valor distinto
@@ -58,6 +58,15 @@ export const anioCuotaValido = (valor) => {
     return n >= 2000 && n <= 2100 ? n : null;
 };
 
+// ¿Lo consignó el socio? Mismo criterio que ES_ABONO_DEL_SOCIO del servidor. Antes la línea «Descuento Total Anual
+// Penalizacion» de diciembre contaba como el ahorro de diciembre: la pantalla decía «sin penalización» y el servidor
+// guardaba la mora.
+const esAbonoDelSocio = (s) => {
+    const t = sinTildes(s.status);
+    if (['devoluc', 'distribuc', 'descuent', 'penaliz'].some(x => t.includes(x)) || esAbonoSaldoAFavor(s.status)) return false;
+    return s.amount === undefined || s.amount === null || Number(s.amount) > 0;
+};
+
 // Si el socio ya tiene un ahorro Mensual registrado para el mismo mes/año de la CUOTA,
 // cualquier pago adicional ese mes no genera penalización (la cuota ya está cubierta).
 // Se compara el período acreditado, no el año de la fecha de pago.
@@ -69,7 +78,7 @@ const detectarPagoAdicional = ({ savings, clientId, anio, month, isEditing, exte
         anioDeLaCuota(s) === anio &&
         (s.month || '').trim().toLowerCase() === mesTexto &&
         s.type !== 'Aporte Inicial' &&
-        !esAbonoSaldoAFavor(s.status) && // un saldo a favor pasado al ahorro no es su ahorro del mes
+        esAbonoDelSocio(s) && // ni un movimiento del fondo ni un saldo a favor son su ahorro del mes
         String(s.externalId) !== String(externalId)
     );
     return existente ? { existingId: existente.externalId } : null;
@@ -85,7 +94,7 @@ const detectarMesesAdeudados = ({ savings, clientId, anio, mes, isEditing, exter
         String(s.clientId) === String(clientId) &&
         anioDeLaCuota(s) === anio &&
         s.type !== 'Aporte Inicial' &&
-        !esAbonoSaldoAFavor(s.status) &&
+        esAbonoDelSocio(s) &&
         String(s.externalId) !== String(externalId)
     );
     if (yaTieneAhorroEsteAnio) return null;
@@ -125,6 +134,7 @@ const detectarMesesAdeudados = ({ savings, clientId, anio, mes, isEditing, exter
  *   penalizacion: 'SI'|'NO', diasPenalizacion: number,
  *   valorAPenalizar: number, valorAhorrado: number,
  *   pagoAdicionalInfo: {existingId: string}|null,
+ *   moraDescontadaInfo: {dias: number, hasta: string}|null — días de atraso ya cobrados de las utilidades
  *   dormantInfo: {months: string, penalty: number}|null
  * }}
  */
@@ -147,18 +157,22 @@ export const calcularAhorro = ({ date, month, anioAbonado, amount, clientId, isE
     let penalizacion = 'NO';
     let diasPenalizacion = 0;
     let valorAPenalizar = 0;
+    let moraDescontadaInfo = null;
 
     if (!pagoAdicionalInfo && !isNuevoSocioExento) {
         if (isPagoAtrasado) {
-            penalizacion = 'SI';
-            const targetDate = getBaseDate(anioAbonadoUser, mesAbonadoCalc - 1, 10);
-            diasPenalizacion = Math.max(0, Math.floor((paymentDate - targetDate) / (1000 * 60 * 60 * 24)));
-            valorAPenalizar = valorMoraAhorro(diasPenalizacion, paymentDate);
+            // getBaseDate ya recibe el mes de 1 a 12: restarle 1 contaba la mora desde un mes antes.
+            diasPenalizacion = Math.max(0, numeroDeDia(paymentDate) - numeroDeDia(getBaseDate(anioAbonadoUser, mesAbonadoCalc, 10)));
         } else if (dia > 10 && !isPagoAdelantado) {
-            penalizacion = 'SI';
             diasPenalizacion = dia - 10;
-            valorAPenalizar = valorMoraAhorro(diasPenalizacion, paymentDate);
         }
+        // Lo que ya se le descontó de las utilidades por ese atraso no se cobra otra vez.
+        const descontadaHasta = moraDescontadaHasta(savings, { clientId, anio: anioAbonadoUser });
+        const mora = moraPorCobrar({ dias: diasPenalizacion, fechaPago: paymentDate, descontadaHasta });
+        if (mora.diasYaCobrados > 0) moraDescontadaInfo = { dias: mora.diasYaCobrados, hasta: descontadaHasta };
+        diasPenalizacion = mora.dias;
+        valorAPenalizar = mora.valor;
+        penalizacion = mora.dias > 0 ? 'SI' : 'NO';
     }
 
     let dormantInfo = null;
@@ -185,6 +199,7 @@ export const calcularAhorro = ({ date, month, anioAbonado, amount, clientId, isE
         valorAPenalizar,
         valorAhorrado: monto - valorAPenalizar,
         pagoAdicionalInfo,
+        moraDescontadaInfo,
         dormantInfo
     };
 };
