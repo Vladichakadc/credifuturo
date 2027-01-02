@@ -16,6 +16,12 @@ const num = (v) => {
 /** Lo retenido del reparto que se descuenta del disponible (nunca negativo). */
 export const retenidoReparto = (stats) => Math.max(0, num(stats?.retenidoReparto));
 
+/**
+ * Lo que la cuenta NU ha dejado en el fondo (años cerrados + el actual). La ganancia del año vuelve a $0 cada 1 de enero;
+ * el dinero no se va, así que el disponible suma esto y no `rentabilidadCajaNU`, que es solo lo ganado este año.
+ */
+export const nuEnCuenta = (stats) => num(stats?.rendimientoNUEnCuenta ?? stats?.rentabilidadCajaNU);
+
 /** Caja + rendimientos NU − lo retenido del reparto. */
 export const disponibleTotal = (stats) =>
-    num(stats?.saldoEnBanco) + num(stats?.rentabilidadCajaNU) - retenidoReparto(stats);
+    num(stats?.saldoEnBanco) + nuEnCuenta(stats) - retenidoReparto(stats);

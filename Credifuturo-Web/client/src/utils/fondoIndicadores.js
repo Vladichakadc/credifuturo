@@ -15,14 +15,13 @@
 // diciembre. Aquí se compara siempre contra el RITMO del año anterior: su
 // resultado completo prorrateado a la fracción de calendario ya transcurrida.
 
+import { FRACCION_MINIMA } from './veredictoIndicador.js';
 import { computeFundProjection } from './fundProjection.js';
 import { disponibleTotal } from './disponible.js';
 import { patrimonioBase } from './patrimonio.js';
 
-// Antes de que corra un mes, la fracción transcurrida es tan pequeña que
-// cualquier cociente se dispara. Por debajo de este umbral no se muestra
-// porcentaje: se declara que aún es pronto.
-const FRACCION_MINIMA = 0.08; // ≈ un mes
+// FRACCION_MINIMA (veredictoIndicador.js, ≈ un mes): antes de eso la fracción transcurrida es tan pequeña que cualquier
+// cociente se dispara. No se muestra porcentaje: se declara que aún es pronto.
 
 /**
  * Un crecimiento muy grande se lee mejor como múltiplo que como porcentaje:
@@ -77,7 +76,9 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
     const gananciaAnioPrev = baselineIntereses + baselineNU + baselineMora;
 
     // ── Ganancia acumulada del año en curso ───────────────────────────────────
-    const anioActual = new Date().getFullYear();
+    // El año en curso lo dice el servidor (calendario de Colombia), no el reloj del equipo: si no coinciden, la ganancia
+    // sale de un año y la referencia de otro.
+    const anioActual = yearCmp?.corte?.anioActual || (stats?.baselines?.anio ? Number(stats.baselines.anio) + 1 : new Date().getFullYear());
     const proyeccion = computeFundProjection({ exec: execStats, stats, anioActual });
     const gananciaYtd = proyeccion?.gananciaRealYtd
         ?? ((stats.totalInteresesPagados || 0) + (stats.rentabilidadCajaNU || 0)
@@ -187,13 +188,20 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
     // Cinco señales independientes; el semáforo es el conteo de las que están en
     // verde. Responde en una frase la pregunta que trae el socio: "¿está bien mi
     // fondo?" — sin obligarlo a interpretar cinco indicadores técnicos.
-    const ahorroSano = ahorroPrevTotal > 0 ? (ahorroActualTotal / ahorroPrevTotal) >= 0.85 : true;
+    // El ahorro y la meta son acumulados del año: se miden contra lo que tocaría llevar a HOY. Medirlos contra el año
+    // completo dejaba el fondo en alerta de enero a octubre solo por el calendario. En el primer mes no se juzgan.
+    const parteDelAnio = fraccionAnio > 0 ? Math.min(1, fraccionAnio) : 1;
+    const ahorroEsperado = ahorroPrevTotal * parteDelAnio;
+    const ahorroSano = ahorroPrevTotal > 0 && !comparacionPrematura ? (ahorroActualTotal / ahorroEsperado) >= 0.85 : true;
+    const metaEsperadaPct = 80 * parteDelAnio;
+    const metaAlDia = cumplimientoMeta === null || comparacionPrematura || cumplimientoMeta >= metaEsperadaPct;
+    const pronto = `${anioActual} apenas empieza: se empieza a medir cuando corra un mes y mientras tanto cuenta como verde.`;
     const senales = [
         ahorroSano,
         parPct <= 5,
         liquidezEnBanda,
         baselinePatrimonio > 0 ? total >= baselinePatrimonio * 0.85 : true,
-        cumplimientoMeta === null || cumplimientoMeta >= 80,
+        metaAlDia,
     ];
     const puntaje = senales.filter(Boolean).length;
 
@@ -207,10 +215,10 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
             titulo: 'Ahorro del año',
             ok: senales[0],
             actual: ahorroActualTotal,
-            referencia: ahorroPrevTotal,
+            referencia: Math.round(ahorroEsperado),
             tipo: 'pesos',
             regla: ahorroPrevTotal > 0
-                ? `Está en verde si el ahorro de ${baselineAnio + 1} llega al menos al 85% del de ${baselineAnio}.`
+                ? (comparacionPrematura ? pronto : `Está en verde si el ahorro de ${baselineAnio + 1} llega al menos al 85% de lo que se llevaba a esta altura de ${baselineAnio}.`)
                 : 'Sin ahorro del año anterior para comparar: cuenta como verde.',
         },
         {
@@ -250,11 +258,11 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
             titulo: 'Meta de ganancia',
             ok: senales[4],
             actual: cumplimientoMeta,
-            referencia: 80,
+            referencia: Math.round(metaEsperadaPct),
             tipo: 'pct',
             regla: cumplimientoMeta === null
                 ? 'El comité no ha fijado meta de ganancia: cuenta como verde.'
-                : 'Está en verde si la ganancia del año ya cubre al menos el 80% de la meta del comité.',
+                : comparacionPrematura ? pronto : 'Está en verde si la ganancia del año cubre al menos el 80% de la parte de la meta que tocaría llevar a hoy.',
         },
     ];
     const veredicto = puntaje >= 4
@@ -283,7 +291,7 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
         interesesActualYtd, moraActualYtd, colocacionActualYtd,
         ahorroPrevTotal, ahorroActualTotal, ahorroComposicionNota,
         // meta y proyecciones
-        metaGanancia, cumplimientoMeta,
+        metaGanancia, cumplimientoMeta, metaAlDia,
         proyeccionIntereses, proyeccionNU, proyeccionMora, proyeccionTotal,
         // veredicto
         veredicto, puntaje, ahorroSano, senalesDetalle,

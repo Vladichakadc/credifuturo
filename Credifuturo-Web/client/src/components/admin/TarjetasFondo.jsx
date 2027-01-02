@@ -132,7 +132,7 @@ export const TarjetasRentabilidad = ({ stats, exec, ind = null, selectedYears = 
             <TarjetaInteligente
                 title="Rendimiento cuenta NU"
                 value={cargando(loading, pesos(stats?.rentabilidadCajaNU || 0))}
-                description="Valor único del fondo · no cambia con los filtros"
+                description="Lo que NU ha rendido este año · no cambia con los filtros"
                 icon={nuLogo}
                 customBg="linear-gradient(135deg, #f7fee7 0%, #ecfccb 100%)"
             />

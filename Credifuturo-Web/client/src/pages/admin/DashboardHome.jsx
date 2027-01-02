@@ -32,6 +32,7 @@ import { pesos, miles } from '../../utils/pesos';
 import { computeFundProjection } from '../../utils/fundProjection';
 import { hoyISO } from '../../utils/fechas';
 import { DIA_LIMITE_AHORRO } from '../../utils/miCuenta';
+import { nuEnCuenta } from '../../utils/disponible';
 import { TEMAS_FONDO, estadoAhorroMes, indicadoresFondo, pct, textoPct } from '../../utils/nuestroFondo';
 import { patrimonioBase, ahorrosMensualesBase, aportesBase } from '../../utils/patrimonio';
 
@@ -437,7 +438,7 @@ const PenaltyModal = ({ details, onClose }) => {
 // Qué sigue a cada filtro. Todas las tarjetas salen de GET /admin/dashboard-stats, que recibe los dos filtros,
 // pero el servidor no aplica los dos a todas las cifras; se dice aquí y en la tarjeta para que nadie lea una
 // cifra quieta como si hubiera seguido el filtro (pedido del gerente, 12 dic 2026).
-const NOTA_FILTROS = 'Los años cambian la cartera, los desembolsos, el recaudo, los intereses y la caja. '
+const NOTA_FILTROS = 'Los años cambian la cartera, los desembolsos, el recaudo y los intereses. La caja es un saldo a hoy y no cambia con ellos. '
     + 'Los ahorros, aportes, patrimonio y recargos cuentan todos los años (o el año en curso, si así lo dice la tarjeta). '
     + 'La mora de cartera sigue el estatus y los años (por la fecha en que venció cada cuota). '
     + 'El rendimiento NU es de todo el fondo y no cambia con ningún filtro.';
@@ -569,6 +570,7 @@ const DashboardHome = () => {
                     recargosMora: res.data.recargosMora ?? res.data.totalPenaltyValue ?? 0,
                     descuentoAnualVigente: res.data.descuentoAnualVigente || 0,
                     rentabilidadCajaNU: res.data.rentabilidadCajaNU || 0,
+                    rendimientoNUEnCuenta: res.data.rendimientoNUEnCuenta ?? res.data.rentabilidadCajaNU ?? 0,
                     saldoEnBanco: res.data.saldoEnBanco || 0,
                     // Lo retenido del reparto (suma de las tarjetas por destino): «Disponible total» lo resta.
                     // Faltaba en esta lista, así que en esta pantalla la resta daba siempre cero.
@@ -1301,7 +1303,7 @@ const DashboardHome = () => {
                     <StatCard
                         title="Disponible Total"
                         value={loading ? '...' : pesos(ind.disponibleTotal)}
-                        description={`Caja ${pesos(stats?.saldoEnBanco || 0)} + rendimiento NU ${pesos(stats?.rentabilidadCajaNU || 0)}${ind.retenidoReparto > 0 ? ` − retenido del reparto ${pesos(ind.retenidoReparto)}` : ''}`}
+                        description={`Caja ${pesos(stats?.saldoEnBanco || 0)} + rendimiento NU ${pesos(nuEnCuenta(stats))}${ind.retenidoReparto > 0 ? ` − retenido del reparto ${pesos(ind.retenidoReparto)}` : ''}`}
                         icon={nuLogo}
                         customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
                     />
@@ -1431,7 +1433,7 @@ const DashboardHome = () => {
                         <StatCard
                             title="Rendimiento Cuenta NU"
                             value={loading ? '...' : `${pesos(stats?.rentabilidadCajaNU || 0)}`}
-                            description={isAdmin ? 'Valor único del fondo · clic para actualizarlo' : 'Valor único del fondo · no cambia con los filtros'}
+                            description={isAdmin ? `Lo que NU ha rendido en ${ANIO_ACTUAL} · clic para actualizarlo` : `Lo que NU ha rendido en ${ANIO_ACTUAL} · no cambia con los filtros`}
                             icon={nuLogo}
                             customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)"
                             onClick={isAdmin ? () => {
@@ -1509,7 +1511,7 @@ const DashboardHome = () => {
                         <div className="px-6 py-4 flex items-center justify-between" style={{ background: 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)' }}>
                             <div className="flex items-center gap-2">
                                 <img src={nuLogo} alt="NU" className="h-7 w-auto object-contain" />
-                                <h3 className="text-lg font-bold text-violet-800">Rendimiento Cuenta NU</h3>
+                                <h3 className="text-lg font-bold text-violet-800">Rendimiento Cuenta NU {ANIO_ACTUAL}</h3>
                             </div>
                             <button onClick={() => setShowNUModal(false)} className="p-1 hover:bg-violet-200 rounded-full transition-colors">
                                 <X className="h-5 w-5 text-violet-600" />
@@ -1517,7 +1519,7 @@ const DashboardHome = () => {
                         </div>
                         <div className="px-6 py-5">
                             <p className="text-sm text-gray-500 mb-4">
-                                Ingresa el valor del rendimiento generado por los depósitos en la cuenta NU, según el extracto más reciente.
+                                Ingresa lo que la cuenta NU ha rendido en <strong>{ANIO_ACTUAL}</strong>, desde el 1 de enero. No sumes lo de {ANIO_ACTUAL - 1}: ese año ya quedó cerrado con su propio valor.
                             </p>
                             <label className="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">
                                 Monto en pesos colombianos

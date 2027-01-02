@@ -6,7 +6,15 @@ const { Client, Saving, Soporte, Loan, DisbursedLoan, LoanPayment } = require('.
 const bcrypt = require('bcryptjs');
 const { verifyToken, requireRole, requireFreshPassword } = require('../middleware/authMiddleware');
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
-const { hoyISOFondo } = require('../services/fechaFondo');
+const { hoyISOFondo, anioFondo, ahoraFondo } = require('../services/fechaFondo');
+
+// El año de una cuota, de su fecha máxima (también en las importadas YYYY-DD-MM el año va primero). Forma parte de la
+// clave con que se reconoce «la misma cuota»: `mesPago` no trae año, y en un préstamo de más de 12 meses enero de 2026 y
+// enero de 2027 son dos cuotas distintas.
+const anioDeCuota = (p) => {
+    const f = p && p.fechaPagoMax;
+    return Number((f instanceof Date ? f.toISOString() : String(f || '')).slice(0, 4)) || 0;
+};
 const datosSocio = require('../services/datosSocio');
 const datosAporte = require('../services/datosAporte');
 const { valorMoraAhorro } = require('../services/moraAhorro');
@@ -324,7 +332,7 @@ router.get('/clients/list', async (req, res) => {
         // sobre el valor manual almacenado en el socio. Se acota la consulta a los
         // socios devueltos (evita traer préstamos de socios que no están en la lista).
         const DisbursedLoan = require('../models/DisbursedLoan');
-        const anioActual = new Date().getFullYear();
+        const anioActual = anioFondo();
         const clientIds = clients.map(c => c.id);
         const prestamosActivos = clientIds.length ? await DisbursedLoan.findAll({
             where: {
@@ -1129,17 +1137,17 @@ async function getLoanCapacityAnalysis(clientId) {
     // Doble clave: mesPago Y itemQuantity para evitar falsos positivos por formato.
     const pagosRealizados = await LoanPayment.findAll({
         where: { clientId, estado: { [Op.in]: ['Pago', 'Abono'] } },
-        attributes: ['clientId', 'idVm', 'mesPago', 'itemQuantity']
+        attributes: ['clientId', 'idVm', 'mesPago', 'itemQuantity', 'fechaPagoMax']
     });
     const paidKeySet = new Set();
     pagosRealizados.forEach(p => {
         const base = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}`;
-        paidKeySet.add(`${base}|mes:${(p.mesPago || '').trim().toLowerCase()}`);
+        paidKeySet.add(`${base}|mes:${(p.mesPago || '').trim().toLowerCase()}|${anioDeCuota(p)}`);
         if (p.itemQuantity != null) paidKeySet.add(`${base}|cuota:${p.itemQuantity}`);
     });
 
     // ── Umbral de mora EP: misma lógica que dashboard-stats ───────────────
-    const nowLocal = new Date();
+    const nowLocal = ahoraFondo();
     const todayThreshold = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
     const monthsLower = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
@@ -1167,7 +1175,7 @@ async function getLoanCapacityAnalysis(clientId) {
 
     for (const q of cuotasPendientes) {
         const base2 = `${q.clientId}|${(q.idVm || '').trim().toLowerCase()}`;
-        const keyMes2 = `${base2}|mes:${(q.mesPago || '').trim().toLowerCase()}`;
+        const keyMes2 = `${base2}|mes:${(q.mesPago || '').trim().toLowerCase()}|${anioDeCuota(q)}`;
         const keyCuota2 = `${base2}|cuota:${q.itemQuantity}`;
         if (paidKeySet.has(keyMes2) || (q.itemQuantity != null && paidKeySet.has(keyCuota2))) continue;
 
@@ -1652,7 +1660,7 @@ const matrizAhorros = async (req, res, soloClientId = null) => {
             if (req.query.anio === 'todos') return null;
             const lista = String(req.query.anio ?? '').split(',').map((v) => parseInt(v, 10)).filter((n) => Number.isFinite(n) && n > 0);
             if (lista.length) return new Set(lista);
-            return new Set([anios[0] || new Date().getFullYear()]);
+            return new Set([anios[0] || anioFondo()]);
         })();
         // Compatibilidad: con exactamente un año, `anioPedido` es ese año, como siempre; con varios o con todos, null.
         const anioPedido = aniosPedidos && aniosPedidos.size === 1 ? [...aniosPedidos][0] : null;
@@ -1774,7 +1782,7 @@ const matrizAhorros = async (req, res, soloClientId = null) => {
             // Varios años (o todos): basta que uno ya haya terminado para exigir los doce meses; si todos los marcados
             // son futuros, ninguno. Con uno solo, como siempre.
             mesLimite: (() => {
-                const hoy = new Date();
+                const hoy = ahoraFondo();
                 if (aniosPedidos === null) return 12;
                 const lista = [...aniosPedidos];
                 if (lista.every((a) => a > hoy.getFullYear())) return 0;
@@ -5397,7 +5405,7 @@ const matrizCuotas = async (req, res, soloClientId = null) => {
             if (Number.isFinite(a) && a > 1990) aniosDisponibles.add(a);
         }
         const anios = [...aniosDisponibles].sort((a, b) => b - a);
-        const anioActual = new Date().getFullYear();
+        const anioActual = anioFondo();
         // `anio` admite un año, varios separados por coma («2026,2028») o «todos», igual que la matriz de ahorros:
         // con varios, cada casilla suma los años marcados. Hay cuotas agendadas hasta 2028, y el filtro de años de
         // la pantalla es de selección múltiple. `aniosPedidos` es null cuando se piden todos.
@@ -6563,7 +6571,7 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
         const tarjeta = String(req.query.tarjeta || '');
         const statusTrimmed = String(req.query.status || '').trim();
         const years = req.query.years;
-        const hoy = new Date();
+        const hoy = ahoraFondo();
         const anioActual = hoy.getFullYear();
         const aniosFondo = years ? null : await leerAniosFondo();
         const parsedYears = leerAnios(years, aniosFondo ? aniosFondo.porDefecto : [anioActual, anioActual + 1]);
@@ -6583,7 +6591,7 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
         // como ganancia: la ventana lo deja fuera, igual que la cifra de la tarjeta (`ahorrosMensualesSinUtilidades` /
         // `aportesSinUtilidades`), para que el total de la ventana siga siendo el de la tarjeta.
         const { tipoDeReparto, anioDeReparto } = require('../services/repartosRegistrados');
-        const anioReparto = new Date().getFullYear(); // el mismo año que /dashboard-stats: solo el reparto del año en curso se resta
+        const anioReparto = anioFondo(); // el mismo año que /dashboard-stats: solo el reparto del año en curso se resta
         const sinReparto = (rows, tarjetaDe) => rows.filter((m) => {
             const t = anioDeReparto(m) === anioReparto ? tipoDeReparto(m) : null;
             return tarjetaDe === 'aportes' ? t !== 'aporteAnual' : (t !== 'utilidad' && t !== 'penalizacion');
@@ -6689,12 +6697,12 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
                 // Mismo deduplicado y mismo valor «realmente recibido» que totalCuotasPagadas.
                 const rows = await LoanPayment.findAll({
                     where: { estado: 'Pago', fechaPagoMax: enAnios },
-                    attributes: ['id', 'clientId', 'idVm', 'mesPago', 'valorCuotaVariable', 'valorCuotaPago', 'esPrepago'], include: [conCliente],
+                    attributes: ['id', 'clientId', 'idVm', 'mesPago', 'fechaPagoMax', 'valorCuotaVariable', 'valorCuotaPago', 'esPrepago'], include: [conCliente],
                 });
                 const vistos = new Set();
                 const filas = [];
                 for (const p of rows) {
-                    const k = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}`;
+                    const k = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}|${anioDeCuota(p)}`;
                     if (vistos.has(k)) continue;
                     vistos.add(k);
                     const real = num(p.valorCuotaPago);
@@ -6730,7 +6738,7 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
 
 router.get('/dashboard-stats', async (req, res) => {
     try {
-        const now = new Date();
+        const now = ahoraFondo(); // calendario de Colombia, no el del contenedor
         const currentYear = now.getFullYear();
         const nextYear = currentYear + 1;
         const currentMonth = now.getMonth() + 1; // 1-12
@@ -6858,7 +6866,7 @@ router.get('/dashboard-stats', async (req, res) => {
                 required: Object.keys(clientWhere).length > 0,
                 attributes: []
             }],
-            attributes: ['id', 'clientId', 'idVm', 'mesPago', 'valorCuotaVariable', 'valorCuotaPago', 'esPrepago']
+            attributes: ['id', 'clientId', 'idVm', 'mesPago', 'fechaPagoMax', 'valorCuotaVariable', 'valorCuotaPago', 'esPrepago']
         });
 
         // Deduplicar por clave clientId|idVm|mesPago para contar una sola vez por cuota de préstamo por mes.
@@ -6867,7 +6875,7 @@ router.get('/dashboard-stats', async (req, res) => {
         let totalCuotasPagadas = 0;
         let recaudoCuotasCount = 0;
         for (const p of rawPagoRows) {
-            const key = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}`;
+            const key = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}|${anioDeCuota(p)}`;
             if (seenKeys.has(key)) continue;
             seenKeys.add(key);
             // Se cuenta lo REALMENTE recibido, no lo que la cuota decía. Antes,
@@ -6900,19 +6908,41 @@ router.get('/dashboard-stats', async (req, res) => {
                 required: Object.keys(clientWhere).length > 0,
                 attributes: []
             }],
-            attributes: ['id', 'clientId', 'idVm', 'mesPago', 'valorCuotaVariable', 'valorCuotaPago', 'esPrepago']
+            attributes: ['id', 'clientId', 'idVm', 'mesPago', 'fechaPagoMax', 'valorCuotaVariable', 'valorCuotaPago', 'esPrepago']
         });
 
         const seenAllKeys = new Set();
         let totalAllCuotasPagadas = 0;
         for (const p of rawAllPagoRows) {
-            const key = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}`;
+            const key = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}|${anioDeCuota(p)}`;
             if (seenAllKeys.has(key)) continue;
             seenAllKeys.add(key);
             totalAllCuotasPagadas += p.esPrepago ? parseFloat(p.valorCuotaPago || 0) : parseFloat(p.valorCuotaVariable || 0);
         }
         totalAllCuotasPagadas = Math.round(totalAllCuotasPagadas);
 
+
+        // ── 4.2 CAJA: préstamos entregados y cuotas recibidas DESDE QUE SE LLEVA LA CAJA (1 ene 2027) ──
+        // La caja es un saldo a hoy, no una cifra del período. Se calculaba con los préstamos y cuotas de los años del
+        // filtro, y el filtro por defecto empieza en el año en curso: el 1 de enero de 2027 habría dejado de restar todo
+        // lo prestado en 2026 y la caja se habría inflado en decenas de millones. Cuenta desde ANIO_INICIO_CAJA (lo
+        // anterior vino del Excel ya liquidado, ver «AUDITORÍA 2026-06-05» abajo) y no depende del filtro de años.
+        const { ANIO_INICIO_CAJA } = require('../services/nuPorAnio');
+        const conSocioCaja = [{ model: Client, where: Object.keys(clientWhere).length > 0 ? clientWhere : undefined, required: Object.keys(clientWhere).length > 0, attributes: [] }];
+        const prestamosCaja = await DisbursedLoan.sum('valorPrestado', { where: { anioDesembolso: { [Op.gte]: ANIO_INICIO_CAJA } }, include: conSocioCaja }) || 0;
+        const vistasCaja = new Set();
+        let cuotasCaja = 0;
+        for (const p of rawAllPagoRows) {
+            if (!(anioDeCuota(p) >= ANIO_INICIO_CAJA)) continue;
+            const key = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}|${anioDeCuota(p)}`;
+            if (vistasCaja.has(key)) continue;
+            vistasCaja.add(key);
+            const pagado = parseFloat(p.valorCuotaPago || 0);
+            cuotasCaja += pagado > 0 ? pagado : parseFloat(p.valorCuotaVariable || 0);
+        }
+        // El recargo por mora de una cuota se guarda aparte de la cuota (RecargosMoraCuota): también es plata que entró.
+        const idsCaja = Object.keys(clientWhere).length > 0 ? (await Client.findAll({ where: clientWhere, attributes: ['id'] })).map(c => c.id) : null;
+        const recargosCaja = Number(await require('../models/RecargoMoraCuota').sum('valorCobrado', idsCaja ? { where: { clientId: { [Op.in]: idsCaja } } } : {})) || 0;
 
         // Intereses recaudados en el año actual (Estado: Pago). No se filtra por esPrepago
         // por la misma razón que totalIntereses arriba — valorInteresesAmortizados ya es 0
@@ -7260,12 +7290,12 @@ router.get('/dashboard-stats', async (req, res) => {
         // y el del registro Pago tienen formato distinto (ej. "Enero" vs "enero 2025").
         const loanPaymentsPaid = await LoanPayment.findAll({
             where: { estado: { [Op.in]: ['Pago', 'Abono'] } },
-            attributes: ['clientId', 'idVm', 'mesPago', 'itemQuantity']
+            attributes: ['clientId', 'idVm', 'mesPago', 'itemQuantity', 'fechaPagoMax']
         });
         const paidKeySet = new Set();
         loanPaymentsPaid.forEach(p => {
             const base = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}`;
-            paidKeySet.add(`${base}|mes:${(p.mesPago || '').trim().toLowerCase()}`);
+            paidKeySet.add(`${base}|mes:${(p.mesPago || '').trim().toLowerCase()}|${anioDeCuota(p)}`);
             if (p.itemQuantity != null) paidKeySet.add(`${base}|cuota:${p.itemQuantity}`);
         });
 
@@ -7281,7 +7311,7 @@ router.get('/dashboard-stats', async (req, res) => {
         let moraCarteraEPOtrosAnios = 0;
         const aniosMarcados = new Set(parsedYears);
         const estatusPedido = statusTrimmed && statusTrimmed !== 'Todos' ? statusTrimmed.toLowerCase() : null;
-        const nowLocal = new Date();
+        const nowLocal = ahoraFondo();
         // Umbral de mora EP: Hoy a las 00:00:00. Si la fecha máxima de pago ya pasó (ayer o antes), es mora.
         const todayThreshold = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
         const monthsLower = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -7310,7 +7340,7 @@ router.get('/dashboard-stats', async (req, res) => {
             // Verificamos por mesPago (texto) O por número de cuota (itemQuantity).
             // La doble clave evita falsos positivos cuando los formatos de mesPago difieren.
             const base = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}`;
-            const keyMes = `${base}|mes:${(p.mesPago || '').trim().toLowerCase()}`;
+            const keyMes = `${base}|mes:${(p.mesPago || '').trim().toLowerCase()}|${anioDeCuota(p)}`;
             const keyCuota = `${base}|cuota:${p.itemQuantity}`;
             if (paidKeySet.has(keyMes) || (p.itemQuantity != null && paidKeySet.has(keyCuota))) return;
 
@@ -7399,23 +7429,23 @@ router.get('/dashboard-stats', async (req, res) => {
         }));
 
         const AppSetting = require('../models/AppSetting');
-        const nuSetting = await AppSetting.findOne({ where: { key: 'rentabilidadCajaNU' } });
-        const rentabilidadCajaNU = nuSetting ? Number(nuSetting.value) : 543815;
-        // Fecha de la última actualización manual del valor NU (el admin lo edita
-        // esporádicamente, no hay serie histórica). El estimado de cierre usa esta
-        // fecha para declarar qué tan fresco es el dato.
-        const rentabilidadCajaNUActualizada = nuSetting?.updatedAt || null;
+        // El NU de ESTE año (empieza en 0 el 1 de enero), el cierre de los anteriores y lo que NU ha dejado en la cuenta.
+        // Ver services/nuPorAnio.js.
+        const nu = await require('../services/nuPorAnio').leerNU(currentYear);
+        const rentabilidadCajaNU = nu.actual;
+        // Última actualización manual del valor de este año (null si todavía no se ha escrito ninguno).
+        const rentabilidadCajaNUActualizada = nu.actualizado;
 
         // ── Baselines dinámicos del año anterior (plan de mejora de gráficas) ──
         // Préstamos e intereses se calculan de la BD (verificado: coinciden con las
         // antiguas constantes del frontend). Patrimonio de cierre y meta anual son
         // decisiones/snapshots del comité: viven en AppSettings (editables vía
         // PUT /admin/settings/:key) con los valores 2025 como semilla por defecto.
-        const _anioActual = new Date().getFullYear();
+        const _anioActual = currentYear;
         const _anioPrev = _anioActual - 1;
         const _sequelize = require('../config/database');
         const { QueryTypes: _QT } = require('sequelize');
-        const [prestamosPrevRow, interesesPrevRow, metaSetting, patrimonioSetting, moraPrevRow, nuCierreSetting, recargoPrestamosPrevRow] = await Promise.all([
+        const [prestamosPrevRow, interesesPrevRow, metaSetting, patrimonioSetting, moraPrevRow, recargoPrestamosPrevRow, patrimonioCierreRow] = await Promise.all([
             _sequelize.query(
                 `SELECT ROUND(SUM(COALESCE(valor_prestado, monto))) total, COUNT(*) cantidad
                  FROM DisbursedLoans WHERE anio_desembolso = :anio`,
@@ -7445,17 +7475,18 @@ router.get('/dashboard-stats', async (req, res) => {
                  WHERE anioAbonado = :anio
                    AND (valorAPenalizar > 0 OR status = 'Descuento Total Anual Penalizacion')`,
                 { type: _QT.SELECT, replacements: { anio: _anioPrev } }),
-            // NU no tiene serie histórica (el admin edita un único saldo acumulado,
-            // sin snapshot por año) — se gobierna igual que patrimonioCierre: un
-            // AppSetting editable por el comité, sembrado con el valor real de cierre
-            // 2025 conocido en vez de quedar hardcodeado para siempre en el frontend.
-            AppSetting.findOne({ where: { key: `rentabilidadCajaNUCierre${_anioPrev}` } }),
             // Penalización por mora de cuotas de préstamo cobrada ese año (rige desde
             // 2027): es mora del fondo igual que la del ahorro, así que entra al mismo total.
             _sequelize.query(
                 `SELECT ROUND(SUM(valor_cobrado)) total FROM RecargosMoraCuota
                  WHERE strftime('%Y', fecha_pago) = :anio`,
                 { type: _QT.SELECT, replacements: { anio: String(_anioPrev) } }),
+            // Patrimonio con que cerró el año anterior, cuando el comité no lo fijó a mano: el ahorro real de los socios
+            // activos con fecha hasta el 31 de diciembre. Antes quedaba en 0 y la pantalla caía en el cierre de 2025.
+            _sequelize.query(
+                `SELECT ROUND(SUM(s.amount)) total FROM Savings s JOIN Clients c ON c.id = s.clientId
+                 WHERE c.estatus LIKE '%Activo%' AND COALESCE(s.date, s.year || '-12-31') <= :corte`,
+                { type: _QT.SELECT, replacements: { corte: `${_anioPrev}-12-31` } }),
         ]);
         const baselines = {
             anio: _anioPrev,
@@ -7465,10 +7496,10 @@ router.get('/dashboard-stats', async (req, res) => {
             prestamosCount: Number(prestamosPrevRow[0]?.cantidad) || 0,
             intereses: Number(interesesPrevRow[0]?.total) || 0,
             ahorro: (ahorroPorAnio.find(a => Number(a.anio) === _anioPrev)?.total) || 0,
-            patrimonio: patrimonioSetting ? Number(patrimonioSetting.value) : (_anioPrev === 2025 ? 36126201 : 0),
+            patrimonio: patrimonioSetting ? Number(patrimonioSetting.value) : (_anioPrev === 2025 ? 36126201 : Number(patrimonioCierreRow[0]?.total) || 0),
             metaGanancia: metaSetting ? Number(metaSetting.value) : 2448052,
             mora: (Number(moraPrevRow[0]?.total) || 0) + (Number(recargoPrestamosPrevRow[0]?.total) || 0),
-            nu: nuCierreSetting ? Number(nuCierreSetting.value) : (_anioPrev === 2025 ? 1029139 : 0),
+            nu: nu.deAnio(_anioPrev),
         };
 
         // Los agregados del fondo (patrimonio, cartera, mora total) son información
@@ -7582,27 +7613,26 @@ router.get('/dashboard-stats', async (req, res) => {
             // Rendimiento NU: leído desde AppSettings (editable por admin desde el panel).
             rentabilidadCajaNU,
             rentabilidadCajaNUActualizada,
+            // Todo lo que NU ha dejado en la cuenta (años cerrados + este): la ganancia vuelve a cero, el dinero no.
+            rendimientoNUEnCuenta: Math.round(nu.acumulado),
             // ── Caja Disponible ──────────────────────────────────────────────────
-            // Fórmula: Patrimonio − Capital Desembolsado (período) + Cuotas Recaudadas (período)
+            // Fórmula: Patrimonio − préstamos entregados + cuotas y recargos recibidos, desde ANIO_INICIO_CAJA (ver 4.2).
+            // Es un saldo a hoy: ya NO depende de los años del filtro ni del año en curso.
             //
             // Patrimonio    = ahorros mensuales + aportes iniciales de socios activos (todos los años).
-            // Capital       = totalPrestamos: suma de valorPrestado para los años seleccionados
-            //                 (vigentes + cancelados del período; excluye migraciones pre-2026).
-            // Cuotas        = totalCuotasPagadas: pagos recibidos dentro del período seleccionado.
             //
             // AUDITORÍA 2026-06-05 (doble corrección):
             //   Bug 1 original: usaba totalAllLoans (solo Vigente) → excluía cancelados del período.
             //   Bug 2 corrección previa: usaba totalCapitalHistorico (todo tiempo) + totalAllCuotasPagadas
             //     (todo tiempo), incluyendo 16 préstamos migrados pre-2026 ("Cancelado", $35.55M)
             //     y sus cuotas históricas ($30.95M), resultado: $23.581.911 en vez de $22.374.996.
-            //   Solución final: usar las variables ya filtradas por período (totalPrestamos,
-            //     totalCuotasPagadas) — consistencia temporal, excluye datos históricos migrados.
+            //   Por eso la caja cuenta desde 2026 y no desde siempre: lo migrado se queda fuera.
             totalCapitalHistorico: Math.round(totalCapitalHistorico),
             totalAllCuotasPagadas: Math.round(totalAllCuotasPagadas),
             // Caja = lo que entró en efectivo − lo que salió. Las distribuciones de utilidades acreditadas al ahorro no
             // son efectivo (ver 3.5): se restan de los ahorros antes de sumar.
             saldoEnBanco: Math.round(
-                (totalSavingsResult - distribucionesNoEfectivo - penalizacionNeta + totalInitialContributions - aporteAnualDeUtilidades - totalPrestamos) + totalCuotasPagadas
+                (totalSavingsResult - distribucionesNoEfectivo - penalizacionNeta + totalInitialContributions - aporteAnualDeUtilidades - prestamosCaja) + cuotasCaja + recargosCaja
             ),
             distribucionesNoEfectivo: Math.round(distribucionesNoEfectivo),
             aporteAnualDeUtilidades: Math.round(aporteAnualDeUtilidades),
@@ -7632,7 +7662,7 @@ router.get('/dashboard-stats', async (req, res) => {
             sociosAlDiaMes,
             // Los años que se usaron de verdad (los pedidos, o el período por defecto si no se pidió ninguno).
             aniosAplicados: parsedYears,
-            timestamp: now.toISOString()
+            timestamp: new Date().toISOString()
         });
 
     } catch (err) {
@@ -8260,7 +8290,7 @@ router.get('/my/utilidades-estimadas', verifyToken, requireFreshPassword, requir
     try {
         const { Op } = require('sequelize');
         const AppSetting = require('../models/AppSetting');
-        const currentYear = new Date().getFullYear();
+        const currentYear = anioFondo();
 
         // ── Ganancia total del fondo (réplica del panel: sus mismos años por defecto en intereses) ──
         // Sin filtro esPrepago — mismo motivo que en /dashboard-stats: valorInteresesAmortizados
@@ -8277,8 +8307,7 @@ router.get('/my/utilidades-estimadas', verifyToken, requireFreshPassword, requir
             + (parseFloat(await require('../models/RecargoMoraCuota').sum('valorCobrado', {
                 where: { fechaPago: { [Op.between]: [`${currentYear}-01-01`, `${currentYear}-12-31`] } },
             })) || 0);
-        const nuSetting = await AppSetting.findOne({ where: { key: 'rentabilidadCajaNU' } });
-        const rentabilidadNU = nuSetting ? Number(nuSetting.value) : 543815;
+        const rentabilidadNU = (await require('../services/nuPorAnio').leerNU(currentYear)).actual;
         const utilidades = Math.round(interesesPagados + rentabilidadNU + recargosMora);
         if (utilidades <= 0) return res.json({ ok: true, data: null });
 
@@ -8791,8 +8820,8 @@ router.get('/executive-stats', async (req, res) => {
                       ROUND(SUM(CASE WHEN estado IN ('Pago','Abono') AND valor_cuota_pago > 0
                                      THEN valor_cuota_pago ELSE valor_cuota_variable END)) valor
                FROM LoanPayments
-               WHERE strftime('%Y', fecha_pago_max) = strftime('%Y','now')
-                 AND date(fecha_pago_max) <= date('now')
+               WHERE strftime('%Y', fecha_pago_max) = '${hoyISOFondo().slice(0, 4)}'
+                 AND date(fecha_pago_max) <= date('${hoyISOFondo()}')
                  AND NOT (COALESCE(es_prepago, 0) = 1 AND COALESCE(valor_cuota_variable, 0) = 0
                           AND COALESCE(valor_cuota_pago, 0) = 0)
                GROUP BY estado`),
@@ -8811,8 +8840,8 @@ router.get('/executive-stats', async (req, res) => {
                       ROUND(SUM(valor_cuota_variable)) valor
                FROM LoanPayments
                WHERE estado='Pendiente'
-                 AND date(fecha_pago_max) >= date('now','start of month')
-                 AND date(fecha_pago_max) < date('now','start of month','+6 month')
+                 AND date(fecha_pago_max) >= date('${hoyISOFondo()}','start of month')
+                 AND date(fecha_pago_max) < date('${hoyISOFondo()}','start of month','+6 month')
                GROUP BY 1 ORDER BY 1`),
             // Penetración de crédito
             q(`SELECT (SELECT COUNT(DISTINCT clientId) FROM LoanPayments WHERE estado='Pendiente') conCredito,
@@ -8832,7 +8861,7 @@ router.get('/executive-stats', async (req, res) => {
             // Flujo esperado próximos 30 días
             q(`SELECT COUNT(*) cuotas, ROUND(SUM(valor_cuota_variable)) valor
                FROM LoanPayments WHERE estado='Pendiente'
-                 AND date(fecha_pago_max) BETWEEN date('now') AND date('now','+30 day')`),
+                 AND date(fecha_pago_max) BETWEEN date('${hoyISOFondo()}') AND date('${hoyISOFondo()}','+30 day')`),
             // Tasa mensual de cada préstamo, para la tasa promedio ponderada por lo que se debe (diferencial vs NU).
             q(`SELECT id_vm idVm, interes_mensual tasa FROM DisbursedLoans WHERE interes_mensual > 0`),
         ]);
@@ -9002,7 +9031,7 @@ router.get('/year-comparison', async (req, res) => {
         const AppSetting = require('../models/AppSetting');
         const q = (sql) => sequelize.query(sql, { type: QueryTypes.SELECT });
 
-        const hoy = new Date();
+        const hoy = ahoraFondo();
         const anioActual = hoy.getFullYear();
         const mesCorte = hoy.getMonth() + 1;
         const diaCorte = hoy.getDate();
@@ -9085,12 +9114,9 @@ router.get('/year-comparison', async (req, res) => {
         aniosSet.add(anioActual);
         const anios = [...aniosSet].sort((a, b) => a - b);
 
-        // NU por año: solo cierre anual (sin serie mensual). El año en curso usa el
-        // saldo vivo `rentabilidadCajaNU`; los años cerrados, su AppSetting de cierre.
-        const nuMap = new Map(nuSettings.map(s => [s.key, Number(s.value) || 0]));
-        const nuDeAnio = (anio) => anio === anioActual
-            ? (nuMap.get('rentabilidadCajaNU') || 0)
-            : (nuMap.get(`rentabilidadCajaNUCierre${anio}`) || 0);
+        // NU por año: solo cierre anual (sin serie mensual). La misma regla que /dashboard-stats (services/nuPorAnio.js).
+        const nuFondo = require('../services/nuPorAnio').resolverNU(nuSettings, anioActual);
+        const nuDeAnio = nuFondo.deAnio;
 
         const series = anios.map(anio => {
             const meses = Array.from({ length: 12 }, (_, i) => {
@@ -9189,7 +9215,7 @@ router.get('/year-comparison', async (req, res) => {
                         anio,
                         colocacion: suma(colocacionMes),
                         intereses: { cobrado, agendado, total: cobrado + agendado },
-                        nu: nuMap.has(`rentabilidadCajaNUCierre${anio}`) ? nuMap.get(`rentabilidadCajaNUCierre${anio}`) : null,
+                        nu: nuFondo.tieneCierre(anio) ? nuFondo.deAnio(anio) : null,
                     };
                 };
                 // Hasta dónde mirar: el último año con algo registrado o agendado (años absurdos fuera, igual que arriba).
@@ -9217,6 +9243,9 @@ router.get('/year-comparison', async (req, res) => {
 // que ya era de los socios. Se separa en su propia columna (`utilidades`); `neto` y `bruto` lo siguen incluyendo porque
 // el patrimonio sí lo suma. Cubre las líneas de «Repartir»/ajustes y las distribuciones históricas importadas.
 const SQL_ES_UTILIDAD = `(COALESCE(origen,'') IN ('Repartir','PenalizacionReparto','AjusteGanancias') OR (LOWER(COALESCE(status,'')) LIKE '%distribuc%' AND LOWER(COALESCE(status,'')) NOT LIKE '%devoluc%') OR LOWER(COALESCE(status,'')) LIKE '%descuento total anual%')`;
+
+// El año del reparto: la marca REPARTO-/AJUSTE-/PENALIZACION-<año> y, en lo importado, el período que acredita.
+const SQL_ANIO_REPARTO = `(CASE WHEN numeroTransaccion GLOB 'REPARTO-[0-9]*' OR numeroTransaccion GLOB 'AJUSTE-[0-9]*' OR numeroTransaccion GLOB 'PENALIZACION-[0-9]*' THEN SUBSTR(numeroTransaccion, -4) ELSE CAST(anioAbonado AS TEXT) END)`;
 
 router.get('/savings-evolution', async (req, res) => {
     try {
@@ -9251,6 +9280,7 @@ router.get('/savings-evolution', async (req, res) => {
                        ROUND(SUM(CASE WHEN amount >= 0 AND NOT (${SQL_ES_UTILIDAD}) THEN amount ELSE 0 END)) abonos,
                        ROUND(SUM(CASE WHEN amount < 0 AND NOT (${SQL_ES_UTILIDAD}) THEN amount ELSE 0 END) - SUM(COALESCE(valorAPenalizar, 0))) retiros,
                        ROUND(SUM(CASE WHEN ${SQL_ES_UTILIDAD} THEN amount ELSE 0 END)) utilidades,
+                       ROUND(SUM(CASE WHEN ${SQL_ES_UTILIDAD} AND ${SQL_ANIO_REPARTO} = '${anioFondo()}' THEN amount ELSE 0 END)) utilidadesAnio,
                        ROUND(SUM(COALESCE(valorAhorrado, amount))) neto,
                        ROUND(SUM(amount)) bruto
                 FROM Savings
@@ -9917,6 +9947,8 @@ router.put('/settings/:key', verifyToken, requireFreshPassword, requireRole('adm
                 return res.status(400).json({ error: 'El factor de permanencia debe estar entre 1 (sin premio) y 3.' });
             }
         }
+        // El primer NU del año nuevo taparía el acumulado del anterior: antes se guarda como cierre de su año.
+        if (key === 'rentabilidadCajaNU') await require('../services/nuPorAnio').cerrarAnioAnterior();
         const [setting] = await AppSetting.upsert({ key, value: String(value) });
 
         // Avisa al grupo que hoy puede ver el Ranking de Ahorro (beta) que la
