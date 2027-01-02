@@ -138,3 +138,19 @@ test('tendenciaMensualSocio: por mes de la cuota, sin aportes iniciales, devoluc
     assert.equal(serie[0]['2026'], 80000);
     assert.equal(serie[0]['2025'], 0);
 });
+
+test('recargos: lo cobrado en la cuota más lo descontado de las utilidades, y el filtro trae las dos', async () => {
+    const { recargosDe, filtrarAhorros } = await import('../../client/src/utils/gestionAhorros.js');
+    const filas = [
+        { id: 1, amount: 100000, valorAPenalizar: 4000, diasPenalizacion: 3, clientEstatus: 'Activo' },
+        { id: 2, amount: -20000, valorAPenalizar: 0, diasPenalizacion: 20, status: 'Descuento Total Anual Penalizacion', clientEstatus: 'Desactivado' },
+        { id: 3, amount: 50000, valorAPenalizar: 0, diasPenalizacion: 0, clientEstatus: 'Activo' },
+    ];
+    const r = recargosDe(filas);
+    assert.deepEqual([r.valor, r.dias, r.detalle.length], [24000, 23, 2]);
+    const ids = (f) => filtrarAhorros(filas, f).map((x) => x.id);
+    assert.deepEqual(ids({ recargo: ['SI'] }), [1, 2]);
+    assert.deepEqual(ids({ recargo: ['NO'] }), [3]);
+    assert.deepEqual(ids({ estatus: ['Activo'] }), [1, 3]);
+    assert.deepEqual(ids({}), [1, 2, 3]);
+});

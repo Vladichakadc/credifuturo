@@ -40,6 +40,23 @@ export const tipoDeAhorro = (s) => (String(s?.type ?? '').trim() === TIPO_APORTE
 export const esDevolucion = (s) => netoDeAhorro(s) < 0;
 export const estadoDe = (s) => String(s?.status ?? '').trim() || 'Sin estado';
 
+/** El descuento de la mora que «Repartir» saca de las utilidades: su valor vive, negativo, en `amount`. */
+export const esDescuentoPenalizacion = (s) => sinTildes(s?.status).trim() === 'descuento total anual penalizacion';
+export const tieneRecargo = (s) => num(s?.valorAPenalizar) > 0 || esDescuentoPenalizacion(s);
+
+/** Recargos por pagar tarde de estas filas: lo cobrado en la cuota y lo descontado de las utilidades, con su detalle. */
+export function recargosDe(filas) {
+    const r = { valor: 0, dias: 0, detalle: [] };
+    for (const s of filas || []) {
+        r.dias += parseInt(s?.diasPenalizacion, 10) || 0;
+        if (!tieneRecargo(s)) continue;
+        const valor = Math.max(0, num(s?.valorAPenalizar)) + (esDescuentoPenalizacion(s) ? Math.abs(num(s?.amount)) : 0);
+        r.valor += valor;
+        r.detalle.push({ fila: s, valor });
+    }
+    return r;
+}
+
 /** ¿Pasa este valor el filtro? Un filtro vacío deja pasar todo (nunca vacía la pantalla). */
 const pasa = (seleccion, valor) => !seleccion?.length || seleccion.some((v) => String(v) === String(valor));
 
@@ -49,7 +66,7 @@ const pasa = (seleccion, valor) => !seleccion?.length || seleccion.some((v) => S
  * `busqueda` compara sin tildes contra `nombreDe(fila)` y el Id_VM.
  */
 export function filtrarAhorros(filas, filtros = {}, { omitir = [], nombreDe = () => '' } = {}) {
-    const { anios = [], meses = [], socios = [], estados = [], tipos = [], busqueda = '' } = filtros;
+    const { anios = [], meses = [], socios = [], estados = [], tipos = [], estatus = [], recargo = [], busqueda = '' } = filtros;
     const usa = (k) => !omitir.includes(k);
     const texto = sinTildes(busqueda).trim();
     return (filas || []).filter((s) => {
@@ -59,6 +76,8 @@ export function filtrarAhorros(filas, filtros = {}, { omitir = [], nombreDe = ()
         if (usa('socios') && !pasa(socios, s?.clientId)) return false;
         if (usa('estados') && !pasa(estados, estadoDe(s))) return false;
         if (usa('tipos') && !pasa(tipos, tipoDeAhorro(s))) return false;
+        if (usa('estatus') && !pasa(estatus, String(s?.clientEstatus ?? '').trim())) return false;
+        if (usa('recargo') && !pasa(recargo, tieneRecargo(s) ? 'SI' : 'NO')) return false;
         if (usa('busqueda') && texto) {
             const hay = `${sinTildes(nombreDe(s))} ${sinTildes(s?.externalId)}`;
             if (!hay.includes(texto)) return false;

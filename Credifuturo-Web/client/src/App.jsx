@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Login from './pages/Login';
 import ChangePasswordPage from './pages/ChangePasswordPage';
 import AdminDashboard from './pages/AdminDashboard'; // Mantener por compatibilidad temporal
@@ -9,7 +9,6 @@ import ClientListPage from './pages/admin/ClientListPage';
 import ClientDetailPage from './pages/admin/ClientDetailPage';
 import LoansListPage from './pages/admin/LoansListPage';
 import SavingsPage from './pages/admin/SavingsPage';
-import SavingsListPage from './pages/admin/SavingsListPage';
 import SavingsMatrixPage from './pages/admin/SavingsMatrixPage';
 import LoansMatrixPage from './pages/admin/LoansMatrixPage';
 import ReportsPage from './pages/admin/ReportsPage';
@@ -75,6 +74,14 @@ function getStoredUser() {
     }
 }
 
+// «Lista de Ahorros» se unió a Gestión de Ahorros (2 ene 2027). Los enlaces viejos llegan con sus filtros, y con
+// ?tipo=Mensual porque aquella lista no traía los aportes.
+const AhorrosUnidos = () => {
+    const p = new URLSearchParams(useLocation().search);
+    if (!p.has('tipo')) p.set('tipo', 'Mensual');
+    return <Navigate to={`/admin/savings?${p}`} replace />;
+};
+
 function App() {
     const [user, setUser] = useState(getStoredUser);
 
@@ -119,7 +126,7 @@ function App() {
                     <Route path="loans/approvals" element={<LoanApprovalsPage />} />
                     <Route path="loans/orphans" element={<OrphanLoansPage />} />
                     <Route path="savings" element={<SavingsPage />} />
-                    <Route path="savings/list" element={<SavingsListPage />} />
+                    <Route path="savings/list" element={<AhorrosUnidos />} />
                     <Route path="savings/matriz" element={<SavingsMatrixPage />} />
                     <Route path="payments/matriz" element={<LoansMatrixPage />} />
                     {/* Resumen de Socios: módulo propio de supervisión, solo administradores (antes «Resumen Total Socio»
