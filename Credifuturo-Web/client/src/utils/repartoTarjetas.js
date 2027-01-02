@@ -40,8 +40,8 @@ export function destinoGanancia(filas = [], reparto = null, { hayFiltro = false 
         ganancia,
         tramos: [
             tramo('repartido', 'Llega a los socios', repartido),
-            tramo('retencion', 'Retención del fondo', retencion),
-            tramo('aportes', 'Aporte de cada socio', aportes),
+            tramo('retencion', 'Reserva del fondo', retencion),
+            tramo('aportes', 'Reserva del fondo, por socio', aportes),
             tramo('propios', 'Descuentos a socios', propios),
         ].filter((t) => t.clave === 'repartido' || t.monto > 0),
     };

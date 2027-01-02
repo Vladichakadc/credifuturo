@@ -33,9 +33,14 @@ export const TERMINOS = {
         texto: 'Qué parte del capital del fondo está en caja (banco más la cuenta NU) y no prestada. Hace falta caja para prestar y atender retiros, pero la plata quieta rinde menos que la prestada.',
         rango: 'Sana entre el 20% y el 40%. Por debajo del 20% hay poco margen; por encima del 40% hay plata que podría estar rindiendo más en préstamos.',
     },
+    reservaFondo: {
+        titulo: 'Reserva del fondo',
+        texto: 'Parte de la ganancia que el fondo guarda para sus gastos antes de repartir las utilidades. No sale del ahorro de ningún socio y sigue en la cuenta del fondo, por eso se resta del disponible.',
+        rango: null,
+    },
     provision: {
         titulo: 'Provisión sugerida',
-        texto: 'Una reserva que se aparta de la ganancia por si algunas cuotas vencidas no se recuperan. Mientras más vieja la deuda, más se reserva: nada hasta 30 días, 10% de 31 a 90 días, 50% de 91 a 180 días y 100% después de 180 días. Es una guía inspirada en las reglas de los fondos de empleados, no un asiento contable.',
+        texto: 'Lo que convendría guardar de la ganancia por si algunas cuotas vencidas no se recuperan. Mientras más vieja la deuda, más se guarda: nada hasta 30 días, 10% de 31 a 90 días, 50% de 91 a 180 días y 100% después de 180 días. Es una guía inspirada en las reglas de los fondos de empleados, no un asiento contable.',
         rango: 'Lo ideal es que sea cero. Si crece, conviene gestionar el cobro de las cuotas más viejas.',
     },
     rentabilidadAportes: {

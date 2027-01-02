@@ -140,8 +140,8 @@ export function puenteGanancia(filas, reparto, { destino = '' } = {}) {
         acum -= valor;
         pasos.push({ clave, etiqueta, valor, base: acum, acum, total: false });
     };
-    restar('retencion', destino ? `Retención · ${destino}` : 'Retención', retencion);
-    restar('aporte', 'Aporte general', aporte);
+    restar('retencion', destino ? `Reserva · ${destino}` : 'Reserva del fondo', retencion);
+    restar('aporte', destino ? `Reserva · ${destino}` : 'Reserva del fondo', aporte);
     restar('propios', 'Descuentos propios', propios);
     pasos.push({ clave: 'repartido', etiqueta: 'Se reparte', valor: repartido, base: 0, acum: repartido, total: true });
     return { pasos, ganancia, repartido, seQueda: ganancia - repartido };

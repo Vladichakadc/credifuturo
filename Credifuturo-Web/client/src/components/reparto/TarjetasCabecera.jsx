@@ -114,7 +114,7 @@ export default function TarjetasCabecera({ cab, cabFondo, reparto, filas, period
             id: 'llega', icono: HandCoins,
             etiqueta: hayFiltro ? 'Les llega' : 'Llega a los socios',
             valor: cab.repartido, formato: fmtCorto,
-            ayuda: 'Lo que de verdad reciben los socios: la ganancia menos la retención del fondo y los descuentos.',
+            ayuda: 'Lo que de verdad reciben los socios: la ganancia menos la reserva del fondo y los descuentos.',
             pies: [
                 { texto: parteQueLlega == null ? 'todavía no hay ganancia' : `${pctCo(parteQueLlega, 1)} de la ganancia` },
                 cab.retenido > 0 ? { texto: `se quedan ${fmt(cab.retenido)} en el fondo` } : null,

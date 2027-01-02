@@ -115,4 +115,20 @@ function porDestino(porAnio = []) {
     return { totalRetenido: destinos.reduce((s, g) => s + g.total, 0), destinos };
 }
 
-module.exports = { fotoDeRetencion, esLaMisma, totalizar, porDestino };
+const SIN_RESERVA = { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' };
+
+/**
+ * La reserva es una decisión de CADA año y se aplica al final (Vladi, 2 ene 2027: «también está prevista, pero a final
+ * del año como se hizo en 2026»). Una regla guardada en un año anterior no descuenta nada: queda como `prevista` hasta
+ * que el gerente la aplique (o la descarte) y guarde el reparto en el año en curso. El año va dentro de la regla (`anio`,
+ * lo pone PUT /settings); las guardadas antes de existir ese dato usan el de su última actualización.
+ */
+function reservaDelAnio(regla, anioGuardada, anio) {
+    const r = { ...SIN_RESERVA, ...(regla || {}) };
+    const suAnio = Number(r.anio) || Number(anioGuardada) || anio;
+    delete r.anio;
+    if (suAnio >= anio) return { retencion: r, prevista: null };
+    return { retencion: { ...SIN_RESERVA }, prevista: Number(r.valor) > 0 ? { ...r, anioAnterior: suAnio } : null };
+}
+
+module.exports = { reservaDelAnio, fotoDeRetencion, esLaMisma, totalizar, porDestino };

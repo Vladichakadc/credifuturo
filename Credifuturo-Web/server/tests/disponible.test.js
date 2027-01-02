@@ -9,7 +9,7 @@ const STATS = { saldoEnBanco: 31198276, rendimientoNUEnCuenta: 2049026, rentabil
 test('la nota del disponible dice de qué año es lo de NU y suma lo que muestra la tarjeta', async () => {
     const { disponibleTotal, notaDisponible } = await cargar('disponible.js');
     assert.equal(disponibleTotal(STATS), 32767302);
-    assert.equal(notaDisponible(STATS, 2027), 'Caja $31.198.276 + NU de 2026, que sigue en la cuenta, $2.049.026 + NU de 2027 $0 − retenido del reparto $480.000');
+    assert.equal(notaDisponible(STATS, 2027), 'Caja $31.198.276 + NU de 2026, que sigue en la cuenta, $2.049.026 + NU de 2027 $0 − reserva del fondo $480.000');
     assert.match(notaDisponible({ ...STATS, rendimientoNUEnCuenta: 2099026, rentabilidadCajaNU: 50000 }, 2028), /NU de 2026 a 2027.*\$2\.049\.026 \+ NU de 2028 \$50\.000/);
     assert.equal(notaDisponible({ saldoEnBanco: 10, rentabilidadCajaNU: 5 }, 2026), 'Caja $10 + NU de 2026 $5');
 });

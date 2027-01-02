@@ -90,6 +90,9 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     // La retención y los descuentos se editan en vivo y se guardan aparte: la
     // Junta simula cuanto quiera, y el gerente es quien los deja escritos.
     const [retencion, setRetencion] = useState({ tipo: 'porcentaje', valor: 0, destino: '' });
+    // La reserva del año anterior, prevista para el final de este: no descuenta nada hasta que se decida y se guarde.
+    const [reservaPrevista, setReservaPrevista] = useState(null);
+    const decidirReserva = (r) => { setRetencion(r); setReservaPrevista(null); };
     const [descuentos, setDescuentos] = useState({});
     // Filtros de selección múltiple (pedido de Vladi, 15 dic 2026; utils/repartoFiltros.js). Solo deciden qué
     // filas se ven: las partes se calculan antes, sobre todos los socios.
@@ -130,6 +133,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             if (!anioPedido) setAnioPorDefecto(d.periodo.anio);
             setGuardado(d.parametros);
             setRetencion(d.parametros.retencion || { tipo: 'porcentaje', valor: 0, destino: '' });
+            setReservaPrevista(d.parametros.reservaPrevista || null);
             setDescuentos(d.parametros.descuentos || {});
 
             // ── La ganancia que se reparte ──────────────────────────────────
@@ -304,7 +308,8 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
     const montada = (id) => id === activa || abiertas.has(id);
     // La retención y los descuentos se editan en dos vistas y se guardan en «Decisiones de la Junta»: el botón lo
     // avisa, y fuera de esa vista una franja recuerda que lo simulado no está guardado.
-    const sinGuardar = mostrarPanelJunta && cambiosSinGuardar({ retencion, descuentos, guardado });
+    const sinGuardar = mostrarPanelJunta && (cambiosSinGuardar({ retencion, descuentos, guardado })
+        || Boolean(guardado.reservaPrevista && !reservaPrevista));
     // Tras descontar una penalización, repartir o ajustar, la ganancia (que ahora incluye la penalización) y el reparto
     // se vuelven a leer, y las pantallas que escriben refrescan el estado de cada socio.
     const alCambiarReparto = () => { setVersionReparto((v) => v + 1); cargar(anio, true); };
@@ -387,7 +392,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             {sinGuardar && activa !== 'decisiones' && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5" role="status">
                     <p className="text-xs text-amber-900">
-                        Estás simulando una retención o descuentos que <strong>no están guardados</strong>. Las cifras de
+                        Estás simulando una reserva del fondo o descuentos que <strong>no están guardados</strong>. Las cifras de
                         arriba ya los incluyen; se guardan en «Decisiones de la Junta».
                     </p>
                     <button type="button" onClick={() => cambiarVista('decisiones')}
@@ -522,7 +527,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                                                     {f.descuento > 0 && (
                                                         <span className="block text-[10px] text-amber-700 font-bold"
                                                             title={[
-                                                                f.aporteGeneral > 0 ? `Aporte general: ${fmt(f.aporteGeneral)}` : null,
+                                                                f.aporteGeneral > 0 ? `Reserva del fondo: ${fmt(f.aporteGeneral)}` : null,
                                                                 f.descuentoIndividual > 0 ? `Descuento propio: ${fmt(f.descuentoIndividual)}${f.descuentoRegla?.motivo ? ` — ${f.descuentoRegla.motivo}` : ''}` : null,
                                                             ].filter(Boolean).join(' · ')}>
                                                             {fmt(f.utilidadBruta)} − {fmt(f.descuento)}
@@ -589,7 +594,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                         <h2 className="font-bold text-sm text-gray-800">Lectura del reparto</h2>
                         <p className="text-[11px] text-gray-500">
                             Lo que revisa el comité de un fondo antes de aprobar una distribución. Siguen el año, la búsqueda
-                            y la retención o los descuentos que estés simulando.
+                            y la reserva del fondo o los descuentos que estés simulando.
                         </p>
                     </div>
                     <div className="p-5">
@@ -608,11 +613,11 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             {mostrarPanelJunta && panel('decisiones',
                 <>
                     <Tarjeta className="p-5">
-                        <Retencion retencion={retencion} onCambio={setRetencion} editable
+                        <Retencion retencion={retencion} onCambio={decidirReserva} editable prevista={reservaPrevista}
                             ganancia={reparto.ganancia} retenido={reparto.retenido} aRepartir={reparto.aRepartir}
                             reparto={reparto} />
                         <div className="mt-3">
-                            <RetenidoCard anio={periodo.anio} refrescar={retencionesVersion} esAnioActual={periodo.esAnioActual !== false}
+                            <RetenidoCard anio={periodo.anio} prevista={Boolean(reservaPrevista)} refrescar={retencionesVersion} esAnioActual={periodo.esAnioActual !== false}
                                 gananciaEnVivo={reparto.ganancia}
                                 retenidoEnVivo={(reparto.retenido || 0) + (reparto.totalAporteGeneral || 0)} />
                         </div>
@@ -634,6 +639,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                         diagnostico={datos.diagnostico}
                         anomalias={datos.anomalias}
                         retencion={retencion}
+                        reservaPrevista={reservaPrevista}
                         descuentos={descuentos}
                         reparto={reparto}
                         onCambioReparto={alCambiarReparto}

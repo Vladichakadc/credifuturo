@@ -1,3 +1,4 @@
+import { textoReserva } from '../../utils/reparto';
 import { useEffect, useState } from 'react';
 import { CalendarDays, Coins, Info, RefreshCw, Users } from 'lucide-react';
 import BarraFiltros, { contarFiltros, FiltroSelect } from '../../components/ui/BarraFiltros';
@@ -103,6 +104,7 @@ export default function MiRepartoPage() {
                                     {periodo.anio} va en curso, con datos al <strong>{enLetras(periodo.corte)}</strong>. Estas cifras son
                                     una <strong>proyección al cierre</strong>: se moverán con cada abono que entre de aquí a diciembre, y la
                                     cifra final la decide la asamblea.
+                                    {d?.parametros?.reservaPrevista && <> Al final del año está previsto guardar en la <strong>reserva del fondo</strong> {textoReserva(d.parametros.reservaPrevista)}; estas cifras aún no lo descuentan.</>}
                                 </p>
                             </div>
                         )}

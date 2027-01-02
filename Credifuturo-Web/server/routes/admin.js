@@ -2020,7 +2020,7 @@ router.get('/savings/ranking', async (req, res) => {
                 return fila?.value ? JSON.parse(fila.value) : porDefecto;
             } catch { return porDefecto; }
         };
-        const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+        const { retencion, prevista: reservaPrevista } = await leerReserva(anio);
         const descuentos = await leerJson('reparto.descuentos', {});
 
         res.json({
@@ -2042,7 +2042,7 @@ router.get('/savings/ranking', async (req, res) => {
                 esAnioActual: anio === anioActual,
             },
             anios,
-            parametros: { factorPermanencia, retencion, descuentos },
+            parametros: { factorPermanencia, retencion, reservaPrevista, descuentos },
             puedeVerTodo,
             yoId: req.user?.id || null,
             socios,
@@ -2112,7 +2112,7 @@ router.get('/my/utilidades', utilidadesLimiter, verifyToken, requireFreshPasswor
         const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
         const factorLeido = Number(filaFactor?.value);
         const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
-        const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+        const { retencion, prevista: reservaPrevista } = await leerReserva(anio);
         const descuentos = await leerJson('reparto.descuentos', {});
 
         const resultado = {
@@ -2121,7 +2121,7 @@ router.get('/my/utilidades', utilidadesLimiter, verifyToken, requireFreshPasswor
             monto,
             miParte: null,
             fondo: null,
-            parametros: { factorPermanencia, retencion: { tipo: retencion?.tipo, valor: retencion?.valor, alcance: retencion?.alcance, destino: retencion?.destino || '' } },
+            parametros: { factorPermanencia, retencion: { tipo: retencion?.tipo, valor: retencion?.valor, alcance: retencion?.alcance, destino: retencion?.destino || '' }, reservaPrevista },
         };
 
         const soyActivo = socios.some((s) => s.id === req.user.id);
@@ -2211,7 +2211,7 @@ router.get('/my/reparto', miRepartoLimiter, verifyToken, requireFreshPassword, r
         const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
         const factorLeido = Number(filaFactor?.value);
         const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
-        const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+        const { retencion, prevista: reservaPrevista } = await leerReserva(anio);
         const descuentos = await leerJson('reparto.descuentos', {});
 
         const r = reparto.construirReparto(socios, { factorPermanencia, monto: monto ?? 0, retencion, descuentos, excluirDeRetencion: await penalizacionRepartoDe(anio) });
@@ -2264,7 +2264,7 @@ router.get('/my/reparto', miRepartoLimiter, verifyToken, requireFreshPassword, r
             monto,
             // De los parámetros, lo general: el factor de permanencia y la retención que aplica a todos. Los descuentos
             // son por socio, y el del propio socio ya viene en su fila.
-            parametros: { factorPermanencia, retencion: { tipo: retencion?.tipo, valor: retencion?.valor, alcance: retencion?.alcance, destino: retencion?.destino || '' } },
+            parametros: { factorPermanencia, retencion: { tipo: retencion?.tipo, valor: retencion?.valor, alcance: retencion?.alcance, destino: retencion?.destino || '' }, reservaPrevista },
             yoId: userId,
             yo: mio?.yo || null,
             fondo: mio?.fondo || null,
@@ -2308,6 +2308,17 @@ const retencionesLimiter = rateLimit({
     legacyHeaders: false,
     message: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos.' },
 });
+
+/** La reserva del fondo que rige en `anio`, y la que quedó prevista del año anterior sin aplicar (services/retenciones.js). */
+async function leerReserva(anio) {
+    const AppSetting = require('../models/AppSetting');
+    const { reservaDelAnio } = require('../services/retenciones');
+    const fila = await AppSetting.findOne({ where: { key: 'reparto.retencion' } });
+    let regla = null;
+    try { regla = fila?.value ? JSON.parse(fila.value) : null; } catch { /* ilegible: como si no hubiera */ }
+    return reservaDelAnio(regla, fila ? Number(aISOFondo(fila.updatedAt).slice(0, 4)) : null, anio);
+}
+const RESERVA_SIN_DECIDIR = 'La reserva del fondo de este año está prevista pero sin aplicar. En «Decisiones de la Junta», aplícala o indica que este año no habrá, y guarda el reparto antes de repartir.';
 
 const filaRetencionJson = (f) => ({
     id: f.id,
@@ -2365,7 +2376,7 @@ router.get('/reparto/retenciones', retencionesLimiter, async (req, res) => {
         res.json({ ok: true, ...totalizar(historial), historial });
     } catch (err) {
         console.error('Error en GET /reparto/retenciones:', err);
-        res.status(500).json({ ok: false, error: 'No se pudo leer lo retenido del reparto.' });
+        res.status(500).json({ ok: false, error: 'No se pudo leer la reserva del fondo.' });
     }
 });
 
@@ -2381,7 +2392,7 @@ router.get('/my/retenciones-destino', retencionesLimiter, verifyToken, requireFr
         res.json({ ok: true, ...porDestino(porAnio) });
     } catch (err) {
         console.error('Error en GET /my/retenciones-destino:', err);
-        res.status(500).json({ ok: false, error: 'No se pudo leer lo retenido por destino.' });
+        res.status(500).json({ ok: false, error: 'No se pudo leer la reserva del fondo.' });
     }
 });
 
@@ -2400,7 +2411,7 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
         // pantalla la calcula así), y una foto de un año cerrado con esa cifra
         // sería falsa. Para un año cerrado hace falta primero un cierre del reparto.
         if (anio !== anioActual) {
-            return res.status(400).json({ ok: false, error: `Solo se registra la retención del año en curso (${anioActual}).` });
+            return res.status(400).json({ ok: false, error: `Solo se registra la reserva del año en curso (${anioActual}).` });
         }
         // Number(null) y Number('') valen 0: sin esta guarda, una pantalla que aún
         // no calculó la ganancia dejaría registrada una retención sobre cero.
@@ -2417,7 +2428,7 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
                 return fila?.value ? JSON.parse(fila.value) : porDefecto;
             } catch { return porDefecto; }
         };
-        const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+        const { retencion, prevista: reservaPrevista } = await leerReserva(anio);
         const descuentos = await leerJson('reparto.descuentos', {});
         const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
         const factorLeido = Number(filaFactor?.value);
@@ -2431,15 +2442,9 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
         const foto = fotoDeRetencion(resultado, retencion);
 
         const vigente = await RetencionReparto.findOne({ where: { anio, vigente: true }, order: [['id', 'DESC']] });
-        // `auto`: la pantalla lo registra sola al abrirse. La regla de un año es una decisión de la asamblea de ESE año: si
-        // nadie la ha guardado en el año en curso, abrir la página no puede retener con la del anterior (2 ene 2027: habría
-        // retenido toda la ganancia de 2027 y bajado el Disponible total). Con «Guardar reparto» se registra como siempre.
-        if (req.body?.auto === true && !vigente) {
-            const regla = await AppSetting.findOne({ where: { key: 'reparto.retencion' } });
-            if (!regla || Number(aISOFondo(regla.updatedAt).slice(0, 4)) < anio) {
-                return res.json({ ok: true, creada: false, retencion: null, reglaDeOtroAnio: true });
-            }
-        }
+        // La reserva de un año es una decisión de ESE año y se aplica al final: con la regla del anterior no se registra
+        // nada (2 ene 2027: habría retenido toda la ganancia de 2027 y bajado el Disponible total).
+        if (reservaPrevista) return res.json({ ok: true, creada: false, retencion: null, reglaDeOtroAnio: true });
         if (esLaMisma(foto, vigente ? filaRetencionJson(vigente) : null)) {
             return res.json({ ok: true, creada: false, retencion: filaRetencionJson(vigente) });
         }
@@ -2459,7 +2464,7 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
         res.status(201).json({ ok: true, creada: true, retencion: filaRetencionJson(nueva) });
     } catch (err) {
         console.error('Error en POST /reparto/retenciones:', err);
-        res.status(500).json({ ok: false, error: 'No se pudo registrar lo retenido.' });
+        res.status(500).json({ ok: false, error: 'No se pudo registrar la reserva del fondo.' });
     }
 });
 
@@ -2507,7 +2512,8 @@ router.post('/reparto/repartir', retencionesLimiter, async (req, res) => {
                 return fila?.value ? JSON.parse(fila.value) : porDefecto;
             } catch { return porDefecto; }
         };
-        const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+        const { retencion, prevista: reservaPrevista } = await leerReserva(anio);
+        if (reservaPrevista) return res.status(409).json({ ok: false, reservaPendiente: true, error: RESERVA_SIN_DECIDIR });
         const descuentos = await leerJson('reparto.descuentos', {});
         const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
         const factorLeido = Number(filaFactor?.value);
@@ -2704,13 +2710,13 @@ async function repartoConLoGuardado({ anio, anioActual, hoy, userId, monto }) {
             return fila?.value ? JSON.parse(fila.value) : porDefecto;
         } catch { return porDefecto; }
     };
-    const retencion = await leerJson('reparto.retencion', { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' });
+    const { retencion, prevista: reservaPrevista } = await leerReserva(anio);
     const descuentos = await leerJson('reparto.descuentos', {});
     const filaFactor = await AppSetting.findOne({ where: { key: 'reparto.factorPermanencia' } });
     const factorLeido = Number(filaFactor?.value);
     const factorPermanencia = Number.isFinite(factorLeido) && factorLeido >= 1 ? factorLeido : 1;
     const { socios } = await cargarSociosParaReparto({ anio, anioActual, hoy, userId, puedeVerTodo: false });
-    return { socios, resultado: reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos, excluirDeRetencion: await penalizacionRepartoDe(anio) }) };
+    return { reservaPrevista, socios, resultado: reparto.construirReparto(socios, { factorPermanencia, monto, retencion, descuentos, excluirDeRetencion: await penalizacionRepartoDe(anio) }) };
 }
 
 /** Validación común de las rutas del reparto que escriben: año en curso, abierto y ganancia válida. */
@@ -2886,7 +2892,8 @@ router.post('/reparto/ajustes', retencionesLimiter, async (req, res) => {
             return res.status(409).json({ ok: false, requiereDescuento: true, error: 'Este socio tiene una penalización por ahorro atrasado. Descuéntala primero.', deudas: deudas.filter((d) => d.clientId === clientId) });
         }
 
-        const { resultado } = await repartoConLoGuardado({ anio, anioActual, hoy, userId: req.user.id, monto });
+        const { resultado, reservaPrevista } = await repartoConLoGuardado({ anio, anioActual, hoy, userId: req.user.id, monto });
+        if (reservaPrevista) return res.status(409).json({ ok: false, reservaPendiente: true, error: RESERVA_SIN_DECIDIR });
         const fila = resultado.filas.find((f) => f.id === clientId);
         if (!fila) return res.status(404).json({ ok: false, error: 'Ese socio no está en el reparto de este año.' });
         const utilidad = Math.round(Number(fila.utilidad) || 0);
@@ -9956,23 +9963,24 @@ router.put('/settings/:key', verifyToken, requireFreshPassword, requireRole('adm
             try { r = typeof value === 'string' ? JSON.parse(value) : value; } catch { r = null; }
             const v = Number(r?.valor);
             if (!r || !['porcentaje', 'valor'].includes(r.tipo) || !Number.isFinite(v) || v < 0) {
-                return res.status(400).json({ error: 'La retención debe indicar tipo (porcentaje o valor) y un monto no negativo.' });
+                return res.status(400).json({ error: 'La reserva del fondo debe indicar tipo (porcentaje o valor) y un monto no negativo.' });
             }
             if (r.tipo === 'porcentaje' && v > 100) {
-                return res.status(400).json({ error: 'Una retención en porcentaje no puede pasar del 100%.' });
+                return res.status(400).json({ error: 'Una reserva en porcentaje no puede pasar del 100%.' });
             }
             if (String(r.destino || '').length > 200) {
-                return res.status(400).json({ error: 'El destino de la retención no puede pasar de 200 caracteres.' });
+                return res.status(400).json({ error: 'El texto de para qué es la reserva no puede pasar de 200 caracteres.' });
             }
             // El alcance decide si sale de la bolsa o se le cobra a cada socio.
             // Se acepta ausente y cae en 'general', que es como se comportaba
             // antes de que existiera: lo ya guardado sigue repartiendo igual.
             const alcance = r.alcance === 'porSocio' ? 'porSocio' : 'general';
             if (r.alcance !== undefined && !['general', 'porSocio'].includes(r.alcance)) {
-                return res.status(400).json({ error: 'El alcance de la retención debe ser general o porSocio.' });
+                return res.status(400).json({ error: 'El alcance de la reserva debe ser general o porSocio.' });
             }
             // Se normaliza antes de guardar: así lo que se lee es siempre lo mismo.
-            value = JSON.stringify({ tipo: r.tipo, valor: v, alcance, destino: String(r.destino || '').trim() });
+            // `anio`: la regla rige solo en el año en que se guarda (services/retenciones.js, reservaDelAnio).
+            value = JSON.stringify({ tipo: r.tipo, valor: v, alcance, destino: String(r.destino || '').trim(), anio: anioFondo() });
         }
         if (key === 'reparto.descuentos') {
             let d;

@@ -706,7 +706,7 @@ const ExecutivePanelPage = () => {
                         label="Disponible total"
                         value={fmt(disponible)}
                         icon={Landmark}
-                        sub={retenido > 0 ? `Caja + NU − ${fmtCorto(retenido)} retenido` : 'Caja + rendimientos NU'}
+                        sub={retenido > 0 ? `Caja + NU − ${fmtCorto(retenido)} de reserva` : 'Caja + rendimientos NU'}
                         badge={null}
                         onClick={() => scrollToId('saldos-rendimientos')}
                     />
