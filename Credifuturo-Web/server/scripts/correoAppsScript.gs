@@ -28,10 +28,22 @@
 const SECRETO = 'CAMBIA-ESTA-CLAVE';
 const MAX_DESTINATARIOS = 10;
 
+// No repite el texto de ejemplo completo: quien lo cambiaba también aquí dejaba el correo bloqueado.
+function claveLista() {
+  return SECRETO.length >= 16 && SECRETO.indexOf('CAMBIA-ESTA') !== 0;
+}
+
+/** Elige esta función arriba y toca «Ejecutar»: dice si la clave quedó bien, sin mostrarla. */
+function revisarClave() {
+  Logger.log(claveLista()
+    ? 'La clave está bien. Ahora publica una versión nueva.'
+    : 'La clave no sirve: tiene ' + SECRETO.length + ' caracteres y debe tener 16 o más, distinta del ejemplo.');
+}
+
 function doPost(e) {
   try {
-    if (SECRETO === 'CAMBIA-ESTA-CLAVE' || SECRETO.length < 16) {
-      return responder({ ok: false, error: 'Falta poner una clave de al menos 16 caracteres en SECRETO.' });
+    if (!claveLista()) {
+      return responder({ ok: false, error: 'Falta poner una clave de al menos 16 caracteres en SECRETO, o publicar una versión nueva después de ponerla.' });
     }
     const datos = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (datos.secret !== SECRETO) {

@@ -224,7 +224,8 @@ async function enviarCodigoOPasarAlAdmin(user, ip) {
             logSecurityEvent('PASSWORD_RESET_CODE_SENT', { userId: user.id, ip });
         } catch (err) {
             console.error('[forgot] No se pudo enviar el código, pasa al administrador:', err.message);
-            await PasswordResetCode.update({ usedAt: new Date() }, { where: { clientId: user.id, usedAt: null } });
+            // Se borra el código que no salió: así no sirve ni le gasta al socio uno de los códigos de la hora.
+            await PasswordResetCode.destroy({ where: { clientId: user.id, usedAt: null } });
             await registrarSolicitudAdmin(user);
             logSecurityEvent('PASSWORD_RESET_TO_ADMIN', { userId: user.id, ip, motivo: 'correo_fallo' });
         }
