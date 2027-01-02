@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 // useMemo faltaba en este import y `SavingsDetail` lo usa sin prefijo: abrir la
 // tarjeta "Capital Ahorrado" tiraba la página con ReferenceError.
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -754,7 +755,7 @@ const UserAccountDetailsPage = () => {
             // Build table rows — include ALL filtered savings records
             const tableBody = filteredSavings.map((item, idx) => [
                 String(idx + 1),
-                item.date ? new Date(item.date).toLocaleDateString('es-CA') : 'N/A',
+                fechaCorta(item.date, null, 'N/A'),
                 `${item.month || '—'} ${item.year || ''}`.trim(),
                 item.status || '—',
                 item.banco || '—',
