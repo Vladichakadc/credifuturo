@@ -77,3 +77,23 @@ export function buildSerieMensual(data, hoyKey) {
 
     return { serie, mesesNegativos, acumHoy, totalNeto, aportes, composicion, patrimonio, tienePrepagos };
 }
+
+/**
+ * Patrimonio acumulado al cierre de cada mes, sin huecos y hasta el mes en curso. `porMes`: `[{mes:'YYYY-MM', total}]` de
+ * GET /savings-evolution (`patrimonio.porMes`), lo que entró o salió cada mes por fecha real de pago.
+ */
+export function patrimonioMensual(porMes, anio, mes) {
+    const por = new Map();
+    for (const f of porMes || []) {
+        const m = /^(\d{4})-(\d{2})$/.exec(String(f.mes));
+        if (m) por.set(Number(m[1]) * 12 + Number(m[2]) - 1, Number(f.total) || 0);
+    }
+    if (!por.size) return [];
+    const puntos = [];
+    let acum = 0;
+    for (let k = Math.min(...por.keys()); k <= anio * 12 + (mes - 1); k++) {
+        acum += por.get(k) || 0;
+        puntos.push({ key: k, label: `${MESES[k % 12]} ${String(Math.floor(k / 12)).slice(2)}`, acumCausado: acum });
+    }
+    return puntos;
+}

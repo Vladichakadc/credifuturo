@@ -177,7 +177,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             // Nunca abona a los ahorros: eso sigue siendo solo del botón «Repartir».
             const esGerente = (JSON.parse(localStorage.getItem('user') || '{}')).role === 'admin';
             if (esGerente && d.puedeVerTodo && d.periodo.esAnioActual && gananciaCompleta && monto > 0) {
-                api.post('/admin/reparto/retenciones', { anio: d.periodo.anio, monto })
+                api.post('/admin/reparto/retenciones', { anio: d.periodo.anio, monto, auto: true })
                     .then((r) => { if (r.data?.creada) setRetencionesVersion((v) => v + 1); })
                     .catch(() => { /* Si falla, la tarjeta muestra igual las cifras de hoy y el registro anterior. */ });
             }

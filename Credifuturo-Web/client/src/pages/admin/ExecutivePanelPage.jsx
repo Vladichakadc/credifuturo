@@ -25,7 +25,7 @@ import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import { pesos } from '../../utils/pesos';
 import DetalleTarjetaModal from '../../components/admin/DetalleTarjetaModal';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
-import { disponibleTotal, retenidoReparto } from '../../utils/disponible';
+import { disponibleTotal, notaDisponible, retenidoReparto } from '../../utils/disponible';
 import { patrimonioBase, notaRepartoEnPatrimonio, ahorrosMensualesBase, aportesBase } from '../../utils/patrimonio';
 
 const fmt = pesos;
@@ -741,7 +741,7 @@ const ExecutivePanelPage = () => {
                             <DetailCard title="Ahorros Mensuales" value={fmt(ahorrosMensualesBase(stats))} sub="Abonos acumulados · activos" icon={PiggyBank} tone="ok"
                                 onClick={abrirDetalle('ahorros', 'Ahorros Mensuales por socio', 'Lo ahorrado por cada socio activo, todos los años', PiggyBank, '/admin/savings/list')} />
                             <DetailCard title="Base Patrimonial" value={fmt(aportesBase(stats))} sub="Aportes iniciales" icon={Database} tone="gold"
-                                onClick={abrirDetalle('aportes', 'Base Patrimonial por socio', 'Aportes iniciales de cada socio activo', Database, '/admin/contributions/initial-list')} />
+                                onClick={abrirDetalle('aportes', 'Base Patrimonial por socio', 'Aportes iniciales de cada socio activo', Database, '/admin/initial-contributions/list')} />
                             <DetailCard title="Patrimonio de Socios" value={fmt(patrimonioBase(stats))} sub={notaRepartoEnPatrimonio(stats) ? `Ahorros + aportes · ${notaRepartoEnPatrimonio(stats)}` : 'Ahorros + aportes'} icon={Landmark} tone="ok"
                                 onClick={goToAdmin('/admin/savings/list')} />
                             <DetailCard title="Días en Retraso" value={stats.totalPenaltyDays || 0} sub="Mora en ahorros · año en curso"
@@ -757,7 +757,7 @@ const ExecutivePanelPage = () => {
                         <div className="grid gap-2.5 grid-cols-2 lg:grid-cols-4">
                             <DetailCard title="Capital Desembolsado" value={fmt(stats.totalPrestamos)}
                                 sub={`${stats.totalPrestamosCount || 0} préstamos entregados`} icon={DollarSign} tone="ok"
-                                onClick={abrirDetalle('desembolsado', 'Capital Desembolsado por socio', 'Préstamos entregados en los años por defecto del fondo', DollarSign, '/admin/disbursed-loans/list')} />
+                                onClick={abrirDetalle('desembolsado', 'Capital Desembolsado por socio', 'Préstamos entregados en los años por defecto del fondo', DollarSign, '/admin/loans/list')} />
                             <DetailCard title="Cartera al Día" value={fmt(stats.carteraDia)}
                                 sub={`${stats.carteraDiaCount || 0} cuotas vigentes`} icon={TrendingUp} tone="ok"
                                 onClick={abrirDetalle('carteraDia', 'Cartera al Día por socio', 'Cuotas por cobrar que aún no vencen', Wallet, '/admin/payments/list', { estadoPrestamo: 'Vigente' })} />
@@ -768,7 +768,7 @@ const ExecutivePanelPage = () => {
                                 icon={AlertTriangle} tone={(stats.moraCarteraEP || 0) > 0 ? 'risk' : 'neutral'}
                                 customBg={(stats.moraCarteraEP || 0) > 0 ? 'linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)' : undefined}
                                 onClick={goToAdmin('/admin/payments/list', { estado: 'Mora' })} />
-                            <DetailCard title="Cartera Total" value={fmt(stats.totalPrestamosMasIntereses)} sub="Capital + intereses del portafolio" icon={Activity} />
+                            <DetailCard title="Cartera Total" value={fmt(stats.carteraActiva)} sub="Por cobrar: capital + intereses" icon={Activity} />
                             <DetailCard title="Intereses Proyectados" value={fmt(stats.totalIntereses)} sub="Todo el portafolio (incluye años futuros)" icon={BarChart3}
                                 onClick={abrirDetalle('interesesProyectados', 'Intereses Proyectados por socio', 'Intereses de todas las cuotas de los años del fondo', BarChart3, '/admin/payments/list')} />
                             <DetailCard title="Intereses Cobrados" value={fmt(stats.totalInteresesPagados)} sub="Ingreso por cartera" icon={TrendingUp} tone="ok"
@@ -783,7 +783,7 @@ const ExecutivePanelPage = () => {
                     <Collapsible defaultOpen icon={Activity} title="Actividad y Crecimiento" sub="penetración de crédito, intereses, préstamos y ahorro del año">
                         <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
                             <div
-                                onClick={goToAdmin('/admin/disbursed-loans/list')}
+                                onClick={goToAdmin('/admin/loans/list')}
                                 className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 relative cursor-pointer transition-all duration-200 hover:shadow-md hover:border-brand-primary/20 hover:-translate-y-0.5 active:scale-[0.98] group"
                             >
                                 <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 flex items-center gap-1.5">
@@ -814,7 +814,7 @@ const ExecutivePanelPage = () => {
                                 <ChevronRight className="h-3.5 w-3.5 text-gray-200 group-hover:text-brand-primary/50 absolute bottom-3 right-3 transition-colors" />
                             </div>
                             <div
-                                onClick={goToAdmin('/admin/disbursed-loans/list')}
+                                onClick={goToAdmin('/admin/loans/list')}
                                 className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 relative cursor-pointer transition-all duration-200 hover:shadow-md hover:border-brand-primary/20 hover:-translate-y-0.5 active:scale-[0.98] group"
                             >
                                 <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 flex items-center gap-1.5">
@@ -857,7 +857,7 @@ const ExecutivePanelPage = () => {
                                 la lea como "esto es lo que hay en el banco". */}
                             <DetailCard title="Disponible estimado (calculado)" value={fmt(stats.saldoEnBanco)} sub="Cifra contable: patrimonio − capital prestado + recaudos · no es un saldo bancario conciliado" icon={Landmark}
                                 customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)" />
-                            <DetailCard title="Rendimiento Cuenta NU" value={fmt(stats.rentabilidadCajaNU)}
+                            <DetailCard title={`Rendimiento Cuenta NU ${anioActual}`} value={fmt(stats.rentabilidadCajaNU)}
                                 sub={
                                     isAdmin
                                         ? (stats.rentabilidadCajaNUActualizada
@@ -869,7 +869,7 @@ const ExecutivePanelPage = () => {
                                 }
                                 icon={Coins} tone="gold"
                                 customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)" />
-                            <DetailCard title="Disponible Total" value={fmt(disponible)} sub={retenido > 0 ? `Caja + rendimientos, menos ${fmt(retenido)} retenidos del reparto` : 'Caja + rendimientos consolidados'} icon={Wallet} tone="ok"
+                            <DetailCard title="Disponible Total" value={fmt(disponible)} sub={notaDisponible(stats, anioActual)} icon={Wallet} tone="ok"
                                 customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)" />
                         </div>
                     </Collapsible>
@@ -1107,10 +1107,10 @@ const ExecutivePanelPage = () => {
                             período: se compara contra el cierre anterior, sin "ritmo". */}
                         <YearProgressCard
                             title="Patrimonio del Fondo"
-                            subtitle="Cuánto vale el fondo hoy"
+                            subtitle="Ahorros y aportes de los socios, hoy"
                             tipo="saldo"
                             anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
-                            totalPrev={ind.baselinePatrimonio} actual={ind.total}
+                            totalPrev={ind.baselinePatrimonio} actual={ind.patrimonioHoy}
                             fraccionAnio={ind.fraccionAnio}
                         />
                         <YearProgressCard
@@ -1121,7 +1121,7 @@ const ExecutivePanelPage = () => {
                             fraccionAnio={ind.fraccionAnio}
                         />
                         <YearProgressCard
-                            title="Rendimiento Cuenta NU"
+                            title={`Rendimiento Cuenta NU ${anioActual}`}
                             subtitle="Interés que genera el dinero guardado en NU"
                             anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
                             totalPrev={ind.baselineNU} actual={stats?.rentabilidadCajaNU || 0}

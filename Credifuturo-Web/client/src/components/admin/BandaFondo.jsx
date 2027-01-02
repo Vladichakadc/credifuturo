@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Area, AreaChart, ReferenceDot, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { AlertOctagon, AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2 } from 'lucide-react';
 import api from '../../config/api';
-import { buildSerieMensual, fmt, fmtCorto } from '../../utils/savingsSeries';
+import { patrimonioMensual, fmt, fmtCorto } from '../../utils/savingsSeries';
 import { COLOR_CONCEPTO, TEMA_GRAFICO, semaforoMora, variacionPct } from '../../utils/graficos';
 import { computeFundProjection } from '../../utils/fundProjection';
 import { hoyISO } from '../../utils/fechas';
@@ -43,14 +43,15 @@ export default function BandaFondo({ stats, execStats }) {
     const hoy = hoyISO();
     const anio = Number(hoy.slice(0, 4));
     const mes = Number(hoy.slice(5, 7));
-    const serie = useMemo(() => buildSerieMensual(evol, anio * 12 + (mes - 1)), [evol, anio, mes]);
 
-    // Últimos 13 puntos causados: el actual y el de hace 12 meses.
-    const puntos = useMemo(() => (serie?.serie || []).filter(s => !s.esFuturo).slice(-13), [serie]);
-    const vsHaceUnAnio = puntos.length === 13 ? variacionPct(puntos[12].acumCausado, puntos[0].acumCausado) : null;
+    // Últimos 13 meses: el actual y los 12 anteriores.
+    const puntos = useMemo(() => patrimonioMensual(evol?.patrimonio?.porMes, anio, mes).slice(-13), [evol, anio, mes]);
+    // El patrimonio completo (ahorros + aportes) por el día en que entró la plata, para comparar lo mismo con lo mismo.
+    const patrimonioAntes = Number(evol?.patrimonio?.haceUnAnio) || 0;
     const ultimo = puntos[puntos.length - 1];
 
     const patrimonio = patrimonioBase(stats);
+    const vsHaceUnAnio = patrimonioAntes > 0 && patrimonio > 0 ? variacionPct(patrimonio, patrimonioAntes) : null;
     const caja = Number(stats?.saldoEnBanco) || 0;
     const cartera = Number(stats?.carteraActiva) || 0;
     // Cartera vencida = cuotas de préstamos con vencimiento superado (`moraCarteraEP`, la misma de la tarjeta «Mora de Cartera»).
@@ -75,7 +76,7 @@ export default function BandaFondo({ stats, execStats }) {
                         {signo ? '+' : '−'}{Math.abs(vsHaceUnAnio).toFixed(1).replace('.', ',')} %
                     </span>
                 )}
-                pie={<>{fmt(patrimonio)}{vsHaceUnAnio != null && ' · frente a hace 12 meses'}{notaRepartoEnPatrimonio(stats) && <> · {notaRepartoEnPatrimonio(stats)}</>}</>}>
+                pie={<>{fmt(patrimonio)}{vsHaceUnAnio != null && ` · frente a ${fmt(patrimonioAntes)} de hace 12 meses`}{notaRepartoEnPatrimonio(stats) && <> · {notaRepartoEnPatrimonio(stats)}</>}</>}>
                 {puntos.length > 1 && (
                     <div className="h-12 -mx-1" aria-hidden="true">
                         <ResponsiveContainer width="100%" height="100%">
