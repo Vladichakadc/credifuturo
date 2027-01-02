@@ -17,7 +17,7 @@ const anioDeCuota = (p) => {
 };
 const datosSocio = require('../services/datosSocio');
 const datosAporte = require('../services/datosAporte');
-const { valorMoraAhorro } = require('../services/moraAhorro');
+const { moraDescontadaHasta, moraPorCobrar, ORIGEN_MORA_DESCONTADA } = require('../services/moraAhorro');
 const { calcularMoraAhorros } = require('../services/moraAhorroSocios');
 const { datosDeAhorro, datosDePrestamo } = require('../services/comprobanteRegistro');
 const { correoConfigurado } = require('../services/correo');
@@ -587,6 +587,17 @@ const esMovimientoDeConcepto = (status, monto) => {
         || t.includes('descuento') || t.includes('penaliz')) return true;
     // Un importe negativo nunca es un abono, aunque su estado no lo diga.
     return Number(monto) < 0;
+};
+
+// Hasta qué día ya se le descontó la mora de las utilidades de ese año (services/moraAhorro.js). Sin esto, pagar en
+// enero la cuota de diciembre volvía a cobrar los días que el reparto ya había cobrado.
+const moraYaDescontada = async (clientId, anio) => {
+    if (!clientId) return null;
+    const filas = await Saving.findAll({
+        where: { clientId, origen: ORIGEN_MORA_DESCONTADA },
+        attributes: ['clientId', 'origen', 'anioAbonado', 'year', 'date'], raw: true,
+    });
+    return moraDescontadaHasta(filas, { clientId, anio });
 };
 
 // Importe de dinero recibido por API. Descarta NaN e Infinity, que `parseFloat`
@@ -3227,12 +3238,16 @@ router.post('/savings', async (req, res) => {
             const diffTime = currentDateFull.getTime() - graceDate.getTime();
             const diffDays = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
 
-            diasPenalizacion = diffDays;
-            valorAPenalizar = valorMoraAhorro(diasPenalizacion, currentDateFull);
+            ({ dias: diasPenalizacion, valor: valorAPenalizar } = moraPorCobrar({
+                dias: diffDays, fechaPago: currentDateFull, descontadaHasta: await moraYaDescontada(clientIdForCheck, anioAbonadoReq),
+            }));
+            if (diasPenalizacion === 0) penalizacion = "NO";
         } else if (dia > 10 && !isPagoAdelantado) {
             penalizacion = "SI";
-            diasPenalizacion = dia - 10;
-            valorAPenalizar = valorMoraAhorro(diasPenalizacion, new Date(anio, mes - 1, dia));
+            ({ dias: diasPenalizacion, valor: valorAPenalizar } = moraPorCobrar({
+                dias: dia - 10, fechaPago, descontadaHasta: await moraYaDescontada(clientIdForCheck, anioAbonadoReq),
+            }));
+            if (diasPenalizacion === 0) penalizacion = "NO";
         }
 
         // En un movimiento de concepto el valor acreditado es el propio importe:
@@ -3529,12 +3544,16 @@ router.put('/savings/:id', async (req, res) => {
             const diffTime = currentDateFull.getTime() - graceDate.getTime();
             const diffDays = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
 
-            diasPenalizacion = diffDays;
-            valorAPenalizar = valorMoraAhorro(diasPenalizacion, currentDateFull);
+            ({ dias: diasPenalizacion, valor: valorAPenalizar } = moraPorCobrar({
+                dias: diffDays, fechaPago: currentDateFull, descontadaHasta: await moraYaDescontada(clientIdForCheck, anioAbonadoReq),
+            }));
+            if (diasPenalizacion === 0) penalizacion = "NO";
         } else if (dia > 10 && !isPagoAdelantado) {
             penalizacion = "SI";
-            diasPenalizacion = dia - 10;
-            valorAPenalizar = valorMoraAhorro(diasPenalizacion, new Date(anio, mes - 1, dia));
+            ({ dias: diasPenalizacion, valor: valorAPenalizar } = moraPorCobrar({
+                dias: dia - 10, fechaPago, descontadaHasta: await moraYaDescontada(clientIdForCheck, anioAbonadoReq),
+            }));
+            if (diasPenalizacion === 0) penalizacion = "NO";
         }
 
         // En un movimiento de concepto se CONSERVA el valor acreditado que ya

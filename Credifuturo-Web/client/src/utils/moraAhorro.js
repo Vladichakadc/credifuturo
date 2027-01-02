@@ -49,3 +49,39 @@ export const valorMoraAhorro = (dias, fechaPago) => {
     return nuevos * MORA_DIARIA + (n - nuevos) * MORA_DIARIA_ANTERIOR;
 };
 
+/** Origen de la línea con la que el reparto descuenta de las utilidades la mora de un socio. */
+export const ORIGEN_MORA_DESCONTADA = 'PenalizacionReparto';
+
+/**
+ * Hasta qué día ya se le cobró la mora al socio en las utilidades de ese año (caso AM583, 2 ene 2027).
+ *
+ * El 30 de diciembre se le descontaron $20.000 de sus ganancias por 20 días de atraso de diciembre. Al pagar la
+ * cuota el 2 de enero se le volvían a cobrar esos 20 días. La línea del descuento cubre todos los días hasta su
+ * fecha, aunque el valor se haya limitado a la utilidad del socio (ese saldo no se arrastra).
+ *
+ * @param {Array<object>} filas ahorros del socio (o de todos)
+ * @param {{clientId:any, anio:number}} p socio y año de la CUOTA que se paga
+ * @returns {string|null} 'YYYY-MM-DD' del último descuento, o null si no hubo
+ */
+export const moraDescontadaHasta = (filas, { clientId, anio }) => {
+    let ultima = null;
+    for (const f of filas || []) {
+        if (String(f.origen || '') !== ORIGEN_MORA_DESCONTADA || String(f.clientId) !== String(clientId)) continue;
+        if (Number(f.anioAbonado || f.year) !== Number(anio) || !f.date) continue;
+        const dia = String(f.date).slice(0, 10);
+        if (!ultima || dia > ultima) ultima = dia;
+    }
+    return ultima;
+};
+
+/**
+ * La mora que falta por cobrar: los días de atraso menos los ya descontados de las utilidades.
+ * @param {{dias:number, fechaPago:Date|string, descontadaHasta?:string|null}} p
+ * @returns {{dias:number, valor:number, diasYaCobrados:number}}
+ */
+export const moraPorCobrar = ({ dias, fechaPago, descontadaHasta = null }) => {
+    const total = Math.max(0, Math.floor(Number(dias) || 0));
+    const desdeDescuento = descontadaHasta ? numeroDeDia(fechaPago) - numeroDeDia(descontadaHasta) : NaN;
+    const faltan = Number.isNaN(desdeDescuento) ? total : Math.min(total, Math.max(0, desdeDescuento));
+    return { dias: faltan, valor: valorMoraAhorro(faltan, fechaPago), diasYaCobrados: total - faltan };
+};

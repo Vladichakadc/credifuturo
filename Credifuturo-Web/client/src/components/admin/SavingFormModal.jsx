@@ -147,7 +147,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
         if (modoDescuento) {
             return {
                 ...base, penalizacion: 'NO', diasPenalizacion: 0, valorAPenalizar: 0,
-                valorAhorrado: -(parseFloat(form.amount) || 0), pagoAdicionalInfo: null, dormantInfo: null,
+                valorAhorrado: -(parseFloat(form.amount) || 0), pagoAdicionalInfo: null, moraDescontadaInfo: null, dormantInfo: null,
             };
         }
         return base;
@@ -205,6 +205,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
     const descuento = calcularDescuento(saldoSocio, form.amount);
     const pagoAdicionalInfo = calculo?.pagoAdicionalInfo;
     const dormantInfo = calculo?.dormantInfo;
+    const moraDescontada = calculo?.moraDescontadaInfo;
     const clientName = selectedClient ? `${selectedClient.name} ${selectedClient.surname1}` : 'El socio seleccionado';
 
     const handleSubmit = async (e) => {
@@ -370,6 +371,21 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                                     <p><strong>{clientName}</strong> ya tiene un ahorro registrado en <strong>{form.month} {form.year}</strong> (ID: {pagoAdicionalInfo.existingId}).</p>
                                     <p>Este pago adicional <strong>no genera penalización</strong> ya que la cuota del mes ya fue cubierta.</p>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {moraDescontada && (
+                        <div className="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-md flex gap-3">
+                            <CheckCircle2 className="h-5 w-5 text-blue-500 flex-shrink-0" />
+                            <div>
+                                <h3 className="text-sm font-medium text-blue-800">Parte de la penalización ya se cobró</h3>
+                                <p className="mt-2 text-sm text-blue-700">
+                                    A <strong>{clientName}</strong> ya se le descontaron de sus ganancias <strong>{moraDescontada.dias} día(s)</strong> de
+                                    atraso, hasta el {moraDescontada.hasta.split('-').reverse().join('/')}. {calculo.diasPenalizacion > 0
+                                        ? <>Ahora solo se cobran <strong>{calculo.diasPenalizacion} día(s): {pesos(calculo.valorAPenalizar)}</strong>.</>
+                                        : 'No queda nada por cobrar.'}
+                                </p>
                             </div>
                         </div>
                     )}

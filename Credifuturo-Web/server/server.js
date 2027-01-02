@@ -690,6 +690,8 @@ sequelize.sync().then(async () => {
         // Una vez por arranque, sin efecto si no hay nada que corregir: una penalización de «Repartir» que quedó en positivo
         // por una edición vuelve a ser negativa (31-dic-2026, caso PEN09). Ver services/correccionSignoPenalizacion.js.
         setTimeout(() => require('./services/correccionSignoPenalizacion').corregirSignoPenalizacion(), 8000);
+        // Una sola fila (AM583, 2 ene 2027): cobró otra vez la mora ya descontada de las utilidades. Después del signo, que la regla lee.
+        setTimeout(() => require('./services/correccionMoraDescontada').corregirMoraDescontada(), 9000);
         console.log('[CRON] 🏷️ Tasa por retiro de ahorros: al registrar devoluciones, a las 8:50 PM (hora Colombia) y al arranque.');
         // Semilla al arrancar (20s después, para no competir con el arranque):
         // garantiza que el mes en curso siempre tenga snapshot aunque el server
