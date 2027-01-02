@@ -192,7 +192,7 @@ export const validarSocio = (entrada, { nuevo = false, hoy = null, tasaEnPorcent
     }
 
     if (hay('customerId') && !vacio('customerId') && !/^\d{1,6}$/.test(texto(datos.customerId))) {
-        e.customerId = 'El Customer ID lleva solo números.';
+        e.customerId = 'El ID del socio lleva solo números.';
     }
 
     const etiquetas = { name: 'Los nombres', surname1: 'El primer apellido', surname2: 'El segundo apellido', ciudad: 'La ciudad', pais: 'El país' };

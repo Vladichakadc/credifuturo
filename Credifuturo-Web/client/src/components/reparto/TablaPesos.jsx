@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import { useState } from 'react';
 import { NOMBRE_MES } from '../../utils/reparto';
 import { fmt } from '../../utils/savingsSeries';
@@ -73,7 +74,7 @@ export default function TablaPesos({ porMes = [], total = 0, movimientos = null 
                                     {detalle.map((m, i) => (
                                         <div key={m.id ?? i} className="flex items-baseline justify-between gap-3 py-1 text-[10px] border-b border-gray-100 last:border-b-0">
                                             <span className="text-gray-500">
-                                                {m.fecha}
+                                                {fechaCorta(m.fecha)}
                                                 <span className={`ml-2 ${m.esConcepto ? 'text-amber-700' : 'text-gray-400'}`}>
                                                     {m.esConcepto ? (m.status || 'movimiento del fondo') : (m.esAporteInicial ? 'aporte inicial' : 'ahorro del socio')}
                                                 </span>

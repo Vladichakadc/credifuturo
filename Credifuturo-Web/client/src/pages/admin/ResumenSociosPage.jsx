@@ -13,7 +13,7 @@ import KpiCard from '../../components/ui/KpiCard';
 import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TooltipGrafico, TablaDeDatos } from '../../components/charts/ChartKit';
 import { COLOR_CONCEPTO, ticksBonitos } from '../../utils/graficos';
 import { pesos } from '../../utils/pesos';
-import { hoyISO } from '../../utils/fechas';
+import { hoyISO, fechaCorta } from '../../utils/fechas';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import { MESES_NOMBRE } from '../../utils/gestionAhorros';
 import {
@@ -347,7 +347,7 @@ export default function ResumenSociosPage() {
                                         <td className="px-3 py-2.5 whitespace-nowrap text-gray-700">
                                             {f.proximaCuota ? (
                                                 <>
-                                                    <div className="tabular-nums">{f.proximaCuota.fecha}</div>
+                                                    <div className="tabular-nums">{fechaCorta(f.proximaCuota.fecha)}</div>
                                                     <div className="text-[10px] text-gray-500 tabular-nums">{pesos(f.proximaCuota.valor)}</div>
                                                 </>
                                             ) : '—'}

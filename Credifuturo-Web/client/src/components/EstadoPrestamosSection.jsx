@@ -1,3 +1,4 @@
+import { fechaCorta } from '../utils/fechas';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
     Calendar, CheckCircle, Activity, Loader2, DollarSign,
@@ -10,14 +11,14 @@ import ListaMovil, { AccionMovil } from './ui/ListaMovil';
 const ITEMS_PER_PAGE = 25;
 
 const COLUMNAS = [
-    { key: 'externalId',          label: 'ID Pago',      align: '' },
+    { key: 'externalId',          label: 'ID',      align: '' },
     { key: 'idVm',                label: 'Préstamo',     align: '' },
-    { key: 'itemQuantity',        label: 'Cuota #',      align: 'text-center' },
+    { key: 'itemQuantity',        label: 'Cuota',      align: 'text-center' },
     { key: 'estado',              label: 'Estado',       align: '' },
-    { key: 'fechaPagoMax',        label: 'Fecha Máx',    align: '' },
-    { key: 'valorCuotaVariable',  label: 'Valor Cuota',  align: 'text-right' },
-    { key: 'valorCuotaPago',      label: 'Valor Pagado', align: 'text-right' },
-    { key: 'saldoFinal',          label: 'Saldo Final',  align: 'text-right' },
+    { key: 'fechaPagoMax',        label: 'Vence',    align: '' },
+    { key: 'valorCuotaVariable',  label: 'Valor',  align: 'text-right' },
+    { key: 'valorCuotaPago',      label: 'Pagado', align: 'text-right' },
+    { key: 'saldoFinal',          label: 'Saldo',  align: 'text-right' },
 ];
 
 // La situación de una cuota y su insignia: las usan la tabla y las tarjetas del teléfono.
@@ -367,7 +368,7 @@ const EstadoPrestamosSection = ({
                             titulo: `${p.idVm || '—'} · cuota ${p.itemQuantity || '—'} de ${p.cuotasPrestamo || '—'}`,
                             subtitulo: p.externalId || `#${p.id}`,
                             valor: p.valorCuotaVariable ? pesos(Number(p.valorCuotaVariable)) : '—',
-                            nota: `vence ${p.fechaPagoMax || p.date || '—'}`,
+                            nota: `vence ${fechaCorta(p.fechaPagoMax || p.date, p.mesPago)}`,
                             insignia: <InsigniaEstado {...{ isPaid, isLate, isPending }} texto={p.estado} />,
                             datos: [
                                 { etiqueta: 'Pagado', valor: Number(p.valorCuotaPago) > 0 ? pesos(Number(p.valorCuotaPago)) : '—' },
@@ -418,7 +419,7 @@ const EstadoPrestamosSection = ({
                                         <td className="px-3 py-2.5 whitespace-nowrap">
                                             <InsigniaEstado {...{ isPaid, isLate, isPending }} texto={payment.estado} />
                                         </td>
-                                        <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{payment.fechaPagoMax || payment.date || '—'}</td>
+                                        <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{fechaCorta(payment.fechaPagoMax || payment.date, payment.mesPago)}</td>
                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-gray-800 tabular-nums">
                                             {payment.valorCuotaVariable ? `${pesos(Number(payment.valorCuotaVariable))}` : '—'}
                                         </td>

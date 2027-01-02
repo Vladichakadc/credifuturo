@@ -1,3 +1,4 @@
+import { fechaCorta } from '../utils/fechas';
 import { useState, useEffect, useCallback } from 'react';
 import api from '../config/api';
 import { useUi } from '../context/UiContext';
@@ -5,7 +6,7 @@ import { CheckCircle, XCircle, Clock, Loader2, Users } from 'lucide-react';
 import { pesos } from '../utils/pesos';
 
 const fmt = pesos;
-const fmtFecha = (d) => d ? new Date(d).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const fmtFecha = (d) => (d ? `${fechaCorta(new Date(d))}, ${new Date(d).toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit' })}` : '—');
 
 const nombreMiembro = (m) => `${m.name || ''} ${m.surname1 || ''}`.trim();
 

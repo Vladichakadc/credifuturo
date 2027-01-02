@@ -1,3 +1,4 @@
+import ListaMovil, { AccionMovil, conDato } from '../../components/ui/ListaMovil';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react';
 import api, { apiWithRetry } from '../../config/api';
 import { notifyUpdate } from '../../utils/sync';
-import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
+import { darFormatoPesos } from '../../utils/excelUtils';
 import { useUi } from '../../context/UiContext';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import MultiSelect from '../../components/ui/MultiSelect';
@@ -25,7 +26,7 @@ import BarraFiltros, { CampoBusqueda } from '../../components/ui/BarraFiltros';
 import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, EtiquetaBarraPesos, TooltipGrafico, TablaDeDatos } from '../../components/charts/ChartKit';
 import { COLOR_CONCEPTO, ticksBonitos } from '../../utils/graficos';
 import { pesos } from '../../utils/pesos';
-import { hoyISO } from '../../utils/fechas';
+import { hoyISO, fechaCorta } from '../../utils/fechas';
 import { cn } from '../../utils/cn';
 import {
     ACTIVO, DESACTIVADO, CONCEPTOS_APORTE, REVISIONES, filasAportes, filtrosVacios, cuantosFiltros, filtrarAportes,
@@ -107,7 +108,7 @@ const COLUMNAS = [
     { key: 'anio', label: 'Año del aporte', align: 'center', minWidth: '90px', render: (f) => <span className="font-bold tabular-nums text-gray-800">{f.anio ?? '—'}</span> },
     {
         key: 'fecha', label: 'Fecha de pago', align: 'center', minWidth: '120px', render: (f) => (
-            <span className="text-xs tabular-nums text-gray-600">{f.fecha ? formatDate(f.fecha) : '—'}</span>
+            <span className="text-xs tabular-nums text-gray-600">{f.fecha ? fechaCorta(f.fecha) : '—'}</span>
         ),
     },
     {
@@ -120,7 +121,7 @@ const COLUMNAS = [
     },
     { key: 'banco', label: 'Banco', align: 'left', minWidth: '120px' },
     { key: 'transaccion', label: '# Transacción', align: 'left', minWidth: '130px', render: (f) => (f.transaccion ? <span className="font-mono text-[11px] font-semibold text-gray-700">{f.transaccion}</span> : null) },
-    { key: 'origen', label: 'Cta. origen', align: 'left', minWidth: '100px', render: (f) => (f.origen ? <span className="font-mono text-[11px] text-gray-700">{f.origen}</span> : null) },
+    { key: 'origen', label: 'Cuenta de origen', align: 'left', minWidth: '100px', render: (f) => (f.origen ? <span className="font-mono text-[11px] text-gray-700">{f.origen}</span> : null) },
     { key: 'nRevisar', label: 'Revisión', align: 'left', minWidth: '170px', render: (f) => <RevisarCelda fila={f} /> },
 ];
 
@@ -201,7 +202,7 @@ const InitialContributionsListPage = () => {
             for (const v of filtros[k]) out.push({ clave: k, valor: v, texto: opciones[k]?.find((o) => o.value === String(v))?.label || String(v) });
         }
         if (filtros.desde || filtros.hasta) {
-            out.push({ clave: 'fechas', texto: `${filtros.desde ? formatDate(filtros.desde) : 'inicio'} a ${filtros.hasta ? formatDate(filtros.hasta) : 'hoy'}` });
+            out.push({ clave: 'fechas', texto: `${filtros.desde ? fechaCorta(filtros.desde) : 'inicio'} a ${filtros.hasta ? fechaCorta(filtros.hasta) : 'hoy'}` });
         }
         if (String(filtros.valorMin).trim() || String(filtros.valorMax).trim()) {
             const min = String(filtros.valorMin).trim() ? pesos(filtros.valorMin) : '$0';
@@ -401,7 +402,32 @@ const InitialContributionsListPage = () => {
                         </label>
                     </div>
 
-                    <div className="max-h-[70vh] overflow-auto">
+                    <div className="p-2 md:hidden print:hidden">
+                        <ListaMovil
+                            etiqueta="Aportes"
+                            filas={paginados}
+                            orden={{ opciones: COLUMNAS, config: sortConfig, alOrdenar: handleSort }}
+                            aTarjeta={(f) => ({
+                                titulo: f.socio,
+                                subtitulo: `${CONCEPTOS_APORTE[f.concepto]} ${f.anio || ''} · ${f.externalId || '—'}`,
+                                valor: pesos(f.valor),
+                                nota: f.recargo > 0 ? `socio ve ${pesos(f.neto)}` : `pagado ${fechaCorta(f.fecha)}`,
+                                franja: f.nRevisar > 0 ? '#fbbf24' : 'transparent',
+                                insignia: <><EstadoBadge estado={f.estado} />{f.nRevisar > 0 && <RevisarCelda fila={f} />}</>,
+                                mas: [
+                                    ['Cédula', f.cedula], ['ID socio', f.customerId], ['Fecha de pago', fechaCorta(f.fecha)], ['Origen', f.deUtilidades ? 'De sus utilidades' : ''],
+                                    ['Banco', f.banco], ['# Transacción', f.transaccion], ['Cuenta de origen', f.origen],
+                                ].filter(([, v]) => conDato(v)).map(([etiqueta, valor]) => ({ etiqueta, valor })),
+                                acciones: <>
+                                    <Link to={`/admin/initial-contributions/edit/${f.id}`} aria-label={`Editar aporte ${f.externalId} de ${f.socio}`}
+                                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-blue-600 active:bg-gray-100"><Edit className="h-5 w-5" /></Link>
+                                    <AccionMovil icon={Trash2} label={`Eliminar aporte ${f.externalId} de ${f.socio}`} onClick={() => setBorrar(f)} className="text-red-600" />
+                                </>,
+                            })}
+                        />
+                        <p className="mt-2 rounded-xl bg-amber-50 p-3 text-sm font-semibold text-gray-700">Total activo de lo filtrado: {pesos(r.totalActivo)}</p>
+                    </div>
+                    <div className="hidden max-h-[70vh] overflow-auto md:block print:block">
                         <table className="w-full text-sm">
                             <thead>
                                 <tr>

@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import MultiSelect from '../../components/ui/MultiSelect';
 import React, { useState, useEffect } from 'react';
 import api from '../../config/api';
@@ -135,7 +136,7 @@ const OrphanLoansPage = () => {
                                             {o.valorPrestado ? `${pesos(o.valorPrestado)}` : '—'}
                                         </td>
                                         <td className="px-3 py-2.5 text-center text-gray-600">{o.cuotas || '—'}</td>
-                                        <td className="px-3 py-2.5 text-center text-gray-500">{o.fechaPrestamo || '—'}</td>
+                                        <td className="px-3 py-2.5 text-center text-gray-500">{fechaCorta(o.fechaPrestamo)}</td>
                                         <td className="px-3 py-2.5 text-center">
                                             <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${o.estado === 'Vigente' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'}`}>
                                                 {o.estado || '—'}

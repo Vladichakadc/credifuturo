@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import MultiSelect from '../../components/ui/MultiSelect';
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../config/api';
@@ -111,7 +112,7 @@ const PropuestaCard = ({ propuesta, isAdmin, puedeEditar, onVote, onEstadoChange
                         <div className="min-w-0">
                             <div className="text-[10px] font-bold text-gray-700 truncate">{propuesta.autorNombre}</div>
                             <div className="text-[10px] text-gray-400">
-                                {new Date(propuesta.createdAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                {fechaCorta(propuesta.createdAt)}
                                 {new Date(propuesta.updatedAt).getTime() - new Date(propuesta.createdAt).getTime() > 1000 && (
                                     <span className="italic"> · editada</span>
                                 )}

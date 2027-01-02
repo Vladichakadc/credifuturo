@@ -554,7 +554,7 @@ const ClientsPage = () => {
                                 Identificación
                             </h3>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <FormField label="Customer ID (Auto-gen.)" error={errores.customerId}>
+                                <FormField label="ID del socio (automático)" error={errores.customerId}>
                                     <Input
                                         value={formData.customerId}
                                         onChange={(e) => setCampo('customerId', e.target.value.replace(/\D/g, ''))}

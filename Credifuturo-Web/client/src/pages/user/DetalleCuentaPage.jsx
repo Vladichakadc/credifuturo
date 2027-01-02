@@ -15,7 +15,7 @@ import {
     TrendingUp, TrendingDown, Maximize2, Activity, CheckCircle2, Wallet, Coins, Timer, CalendarDays, Paperclip, UserX,
 } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
-import { hoyISO } from '../../utils/fechas';
+import { hoyISO, fechaCorta } from '../../utils/fechas';
 import { darFormatoPesos } from '../../utils/excelUtils';
 import { COLOR_MARCA } from '../../utils/graficos';
 import { Medidor } from '../../components/charts/ChartKit';
@@ -54,7 +54,7 @@ const fmtSigned = (n) => {
 };
 const MESES_NOMBRE = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 /** '2026-03-05' → '5 Mar 2026'. Se lee del texto: un Date que pasa por una zona horaria corre el día. */
-const fmtFecha = (iso) => (iso ? `${Number(iso.slice(8, 10))} ${MESES_ABR[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '—');
+const fmtFecha = (iso) => fechaCorta(iso);
 const pct = (r) => `${Math.round((Number(r) || 0) * 100)} %`;
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 

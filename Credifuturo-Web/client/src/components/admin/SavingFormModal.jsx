@@ -281,7 +281,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                 savingId = response.data.id;
                 const calc = response.data._calculado;
                 // El Id_VM lo asigna el servidor: se dice cuál quedó.
-                const idGuardado = response.data.externalId ? `\nId_VM: ${response.data.externalId}` : '';
+                const idGuardado = response.data.externalId ? `\nID: ${response.data.externalId}` : '';
                 successMessage = modoDescuento
                     ? `✅ Devolución registrada${idGuardado}${resumenDescuento(response.data._saldo)}\nQueda en Lista de Ahorros y en Devoluciones de Ahorros.`
                     : calc
@@ -333,14 +333,14 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                         <SectionHeader icon={UserCircle2} title="Socio" subtitle="A quién se le registra el ahorro" />
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div>
-                                <FormField label="Id_VM (auto)">
+                                <FormField label="ID (automático)">
                                     <Input value={form.externalId} readOnly className="bg-gray-50 font-bold text-brand-primary" />
                                 </FormField>
                                 {!isEditing && idInfo && (
                                     <p className="mt-1 text-[11px] leading-snug text-gray-500">
                                         {idInfo.origen === 'estado' && idInfo.anterior
                                             ? <>Continúa la serie de «{form.status}» (último: <strong>{idInfo.anterior}</strong>)</>
-                                            : <>«{form.status}» aún no tiene Id_VM: empieza la serie {idInfo.prefijo || 'AM'}</>}
+                                            : <>«{form.status}» aún no tiene ID: empieza la serie {idInfo.prefijo || 'AM'}</>}
                                     </p>
                                 )}
                             </div>
@@ -550,7 +550,7 @@ const SavingFormModal = ({ isOpen, onClose, isEditing, initialSaving, clients, s
                             <FormField label="Mes Abonado (#)">
                                 <Input value={form.mesAbonado} readOnly className="bg-white text-gray-700" />
                             </FormField>
-                            <FormField label="Año Abonado (auto)">
+                            <FormField label="Año de la cuota (automático)">
                                 {/* Es el «Año Pago» de arriba: un solo año de la cuota, no dos que puedan diferir. */}
                                 <Input value={form.year} readOnly className="bg-white text-gray-700" />
                             </FormField>

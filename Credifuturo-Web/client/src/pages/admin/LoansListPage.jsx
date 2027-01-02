@@ -21,7 +21,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis
 import { notifyUpdate } from '../../utils/sync';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { calcVerdict } from '../../utils/loanCapacity';
-import { hoyISO } from '../../utils/fechas';
+import { hoyISO, fechaCorta } from '../../utils/fechas';
 import KpiCard from '../../components/ui/KpiCard';
 import BarraFiltros, { contarFiltros } from '../../components/ui/BarraFiltros';
 import { pesos, miles, leerPesos } from '../../utils/pesos';
@@ -49,11 +49,11 @@ const TABLE_COLUMNS = [
     { key: 'valorPrestado', label: 'Valor Prestado', align: 'right', minWidth: '130px', isCurrency: true },
     { key: 'cuotas', label: '# Cuotas', align: 'center', minWidth: '90px', isNumber: true },
     { key: 'interesMensual', label: 'Interés Mensual', align: 'right', minWidth: '120px', isPercent: true },
-    { key: 'diasPagoMax', label: 'Días Pago Max', align: 'center', minWidth: '110px', isNumber: true },
+    { key: 'diasPagoMax', label: 'Día de pago', align: 'center', minWidth: '110px', isNumber: true },
     { key: 'itemQuantity', label: 'Cantidad', align: 'center', minWidth: '80px', isNumber: true },
     { key: 'banco', label: 'Banco', align: 'left', minWidth: '130px' },
     { key: 'numeroTransaccion', label: '# Transacción', align: 'left', minWidth: '130px' },
-    { key: 'cuentaAhorros', label: 'Cuenta Ahorros', align: 'left', minWidth: '130px' },
+    { key: 'cuentaAhorros', label: 'Cuenta de ahorros', align: 'left', minWidth: '130px' },
     { key: 'observaciones', label: 'Observaciones', align: 'left', minWidth: '180px' },
 ];
 
@@ -95,7 +95,7 @@ const LoanStatusBadge = ({ value }) => {
 const CellValue = ({ column, value }) => {
     if (column.isBadge) return <LoanStatusBadge value={value} />;
     if (column.isDate) {
-        return <span className="tabular-nums text-gray-700">{formatDate(value)}</span>;
+        return <span className="tabular-nums text-gray-700">{fechaCorta(value)}</span>;
     }
     if (value === null || value === undefined || value === '') {
         return <span className="text-gray-300 text-xs italic">—</span>;
@@ -1130,11 +1130,11 @@ const LoansListPage = () => {
             'Valor Prestado': l.valorPrestado,
             '# Cuotas': l.cuotas,
             'Interés Mensual': l.interesMensual,
-            'Días Pago Max': l.diasPagoMax,
+            'Día de pago': l.diasPagoMax,
             'Item Qty': l.itemQuantity,
             'Banco': l.banco,
             '# Transacción': l.numeroTransaccion,
-            'Cuenta Ahorros': l.cuentaAhorros,
+            'Cuenta de ahorros': l.cuentaAhorros,
             'Observaciones': l.observaciones,
             '# DB (Técnico)': l.id,   // ID interno de DB — solo referencia técnica
         }));
@@ -1310,7 +1310,7 @@ const LoansListPage = () => {
                         orden={{ opciones: TABLE_COLUMNS, config: loansSort, alOrdenar: handleLoansSort }}
                         aTarjeta={(loan) => ({
                             titulo: loan.clientName || 'Sin socio',
-                            subtitulo: `${loan.idVm || '—'} · ${formatDate(loan.fechaPrestamo)}`,
+                            subtitulo: `${loan.idVm || '—'} · ${fechaCorta(loan.fechaPrestamo)}`,
                             valor: pesos(parseFloat(loan.valorPrestado) || 0),
                             nota: `${loan.cuotas || '—'} cuotas`,
                             insignia: <LoanStatusBadge value={loan.estado} />,
@@ -2015,7 +2015,7 @@ const LoansListPage = () => {
                                             <div className="text-sm">
                                                 <p className="font-bold text-amber-800 mb-1">La primera cuota nace vencida</p>
                                                 <p className="text-amber-700 text-xs">
-                                                    Con la fecha {disbursedForm.fechaPrestamo}, la primera cuota vence el {primerVencimiento.toISOString().slice(0, 10)}, que ya pasó.
+                                                    Con la fecha {fechaCorta(disbursedForm.fechaPrestamo)}, la primera cuota vence el {primerVencimiento.toISOString().slice(0, 10)}, que ya pasó.
                                                     Nacerá en mora, y la mora bloquea al socio para cualquier desembolso futuro. Se puede registrar así — solo conviene saberlo.
                                                 </p>
                                             </div>

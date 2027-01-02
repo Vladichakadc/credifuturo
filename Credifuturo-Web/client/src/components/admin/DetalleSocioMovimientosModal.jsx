@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import { useEffect, useState } from 'react';
 import Modal from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -8,11 +9,6 @@ import { pesos } from '../../utils/pesos';
 // que forman la cifra de un socio. Los trae el servidor con las mismas filas y el mismo valor bruto que la tarjeta,
 // así que la suma de aquí es el valor de la fila del socio en la ventana de arriba.
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-// Las fechas son texto «AAAA-MM-DD»: se leen como texto, nunca como Date (un día-fecha pasa por la zona horaria y se corre).
-const fechaCorta = (f) => {
-    const m = String(f || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    return m ? `${m[3]}/${m[2]}/${m[1]}` : '—';
-};
 const periodo = (m) => (m.mes && m.anio ? `${MESES[m.mes - 1] || m.mes} ${m.anio}` : m.anio ? String(m.anio) : '—');
 
 const DetalleSocioMovimientosModal = ({ tarjeta, socio, status, years, onClose }) => {

@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -15,7 +16,6 @@ import { Badge } from '../../components/ui/Badge';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import ClientForm from '../../components/admin/ClientForm';
 import { useUi } from '../../context/UiContext';
-import { formatDate } from '../../utils/excelUtils';
 import { pesos } from '../../utils/pesos';
 
 const fmtCOP = pesos;
@@ -250,7 +250,7 @@ const ClientDetailPage = () => {
                         <div className="grid grid-cols-1 gap-1 text-sm text-gray-600">
                             {client.email && <span className="inline-flex items-center gap-2"><Mail className="h-4 w-4 text-gray-400" /> {client.email}</span>}
                             {(client.ciudad || client.pais) && <span className="inline-flex items-center gap-2"><MapPin className="h-4 w-4 text-gray-400" /> {[client.ciudad, client.pais].filter(Boolean).join(', ')}</span>}
-                            {client.fechaIngreso && <span className="inline-flex items-center gap-2"><CalendarDays className="h-4 w-4 text-gray-400" /> Ingreso: {formatDate(client.fechaIngreso)}</span>}
+                            {client.fechaIngreso && <span className="inline-flex items-center gap-2"><CalendarDays className="h-4 w-4 text-gray-400" /> Ingreso: {fechaCorta(client.fechaIngreso)}</span>}
                             {client.tipoCliente && <span className="inline-flex items-center gap-2"><Wallet className="h-4 w-4 text-gray-400" /> {client.tipoCliente}</span>}
                         </div>
                     </div>
@@ -371,7 +371,7 @@ const ClientDetailPage = () => {
                                         {savings.slice(0, 8).map((s, i) => (
                                             <tr key={s.id || i}>
                                                 <td className="py-2 pr-2">
-                                                    {s.mesAbonado ? `${MESES[Number(s.mesAbonado) - 1] || s.mesAbonado} ${s.anioAbonado || ''}` : formatDate(s.date)}
+                                                    {s.mesAbonado ? `${MESES[Number(s.mesAbonado) - 1] || s.mesAbonado} ${s.anioAbonado || ''}` : fechaCorta(s.date)}
                                                 </td>
                                                 <td className="py-2 px-2 text-right tabular-nums">{fmtCOP(s.amount)}</td>
                                                 <td className="py-2 px-2 text-right tabular-nums text-emerald-700">{fmtCOP(s.valorAhorrado)}</td>

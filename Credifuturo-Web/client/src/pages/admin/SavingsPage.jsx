@@ -310,7 +310,7 @@ const SavingsPage = () => {
                     </Button>
                 </>}
             >
-                <CampoBusqueda value={searchTerm} onChange={setSearchTerm} placeholder="Nombre, apellido o ID_VM…" label="Buscar por nombre, apellido o ID_VM" />
+                <CampoBusqueda value={searchTerm} onChange={setSearchTerm} placeholder="Nombre, apellido o ID…" label="Buscar por nombre, apellido o ID" />
                 {/* Selección múltiple: se pueden marcar varios años; vacío = todos. */}
                 <MultiSelect label="Año" icon={Calendar} selected={filterYear}
                     onChange={(v) => setFilterYear([...v].map(String))}

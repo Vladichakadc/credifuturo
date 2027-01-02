@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import { CalendarDays } from 'lucide-react';
 import { pesos } from '../../utils/pesos';
 import { COLOR_CONCEPTO, COLOR_MARCA } from '../../utils/graficos';
@@ -16,11 +17,6 @@ import { COLOR_CONCEPTO, COLOR_MARCA } from '../../utils/graficos';
  * `plan` es el resultado de planDePagos (utils/planPagos.js).
  */
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const fechaCorta = (iso) => {
-    const [a, m, d] = String(iso).split('-').map(Number);
-    return `${d} ${MESES[m - 1]} ${a}`;
-};
 
 const COLOR_CAPITAL = COLOR_CONCEPTO.prestamo.hex; // lo prestado: azul de «préstamo»
 const COLOR_INTERES = COLOR_MARCA.oro;            // lo que cuesta: tono oscuro del dorado

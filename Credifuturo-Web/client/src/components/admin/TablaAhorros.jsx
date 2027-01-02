@@ -1,10 +1,10 @@
 // La tabla de «Gestión de Ahorros». Desde el 2 ene 2027 es la única (antes había otra, casi igual, en «Lista de
 // Ahorros»): en el computador, tabla con las columnas esenciales o todas; en el teléfono, una tarjeta por registro.
+import { fechaCorta } from '../../utils/fechas';
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Columns3, Download, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import ListaMovil, { AccionMovil, conDato } from '../ui/ListaMovil';
-import { formatDate } from '../../utils/excelUtils';
 import { comoPorcentaje } from '../../utils/porcentaje';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import { netoDeAhorro, tieneRecargo } from '../../utils/gestionAhorros';
@@ -104,7 +104,7 @@ const TypeBadge = ({ value }) => {
 const CellValue = ({ column, value }) => {
     if (column.isPenBadge) return <PenBadge value={value} />;
     if (column.isTypeBadge) return <TypeBadge value={value} />;
-    if (column.isDate) return <span className="tabular-nums text-gray-700">{formatDate(value)}</span>;
+    if (column.isDate) return <span className="tabular-nums text-gray-700">{fechaCorta(value)}</span>;
     if (column.isStatusBadge) return <StatusBadge value={value} />;
     if (value === null || value === undefined || value === '') {
         return <span className="text-gray-300 text-xs italic">—</span>;
@@ -181,7 +181,7 @@ export default function TablaAhorros({ filas, total, filtroClave, onEditar, onEl
                         titulo: nombre(s),
                         subtitulo: `Cuota de ${s.cuota} · ${s.externalId || '—'}`,
                         valor: <span className={neto < 0 ? 'text-red-600' : undefined}>{pesos(neto)}</span>,
-                        nota: `pagado ${formatDate(s.date)}`,
+                        nota: `pagado ${fechaCorta(s.date)}`,
                         franja: neto < 0 ? '#fb7185' : tieneRecargo(s) ? '#fbbf24' : 'transparent',
                         insignia: <>
                             <TypeBadge value={s.status} />
