@@ -6607,7 +6607,8 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
         const { armarDetalle, nombreDe } = require('../services/detalleTarjetas');
         const { leerAnios, condicionAnios } = require('../services/aniosFondo');
         const tarjeta = String(req.query.tarjeta || '');
-        const statusTrimmed = String(req.query.status || '').trim();
+        const { leerEstatus, condicionEstatus } = require('../services/filtroEstatus');
+        const estatusPedidos = leerEstatus(req.query.status);
         const years = req.query.years;
         const hoy = ahoraFondo();
         const anioActual = hoy.getFullYear();
@@ -6616,7 +6617,7 @@ router.get('/dashboard-stats/detalle-socios', detalleTarjetasLimiter, async (req
         const enAnios = condicionAnios(Op, parsedYears);
 
         const clientWhere = {};
-        if (statusTrimmed && statusTrimmed !== 'Todos') clientWhere.estatus = { [Op.like]: `%${statusTrimmed}%` };
+        if (estatusPedidos.length) clientWhere.estatus = condicionEstatus(Op, estatusPedidos);
         const hayFiltro = Object.keys(clientWhere).length > 0;
         const attrsCliente = ['id', 'name', 'surname1', 'surname2', 'cedula', 'estatus'];
         const conCliente = { model: Client, where: hayFiltro ? clientWhere : undefined, required: hayFiltro, attributes: attrsCliente };
@@ -6794,22 +6795,22 @@ router.get('/dashboard-stats', async (req, res) => {
 
         // Where clauses base
         const clientWhere = {};
-        const statusTrimmed = (status || '').trim();
-        if (statusTrimmed && statusTrimmed !== 'Todos') {
-            // Use LIKE to tolerate leading/trailing whitespace in DB values
-            // e.g. "Activo" will match "Activo", "Activo ", " Activo"
-            clientWhere.estatus = { [Op.like]: `%${statusTrimmed}%` };
-        }
+        // `status` admite varios separados por coma; vacío o «Todos» = sin filtro (services/filtroEstatus.js).
+        const { leerEstatus, condicionEstatus, cumpleEstatus } = require('../services/filtroEstatus');
+        const estatusPedidos = leerEstatus(status);
+        if (estatusPedidos.length) clientWhere.estatus = condicionEstatus(Op, estatusPedidos);
 
         // ── 0. TOTAL CLIENTS (Filtered by status if applicable) ────────────────
         let totalClientsCount = 0;
         let activeClientsCount = 0;
         let inactiveClientsCount = 0;
 
-        if (statusTrimmed && statusTrimmed !== 'Todos') {
+        if (estatusPedidos.length) {
             totalClientsCount = await Client.count({ where: clientWhere });
-            if (statusTrimmed.toLowerCase().includes('activo')) activeClientsCount = totalClientsCount;
-            if (statusTrimmed.toLowerCase().includes('desactivado')) inactiveClientsCount = totalClientsCount;
+            const contar = async (texto) => (estatusPedidos.some((e) => e.toLowerCase().includes(texto.toLowerCase()))
+                ? Client.count({ where: { [Op.and]: [clientWhere, { estatus: { [Op.like]: `%${texto}%` } }] } }) : 0);
+            activeClientsCount = await contar('Activo');
+            inactiveClientsCount = await contar('Desactivado');
         } else {
             totalClientsCount = await Client.count();
             activeClientsCount = await Client.count({ where: { estatus: { [Op.like]: '%Activo%' } } });
@@ -7032,7 +7033,7 @@ router.get('/dashboard-stats', async (req, res) => {
         // ── 2. CARTERA MORA: socios sin ahorros mensuales ──────────────────────
         // When a specific status is selected → evaluate those clients.
         // When 'Todos' → default to 'Activo' clients (mora logic by definition applies to active).
-        const moraWhere = statusTrimmed && statusTrimmed !== 'Todos'
+        const moraWhere = estatusPedidos.length
             ? clientWhere
             : { estatus: { [Op.like]: '%Activo%' } };
 
@@ -7360,7 +7361,6 @@ router.get('/dashboard-stats', async (req, res) => {
         let moraCarteraEPFiltroCount = 0;
         let moraCarteraEPOtrosAnios = 0;
         const aniosMarcados = new Set(parsedYears);
-        const estatusPedido = statusTrimmed && statusTrimmed !== 'Todos' ? statusTrimmed.toLowerCase() : null;
         const nowLocal = ahoraFondo();
         // Umbral de mora EP: Hoy a las 00:00:00. Si la fecha máxima de pago ya pasó (ayer o antes), es mora.
         const todayThreshold = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate());
@@ -7399,7 +7399,7 @@ router.get('/dashboard-stats', async (req, res) => {
             if (fechaMax && fechaMax < todayThreshold) {
                 const val = parseFloat(p.valorCuotaVariable || 0);
                 moraCarteraEP += val;
-                const estatusOk = !estatusPedido || String(p.Client?.estatus || '').toLowerCase().includes(estatusPedido);
+                const estatusOk = cumpleEstatus(estatusPedidos, p.Client?.estatus);
                 const enAnios = aniosMarcados.has(fechaMax.getFullYear());
                 if (estatusOk && enAnios) { moraCarteraEPFiltro += val; moraCarteraEPFiltroCount++; }
                 else if (estatusOk) moraCarteraEPOtrosAnios += val;

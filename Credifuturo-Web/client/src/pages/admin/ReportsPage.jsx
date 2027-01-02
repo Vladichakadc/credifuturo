@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect } from 'react';
 import api from '../../config/api';
 import { Download, FileText, TrendingUp, Users, DollarSign, AlertTriangle, PiggyBank, Archive, CheckCircle, Loader, Calendar, HardDrive, Clock, FolderOpen, RefreshCw, Database } from 'lucide-react';
@@ -7,6 +8,7 @@ import { exportToExcel, formatDate } from '../../utils/excelUtils';
 import { useUi, useConfirmar } from '../../context/UiContext';
 
 const ReportsPage = () => {
+    const submenu = useSubmenu('reportes');
     const { toast } = useUi();
     const confirmar = useConfirmar();
     const [loading, setLoading] = useState(true);
@@ -403,9 +405,98 @@ const ReportsPage = () => {
                 <p className="text-gray-500">Descarga los datos de cada tabla en formato Excel.</p>
             </div>
 
-            {/* ── Diagnóstico de fechas adelantadas ─────────────────────── */}
-            <DiagnosticoFechasUtc />
+            <SubmenuPagina sub={submenu} />
 
+            <PanelTema sub={submenu} id="descargas">
+            {/* Export Actions */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <Card className="hover:shadow-md transition-shadow">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                            <Users className="h-5 w-5 text-brand-primary" /> Reporte de Socios
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-gray-500 mb-4">Descarga el listado completo de socios con sus datos de contacto y estado actual.</p>
+                        <Button onClick={generateClientsReport} className="w-full" variant="secondary">
+                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
+                        </Button>
+                    </CardContent>
+                </Card>
+
+                <Card className="hover:shadow-md transition-shadow">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                            <TrendingUp className="h-5 w-5 text-green-600" /> Reporte de Ahorros
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-gray-500 mb-4">Historial completo de transacciones de ahorro, aportes iniciales y mensuales.</p>
+                        <Button onClick={generateSavingsReport} className="w-full" variant="secondary">
+                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
+                        </Button>
+                    </CardContent>
+                </Card>
+
+                <Card className="hover:shadow-md transition-shadow">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                            <DollarSign className="h-5 w-5 text-blue-600" /> Reporte de Préstamos
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-gray-500 mb-4">Listado de préstamos desembolsados, historial de estados y montos.</p>
+                        <Button onClick={generateLoansReport} className="w-full" variant="secondary">
+                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
+                        </Button>
+                    </CardContent>
+                </Card>
+
+                <Card className="hover:shadow-md transition-shadow">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                            <FileText className="h-5 w-5 text-indigo-600" /> Estado de Préstamos
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-gray-500 mb-4">Listado de préstamos y sus estados actuales detallados.</p>
+                        <Button onClick={generateLoanStatusReport} className="w-full" variant="secondary">
+                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
+                        </Button>
+                    </CardContent>
+                </Card>
+
+                <Card className="hover:shadow-md transition-shadow">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                            <PiggyBank className="h-5 w-5 text-emerald-600" /> Reporte de Aportes Iniciales
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-gray-500 mb-4">Historial de aportes iniciales de cada socio con formato idéntico a la tabla de origen.</p>
+                        <Button onClick={generateAportesInicialesReport} className="w-full" variant="secondary">
+                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
+                        </Button>
+                    </CardContent>
+                </Card>
+
+                <Card className="hover:shadow-md transition-shadow border-red-100">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2 text-red-700">
+                            <AlertTriangle className="h-5 w-5" /> Reporte de Morosidad
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-sm text-gray-500 mb-4">Listado detallado de pagos vencidos o en estado de mora.</p>
+                        <Button onClick={generateDelinquencyReport} className="w-full border-red-200 text-red-700 hover:bg-red-50">
+                            <Download className="mr-2 h-4 w-4" /> Descargar Mora
+                        </Button>
+                    </CardContent>
+                </Card>
+            </div>
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="copias">
             {/* ── Backup Masivo ─────────────────────────────────────────── */}
             <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-700 p-6 text-white shadow-xl">
                 <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(circle at 80% 50%, white 1px, transparent 1px)', backgroundSize: '24px 24px' }} />
@@ -622,93 +713,12 @@ const ReportsPage = () => {
                     </CardContent>
                 </Card>
             )}
+            </PanelTema>
 
-            {/* Export Actions */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <Card className="hover:shadow-md transition-shadow">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <Users className="h-5 w-5 text-brand-primary" /> Reporte de Socios
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-sm text-gray-500 mb-4">Descarga el listado completo de socios con sus datos de contacto y estado actual.</p>
-                        <Button onClick={generateClientsReport} className="w-full" variant="secondary">
-                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
-                        </Button>
-                    </CardContent>
-                </Card>
-
-                <Card className="hover:shadow-md transition-shadow">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <TrendingUp className="h-5 w-5 text-green-600" /> Reporte de Ahorros
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-sm text-gray-500 mb-4">Historial completo de transacciones de ahorro, aportes iniciales y mensuales.</p>
-                        <Button onClick={generateSavingsReport} className="w-full" variant="secondary">
-                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
-                        </Button>
-                    </CardContent>
-                </Card>
-
-                <Card className="hover:shadow-md transition-shadow">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <DollarSign className="h-5 w-5 text-blue-600" /> Reporte de Préstamos
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-sm text-gray-500 mb-4">Listado de préstamos desembolsados, historial de estados y montos.</p>
-                        <Button onClick={generateLoansReport} className="w-full" variant="secondary">
-                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
-                        </Button>
-                    </CardContent>
-                </Card>
-
-                <Card className="hover:shadow-md transition-shadow">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <FileText className="h-5 w-5 text-indigo-600" /> Estado de Préstamos
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-sm text-gray-500 mb-4">Listado de préstamos y sus estados actuales detallados.</p>
-                        <Button onClick={generateLoanStatusReport} className="w-full" variant="secondary">
-                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
-                        </Button>
-                    </CardContent>
-                </Card>
-
-                <Card className="hover:shadow-md transition-shadow">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <PiggyBank className="h-5 w-5 text-emerald-600" /> Reporte de Aportes Iniciales
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-sm text-gray-500 mb-4">Historial de aportes iniciales de cada socio con formato idéntico a la tabla de origen.</p>
-                        <Button onClick={generateAportesInicialesReport} className="w-full" variant="secondary">
-                            <Download className="mr-2 h-4 w-4" /> Descargar Excel
-                        </Button>
-                    </CardContent>
-                </Card>
-
-                <Card className="hover:shadow-md transition-shadow border-red-100">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2 text-red-700">
-                            <AlertTriangle className="h-5 w-5" /> Reporte de Morosidad
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-sm text-gray-500 mb-4">Listado detallado de pagos vencidos o en estado de mora.</p>
-                        <Button onClick={generateDelinquencyReport} className="w-full border-red-200 text-red-700 hover:bg-red-50">
-                            <Download className="mr-2 h-4 w-4" /> Descargar Mora
-                        </Button>
-                    </CardContent>
-                </Card>
-            </div>
+            <PanelTema sub={submenu} id="diagnostico">
+            {/* ── Diagnóstico de fechas adelantadas ─────────────────────── */}
+            <DiagnosticoFechasUtc />
+            </PanelTema>
         </div>
     );
 };

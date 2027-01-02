@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -151,6 +152,7 @@ function GraficoPorAnio({ serie, marcados }) {
 }
 
 export default function ResumenSociosPage() {
+    const submenu = useSubmenu('resumenSocios');
     const [params, setParams] = useSearchParams();
     const socioId = params.get('socio');
 
@@ -225,6 +227,8 @@ export default function ResumenSociosPage() {
 
     return (
         <div className="space-y-5">
+            <SubmenuPagina sub={submenu} />
+
             <BarraFiltros
                 activos={activos}
                 onLimpiar={limpiar}
@@ -249,6 +253,7 @@ export default function ResumenSociosPage() {
                 <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{error}</div>
             )}
 
+            <PanelTema sub={submenu} id="socios" className="space-y-5">
             {/* Tarjetas: salen de los mismos socios que la tabla. Las dos de saldo y deuda son de hoy y no cambian
                 con el año; las de «años elegidos» sí. */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -292,8 +297,6 @@ export default function ResumenSociosPage() {
                     description={desglosePorCobrar || 'Sin cuotas pendientes en esos años'}
                 />
             </div>
-
-            {serie.length > 0 && <GraficoPorAnio serie={serie} marcados={marcados} />}
 
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-5 pb-3">
@@ -358,6 +361,11 @@ export default function ResumenSociosPage() {
                 )}
                 {t.estimado && <p className="px-5 py-2 text-[10px] text-gray-500 border-t border-gray-100">* Deuda estimada: el préstamo no tiene cuotas cargadas y se cuenta por lo prestado.</p>}
             </div>
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="anios">
+            {serie.length > 0 && <GraficoPorAnio serie={serie} marcados={marcados} />}
+            </PanelTema>
         </div>
     );
 }

@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../config/api';
@@ -46,7 +47,8 @@ const LoanApprovalsPage = () => {
     const navigate = useNavigate();
     const { toast } = useUi();
     const confirmar = useConfirmar();
-    const [viewMode, setViewMode] = useState('pending'); // 'pending' | 'history'
+    const submenu = useSubmenu('aprobaciones');
+    const viewMode = submenu.activa; // 'pending' | 'history'
     const [requests, setRequests] = useState([]);
     const [loading, setLoading] = useState(true);
     const [selectedId, setSelectedId] = useState(null);
@@ -148,16 +150,7 @@ const LoanApprovalsPage = () => {
                 </p>
             </div>
 
-            <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1">
-                <button onClick={() => setViewMode('pending')}
-                    className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${viewMode === 'pending' ? 'bg-white text-brand-primary shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
-                    Pendientes
-                </button>
-                <button onClick={() => setViewMode('history')}
-                    className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors flex items-center gap-1.5 ${viewMode === 'history' ? 'bg-white text-brand-primary shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
-                    <History className="h-3.5 w-3.5" /> Historial
-                </button>
-            </div>
+            <SubmenuPagina sub={submenu} />
 
             <BarraFiltros
                 activos={nFiltros}
@@ -195,6 +188,7 @@ const LoanApprovalsPage = () => {
                 </div>
             ))}
 
+            <PanelTema sub={submenu} id={viewMode}>
             {viewMode === 'history' ? (
                 <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
                     {loading ? (
@@ -510,6 +504,7 @@ const LoanApprovalsPage = () => {
                 </div>
             </div>
             )}
+            </PanelTema>
         </div>
     );
 };

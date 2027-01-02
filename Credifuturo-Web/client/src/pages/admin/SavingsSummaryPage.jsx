@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import api from '../../config/api';
 import {
@@ -357,6 +358,7 @@ const DefaultDetail = () => (
 // —que ya devuelven únicamente lo del socio de la sesión—, no ofrece elegir otro socio y no enlaza el soporte del admin.
 // La vista del administrador no cambia: sin `mio` todo corre exactamente como antes.
 const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false }) => {
+    const submenu = useSubmenu('fichaSocio');
     const { toast } = useUi();
     const [detalleAbierto, setDetalleAbierto] = useState(true);
     const [soloPenalizadas, setSoloPenalizadas] = useState(false);
@@ -737,7 +739,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                 nota={!selectedSocio ? 'Elige un socio para ver su estado de cuenta' : 'Año y mes de la cuota, concepto y movimiento · tocar una barra, un concepto o una cifra de la tabla también filtra'}
                 acciones={<>
                     <button
-                        onClick={() => window.print()}
+                        onClick={() => submenu.conTodo(() => window.print())}
                         className="bg-brand-primary hover:bg-brand-dark text-white px-4 h-9 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg shadow-brand-primary/20 transition-all active:scale-95 flex items-center gap-2 group"
                     >
                         <Download className="h-4 w-4 group-hover:-translate-y-1 transition-transform" /> Informe PDF
@@ -761,18 +763,25 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                 <Card className="py-20"><DefaultDetail /></Card>
             ) : (
                 <>
+                    <SubmenuPagina sub={submenu} secundario={mio} />
+
                     <p className="text-[11px] font-semibold text-gray-500 print:hidden" aria-live="polite">
                         {filtradas.length === todas.length
                             ? `${todas.length} movimientos · ${periodoTxt}`
                             : `Mostrando ${filtradas.length} de ${todas.length} movimientos · ${periodoTxt}`}
+                        {submenu.activa === 'resumen' && (
+                            <button type="button" onClick={() => { setDetalleAbierto(true); submenu.cambiar('ingresos'); }}
+                                className="ml-2 font-bold text-brand-primary underline-offset-2 hover:underline">Ver los movimientos</button>
+                        )}
                     </p>
 
+            <PanelTema sub={submenu} id="resumen">
                     <TarjetasSocio resumen={resumen} crecimiento={userStats.crecimiento} promedioMensual={userStats.promedioMensual}
                         mesesConAhorro={userStats.mesesConAhorro} periodo={periodoTxt} cargando={loading} mio={mio}
                         filtros={{ sentidos: selectedSentidos, conceptos: selectedConceptos }}
                         onFiltros={({ sentidos, conceptos }) => { if (sentidos) setSelectedSentidos(sentidos); if (conceptos) setSelectedConceptos(conceptos); setSoloPenalizadas(false); }}
                         soloPenalizadas={soloPenalizadas}
-                        onPenalizadas={() => { setSoloPenalizadas(v => !v); setDetalleAbierto(true); }} />
+                        onPenalizadas={() => { setSoloPenalizadas(v => !v); setDetalleAbierto(true); submenu.cambiar('ingresos'); }} />
 
                     <Card className="print:break-inside-avoid">
                         <h2 className="mb-1 flex items-center gap-2 text-base font-bold text-brand-primary sm:text-lg"><ArrowLeftRight className="h-5 w-5" />De dónde viene y a dónde va su ahorro</h2>
@@ -780,14 +789,16 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                         <GraficoIngresos serie={serie} onBarra={alTocarBarra} hayFiltroDeBarra={serie.nivel === 'anio' ? selectedYears.length > 0 : selectedMonths.length > 0} />
                     </Card>
 
+                    <UtilidadesDelSocio repartos={repartos}
+                        onConcepto={(id) => { setSelectedConceptos([id]); setDetalleAbierto(true); submenu.cambiar('ingresos'); }} />
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="ingresos">
                     <Card className="print:break-inside-avoid">
                         <h2 className="mb-1 flex items-center gap-2 text-base font-bold text-brand-primary sm:text-lg"><Layers className="h-5 w-5" />Ingresos y salidas por concepto</h2>
                         <p className="mb-3 text-xs text-gray-500">La tabla de ingresos del socio: cada concepto por año de la cuota, con lo que entra, lo que sale y el neto. Toca una cifra, un concepto o un año para ver sus movimientos abajo.</p>
                         <TablaIngresos tabla={tabla} conceptosMarcados={selectedConceptos} aniosMarcados={selectedYears} onSeleccion={alSeleccionar} />
                     </Card>
-
-                    <UtilidadesDelSocio repartos={repartos}
-                        onConcepto={(id) => { setSelectedConceptos([id]); setDetalleAbierto(true); }} />
 
                     {userStats.monthlyTrend.some(d => d.monto) && (
                         <div className="w-full print:break-inside-avoid">
@@ -834,7 +845,9 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                             </div>
                         )}
                     </Card>
+            </PanelTema>
 
+            <PanelTema sub={submenu} id="prestamos">
                     {/* ── Préstamos del Socio ──────────────────────────────── */}
                     {(loadingLoans || socioLoans.length > 0) && (
                         <div className="w-full mt-5 bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
@@ -920,6 +933,16 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                         />
                     )}
 
+                    {/* Analizador de Capacidad de Préstamo */}
+                    {(loadingAnalysis || loanAnalysis) && (
+                        <LoanCapacityWidget analysis={loanAnalysis} loading={loadingAnalysis} />
+                    )}
+
+                    {!loadingLoans && !loadingPayments && !loadingAnalysis && socioLoans.length === 0 && socioPayments.length === 0 && !loanAnalysis && (
+                        <p className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600">Sin préstamos registrados.</p>
+                    )}
+            </PanelTema>
+
                     {/* SOLO IMPRESIÓN: Tabla forzada de Capital Ahorrado que abarca todo el ancho necesario */}
                     <div className="hidden print:block w-full mt-8 break-before-auto">
                         <div className="bg-white rounded-2xl print:border-none print:shadow-none">
@@ -934,11 +957,6 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                         </div>
                     </div>
 
-
-                    {/* Analizador de Capacidad de Préstamo */}
-                    {(loadingAnalysis || loanAnalysis) && (
-                        <LoanCapacityWidget analysis={loanAnalysis} loading={loadingAnalysis} />
-                    )}
 
                 </>
             )}

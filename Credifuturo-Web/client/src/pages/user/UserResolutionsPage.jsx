@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React from 'react';
 import { Scale, CheckCircle, XCircle, Info, FileText } from 'lucide-react';
 import { cn } from '../../utils/cn';
@@ -160,6 +161,7 @@ const resolutions = [
 const TERCER_INFORME_2026 = [15, 16, 17, 18, 19, 20];
 
 const UserResolutionsPage = () => {
+    const submenu = useSubmenu('resoluciones');
     const user = (() => {
         try { return JSON.parse(localStorage.getItem('user') || '{}'); }
         catch { return {}; }
@@ -185,13 +187,15 @@ const UserResolutionsPage = () => {
                 </p>
             </div>
 
+            <SubmenuPagina sub={submenu} />
+
             {/* Segments of resolutions */}
             {[
-                { title: 'Aprobaciones 2025', data: resolutions.filter(r => r.id !== 12 && !TERCER_INFORME_2026.includes(r.id)) },
-                { title: 'Primer informe 2026', data: resolutions.filter(r => r.id === 12) },
-                { title: 'Tercer informe 2026', data: resolutions.filter(r => TERCER_INFORME_2026.includes(r.id)) }
-            ].map((section, idx) => (
-                <div key={idx} className={`space-y-4 ${idx > 0 ? 'pt-6' : ''}`}>
+                { id: 'aprobaciones2025', title: 'Aprobaciones 2025', data: resolutions.filter(r => r.id !== 12 && !TERCER_INFORME_2026.includes(r.id)) },
+                { id: 'primero2026', title: 'Primer informe 2026', data: resolutions.filter(r => r.id === 12) },
+                { id: 'tercero2026', title: 'Tercer informe 2026', data: resolutions.filter(r => TERCER_INFORME_2026.includes(r.id)) }
+            ].map((section) => (
+                <PanelTema key={section.id} sub={submenu} id={section.id} className="space-y-4">
                     <h2 className="text-lg font-bold text-brand-primary border-b-2 border-gray-100 pb-2">
                         {section.title}
                     </h2>
@@ -264,7 +268,7 @@ const UserResolutionsPage = () => {
                             </div>
                         ))}
                     </div>
-                </div>
+                </PanelTema>
             ))}
 
             {/* Footer note */}

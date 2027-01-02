@@ -1,6 +1,6 @@
+import CentroDeAlertas from '../../components/admin/CentroDeAlertas';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../../config/api';
-import { scrollSuave } from '../../utils/movimiento';
 import {
     Users, DollarSign, AlertTriangle, PiggyBank, BarChart3,
     Save, CheckCircle, XCircle, AlertCircle, X, RefreshCw, Database, TrendingUp, Landmark, Activity,
@@ -16,7 +16,9 @@ import nuLogo from '../../assets/nu-logo.png';
 import nuBg from '../../assets/nu-bg.png';
 import logo from '../../assets/logo.jpg';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
-import BarraFiltros, { FiltroSelect } from '../../components/ui/BarraFiltros';
+import BarraFiltros from '../../components/ui/BarraFiltros';
+import MultiSelect from '../../components/ui/MultiSelect';
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import FinancialChart from '../../components/admin/FinancialChart';
 import BandaFondo from '../../components/admin/BandaFondo';
@@ -446,15 +448,18 @@ const NOTA_FILTROS = 'Los años cambian la cartera, los desembolsos, el recaudo 
     + 'El rendimiento NU es del año en curso, de todo el fondo y no cambia con ningún filtro.';
 
 // ─── Dashboard Home ───────────────────────────────────────────────────────────
+const ESTADO_POR_DEFECTO = ['Activo'];
+
 const DashboardHome = () => {
     const { esVisible } = useVisibilidad();
+    const submenu = useSubmenu('panelPrincipal', { ocultas: esVisible('fondo.analisisFinanciero') ? [] : ['analisis'] });
     const { toast, navigate } = useUi();
     const user = (() => {
         try { return JSON.parse(localStorage.getItem('user') || '{}'); }
         catch { return {}; }
     })();
     const isAdmin = user.role === 'admin';
-    const [statusFilter, setStatusFilter] = useState('Activo');
+    const [statusFilter, setStatusFilter] = useState(ESTADO_POR_DEFECTO); // estatus marcados; vacío = todos
     // Por defecto: del año en curso al último año con cuotas por cobrar (hoy 2028), leído de los datos.
     const [selectedYears, setSelectedYears, aniosFondo] = useAniosSeleccionados();
     const [availableStatuses, setAvailableStatuses] = useState([]);
@@ -539,7 +544,7 @@ const DashboardHome = () => {
         setLoading(true);
         try {
             const yearsParam = selectedYears.length > 0 ? `&years=${selectedYears.join(',')}` : '';
-            const res = await api.get(`/admin/dashboard-stats?status=${encodeURIComponent(statusFilter)}${yearsParam}`);
+            const res = await api.get(`/admin/dashboard-stats?status=${encodeURIComponent(statusFilter.join(',') || 'Todos')}${yearsParam}`);
             // Updated setStats to include new fields
             if (res.data) {
                 setStats({
@@ -690,12 +695,11 @@ const DashboardHome = () => {
     // ── Filtros (pedido del gerente, 12 dic 2026) ──────────────────────────────
     // Los dos van a GET /admin/dashboard-stats, que alimenta todas las tarjetas. El estado arranca en «Activo»
     // y los años en el período por defecto del fondo; «Limpiar» vuelve a los dos.
-    const ESTADO_POR_DEFECTO = 'Activo';
-    const TODOS_LOS_SOCIOS = '__todos__';
-    const filtrosActivos = (statusFilter !== ESTADO_POR_DEFECTO ? 1 : 0) + (aniosFondo.esPorDefecto ? 0 : 1);
+    const soloActivos = statusFilter.length === 1 && statusFilter[0] === 'Activo';
+    const filtrosActivos = (soloActivos ? 0 : 1) + (aniosFondo.esPorDefecto ? 0 : 1);
     // Con «Todos», el servidor sigue sumando ahorros y aportes sólo de los activos (effectiveClientWhere).
-    const etiquetaSociosAhorro = statusFilter === 'Todos' || statusFilter === ESTADO_POR_DEFECTO
-        ? 'socios activos' : `socios en estado ${statusFilter}`;
+    const etiquetaSociosAhorro = statusFilter.length === 0 || soloActivos
+        ? 'socios activos' : `socios en estado ${statusFilter.join(' o ')}`;
     const limpiarFiltros = () => {
         setStatusFilter(ESTADO_POR_DEFECTO);
         aniosFondo.restablecer();
@@ -723,8 +727,8 @@ const DashboardHome = () => {
 
     const handleCardClick = (path, params = {}) => {
         const queryParams = new URLSearchParams(params);
-        if (statusFilter !== 'Todos') {
-            queryParams.append('status', statusFilter);
+        if (statusFilter.length) {
+            queryParams.append('status', statusFilter.join(','));
         }
         navigate(`${path}?${queryParams.toString()}`);
     };
@@ -1150,6 +1154,9 @@ const DashboardHome = () => {
                 </div>
             </div>
 
+            {/* Submenú por temas (Vladi, 2 ene 2027). El informe en PDF los muestra todos, en orden. */}
+            <SubmenuPagina sub={submenu} />
+
             {/* ── Filtros: arriba de todas las tarjetas, porque mandan sobre todas ──
                 El estado de socio sólo lo ve el administrador; el socio que entra por «Nuestro Fondo» ve
                 siempre los socios activos. «Generar Informe» y la revisión de la base son acciones. */}
@@ -1160,8 +1167,8 @@ const DashboardHome = () => {
                 acciones={(
                     <>
                         <button
-                            onClick={handleGenerateReport}
-                            disabled={generatingPdf || loading}
+                            onClick={() => submenu.conTodo(handleGenerateReport)}
+                            disabled={generatingPdf || submenu.todas || loading}
                             className={`
                                 inline-flex h-9 items-center gap-2 px-4 rounded-xl font-semibold text-sm
                                 shadow-sm 
@@ -1211,17 +1218,8 @@ const DashboardHome = () => {
                 )}
             >
                 {isAdmin && (
-                    <FiltroSelect
-                        label="Socios"
-                        icon={Users}
-                        value={statusFilter === ESTADO_POR_DEFECTO ? '' : statusFilter === 'Todos' ? TODOS_LOS_SOCIOS : statusFilter}
-                        onChange={(v) => setStatusFilter(!v ? ESTADO_POR_DEFECTO : v === TODOS_LOS_SOCIOS ? 'Todos' : v)}
-                        todos={ESTADO_POR_DEFECTO}
-                        options={[
-                            { value: TODOS_LOS_SOCIOS, label: 'Todos los socios' },
-                            ...availableStatuses.filter(st => st !== ESTADO_POR_DEFECTO).map(st => ({ value: st, label: st })),
-                        ]}
-                    />
+                    <MultiSelect label="Socios" icon={Users} selected={statusFilter} onChange={setStatusFilter} singularTodos="Todos los socios"
+                        options={[...new Set(['Activo', ...availableStatuses])].map((st) => ({ value: st, label: st }))} />
                 )}
                 <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
             </BarraFiltros>
@@ -1235,39 +1233,30 @@ const DashboardHome = () => {
                 fórmula. Cada cifra sale ahora una sola vez (ver utils/nuestroFondo.js).
                 Es el mismo componente en /admin y en /dashboard/panel-principal: lo que cambia con `isAdmin` (filtro de
                 socios, clics a los detalles, editar NU y meta, «Dónde está el dinero») sigue igual. ── */}
+            <PanelTema sub={submenu} id="resumen">
             <section data-pdf-section="true" className="space-y-3" aria-label="Resumen del fondo">
                 <div className="flex items-center gap-3">
                     <span className="text-[11px] font-black uppercase tracking-widest text-gray-400">Resumen del fondo</span>
                     <div className="flex-1 h-px bg-gray-200" />
                 </div>
                 <BandaFondo stats={stats} execStats={execStats} evol={evol} />
-                {/* Índice: los temas quedan a un clic. No sale en el PDF (allí van todos, en orden). */}
-                <nav data-html2canvas-ignore="true" aria-label="Temas del fondo" className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="text-xs font-semibold text-gray-500">Ir a:</span>
-                    {TEMAS_FONDO.map((t) => (
-                        <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => document.getElementById(t.id)?.scrollIntoView({ behavior: scrollSuave(), block: 'start' })}
-                            className="inline-flex h-8 items-center rounded-full border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-600 shadow-sm transition-colors hover:border-brand-primary/40 hover:text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
-                        >
-                            {t.titulo}
-                        </button>
-                    ))}
-                </nav>
             </section>
+            {/* «Requiere tu atención» junto al resumen, como en ChikidsTV. No va en el PDF: el informe lleva cifras. */}
+            <div data-html2canvas-ignore="true"><CentroDeAlertas exec={execStats} /></div>
+            </PanelTema>
 
             {/* ── 1. Socios y ahorro: de dónde viene la plata. El patrimonio (ahorros + aportes) ya está en la banda;
                 aquí van sus partes y la disciplina de ahorro del mes. ── */}
+            <PanelTema sub={submenu} id="socios">
             <Tema {...TEMA.socios} Icono={PiggyBank} color={COLOR_CONCEPTO.ahorro.texto}>
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
                     <StatCard
                         title="Socios del Fondo"
                         value={loading ? '...' : (stats?.clientsCount || 0)}
                         description={
-                            statusFilter === 'Todos'
+                            statusFilter.length === 0
                                 ? `${stats?.activeClientsCount || 0} activos · ${stats?.inactiveClientsCount || 0} inactivos`
-                                : `Socios ${statusFilter}`
+                                : `Socios ${statusFilter.join(' y ')}`
                         }
                         icon={Users}
                         color="text-gray-500"
@@ -1304,9 +1293,11 @@ const DashboardHome = () => {
                 </div>
                 <PuentePatrimonio evol={evol} />
             </Tema>
+            </PanelTema>
 
             {/* ── 2. Liquidez: cuánto hay para devolver ahorros y prestar. La caja (y su % del patrimonio) ya está en la
                 banda; aquí va lo que se suma a ella y lo que va a entrar. ── */}
+            <PanelTema sub={submenu} id="liquidez">
             <Tema {...TEMA.liquidez} Icono={Landmark} color={COLOR_CONCEPTO.nu.texto}>
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
                     <StatCard
@@ -1328,10 +1319,12 @@ const DashboardHome = () => {
                 {/* Caja frente a capital prestado y recaudo esperado: sólo admin (el endpoint responde 403 al socio). */}
                 {isAdmin && <CarteraFondo stats={stats} />}
             </Tema>
+            </PanelTema>
 
             {/* ── 3. Cartera de créditos: cuánto se prestó y cómo se está pagando. «Cartera Total» (capital + intereses)
                 era la suma de Capital Desembolsado e Intereses Proyectados; en su lugar va la cartera activa — lo que
                 falta por cobrar —, con la parte al día adentro (antes eran dos tarjetas). ── */}
+            <PanelTema sub={submenu} id="cartera">
             <Tema {...TEMA.cartera} Icono={Activity} color={COLOR_CONCEPTO.prestamo.texto}>
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                     <StatCard
@@ -1361,11 +1354,13 @@ const DashboardHome = () => {
                     />
                 </div>
             </Tema>
+            </PanelTema>
 
             {/* ── 4. Calidad de la cartera: cuánto está atrasado y qué tan cubierto está. El porcentaje de cartera
                 vencida va en la banda (con su semáforo); aquí, el detalle en pesos y quién debe. ──
                 Los modales de detalle (mora, socios en mora) listan nombre y cédula: sólo admin. Sin el onClick la
                 tarjeta no se pinta clicable para el socio — un clic que no abre nada se percibe como página rota. */}
+            <PanelTema sub={submenu} id="riesgo">
             <Tema {...TEMA.riesgo} Icono={ShieldCheck} color={COLOR_CONCEPTO.mora.texto}>
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2">
                     <StatCard
@@ -1398,9 +1393,11 @@ const DashboardHome = () => {
                     onSociosMoraClick={isAdmin ? () => setShowMoraModal(true) : undefined}
                 />
             </Tema>
+            </PanelTema>
 
             {/* ── 5. Rentabilidad: cuánto gana el fondo. La ganancia del año ya está en la banda y su desglose en la
                 cascada; las tarjetas dicen de dónde sale cada peso y cuánto rinde el patrimonio. ── */}
+            <PanelTema sub={submenu} id="rentabilidad">
             <Tema {...TEMA.rentabilidad} Icono={BarChart3} color={COLOR_CONCEPTO.ganancia.texto}>
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                     <StatCard
@@ -1470,10 +1467,12 @@ const DashboardHome = () => {
                 <TarjetasRetenido />
                 <CascadaGanancia stats={stats} execStats={execStats} />
             </Tema>
+            </PanelTema>
 
             {/* Análisis financiero completo (el mismo de «Inteligencia Financiera»). Oculto por defecto; se prende
                 desde «Cambios» (fondo.analisisFinanciero). Va al final: repite cifras de los temas de arriba. */}
             {esVisible('fondo.analisisFinanciero') && (
+            <PanelTema sub={submenu} id="analisis">
             <div id="fondo.analisisFinanciero" className="w-full" data-pdf-section="true">
                 <Card className="border-none shadow-md">
                     <CardHeader className="bg-gray-50 border-b border-gray-100 pb-3 rounded-t-xl">
@@ -1497,13 +1496,14 @@ const DashboardHome = () => {
                     </CardContent>
                 </Card>
             </div>
+            </PanelTema>
             )}
 
             {/* Modals */}
             {detalleTarjeta && (
                 <DetalleTarjetaModal
                     tarjeta={detalleTarjeta.clave} titulo={detalleTarjeta.titulo} subtitulo={detalleTarjeta.subtitulo} icono={detalleTarjeta.icono}
-                    status={statusFilter} years={selectedYears}
+                    status={statusFilter.join(',') || 'Todos'} years={selectedYears}
                     onVerLista={() => { const d = detalleTarjeta; setDetalleTarjeta(null); handleCardClick(d.path, d.params); }}
                     onClose={() => setDetalleTarjeta(null)} />
             )}

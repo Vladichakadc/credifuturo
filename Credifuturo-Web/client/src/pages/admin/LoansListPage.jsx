@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../config/api';
@@ -11,7 +12,7 @@ import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import { aniosConVigentes } from '../../utils/aniosConVigentes';
 import StatusMultiSelect from '../../components/admin/StatusMultiSelect';
-import PillSingleSelect from '../../components/admin/PillSingleSelect';
+import MultiSelect from '../../components/ui/MultiSelect';
 import * as XLSX from 'xlsx';
 import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
@@ -171,23 +172,23 @@ const BarTooltip = ({ active, payload, label }) => {
 // La capacidad de pago viene del servidor por socio (todo su ahorro frente a todo su saldo pendiente) y no
 // sabe de años ni de estados. Para que siga los filtros se toman los socios que tienen algún préstamo en el
 // conjunto filtrado: la cifra de cada socio es la misma, cambia QUIÉNES entran en la suma.
-function sociosCapacidad(capacityData, loans, searchTerm) {
+function sociosCapacidad(capacityData, loans, sociosMarcados) {
     const partners = capacityData?.partners || [];
-    if (searchTerm) return partners.filter(p => p.clientName === searchTerm);
+    if (sociosMarcados.length) return partners.filter(p => sociosMarcados.includes(p.clientName));
     const ids = new Set((loans || []).map(l => Number(l.clientId)).filter(Boolean));
     return partners.filter(p => ids.has(Number(p.clientId)));
 }
 
 // ─── BI: Análisis Financiero de Préstamos ───────────────────────────────────
 const LoansBIPanel = ({
-    loans, selectedYears, searchTerm, capacityData,
+    loans, selectedYears, sociosMarcados = [], capacityData,
     // Cada gráfico ignora el filtro que él mismo maneja: si al elegir «Vigente» el anillo
     // se redujera a la porción vigente, ya no serviría para elegir otra. El anillo parte
     // de los préstamos sin el filtro de estado; las barras, sin el de año.
     loansParaDona, loansParaBarras, statusFilter = [], onAlternarEstado, onAlternarAnio,
 }) => {
     // Si hay búsqueda activa pero no hay resultados, mostrar mensaje
-    if (searchTerm && (!loans || loans.length === 0)) {
+    if (sociosMarcados.length > 0 && (!loans || loans.length === 0)) {
         return (
             <Card className="overflow-hidden border border-gray-100 shadow-sm">
                 <div className="px-6 pt-5 pb-3 border-b border-gray-100">
@@ -204,7 +205,7 @@ const LoansBIPanel = ({
                     </div>
                     <h3 className="text-lg font-bold text-gray-800 mb-1">Sin préstamos registrados</h3>
                     <p className="text-sm text-gray-500 max-w-md">
-                        El socio buscado <span className="font-semibold text-gray-700">"{searchTerm}"</span> no tiene préstamos que coincidan con los filtros (año y estado) puestos.
+                        <span className="font-semibold text-gray-700">{sociosMarcados.join(', ')}</span>: sin préstamos que coincidan con los filtros (año y estado) puestos.
                     </p>
                 </div>
             </Card>
@@ -213,7 +214,7 @@ const LoansBIPanel = ({
 
     if (!loans || loans.length === 0) return null;
 
-    const isFiltered = !!searchTerm;
+    const isFiltered = sociosMarcados.length > 0;
 
     // ── KPIs (sobre los préstamos visibles: socio + año + estado) ──
     const totalPrestado = loans.reduce((s, l) => s + parseFloat(l.valorPrestado || 0), 0);
@@ -291,7 +292,7 @@ const LoansBIPanel = ({
                 </div>
                 <p className="text-xs text-gray-500 ml-7">
                     {isFiltered
-                        ? <>Análisis de préstamos para: <span className="font-semibold text-gray-700">{searchTerm}</span> — {loans.length} préstamo{loans.length !== 1 ? 's' : ''}</>
+                        ? <>Análisis de préstamos para: <span className="font-semibold text-gray-700">{sociosMarcados.join(', ')}</span> — {loans.length} préstamo{loans.length !== 1 ? 's' : ''}</>
                         : 'Métricas clave y comportamiento histórico de tu portafolio de préstamos'
                     }
                 </p>
@@ -402,7 +403,7 @@ const LoansBIPanel = ({
                                     <p className="text-2xl font-bold text-gray-900">
                                         {(() => {
                                             // Los socios de los préstamos filtrados (socio, año y estado).
-                                            const relevantPartners = sociosCapacidad(capacityData, loans, searchTerm);
+                                            const relevantPartners = sociosCapacidad(capacityData, loans, sociosMarcados);
                                             if (relevantPartners.length === 0) return '—';
                                             const tA = relevantPartners.reduce((s, p) => s + p.ahorrado, 0);
                                             const tP = relevantPartners.reduce((s, p) => s + p.pendiente, 0);
@@ -411,7 +412,7 @@ const LoansBIPanel = ({
                                         })()}
                                     </p>
                                     <p className="text-[11px] text-gray-500 mt-1">
-                                        {searchTerm ? 'Ahorro vs Cartera Pendiente' : 'Ahorro / cartera de los socios de los préstamos filtrados'}
+                                        {isFiltered ? 'Ahorro vs Cartera Pendiente' : 'Ahorro / cartera de los socios de los préstamos filtrados'}
                                     </p>
                                     <p className="text-[10px] text-gray-400 mt-0.5">
                                         El saldo pendiente de cada socio incluye todos sus créditos vivos
@@ -425,14 +426,14 @@ const LoansBIPanel = ({
 
                     {/* Mini table: top partners by coverage */}
                     {capacityData && (() => {
-                        const relevantPartners = searchTerm
-                            ? sociosCapacidad(capacityData, loans, searchTerm)
-                            : sociosCapacidad(capacityData, loans, searchTerm).filter(p => p.pendiente > 0).slice(0, 5);
+                        const relevantPartners = isFiltered
+                            ? sociosCapacidad(capacityData, loans, sociosMarcados)
+                            : sociosCapacidad(capacityData, loans, sociosMarcados).filter(p => p.pendiente > 0).slice(0, 5);
                         if (relevantPartners.length === 0) return null;
                         return (
                             <div className="space-y-1.5 border-t border-gray-100 pt-2">
                                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                                    {searchTerm ? 'Detalle del Socio' : 'Socios con menor cobertura'}
+                                    {isFiltered ? 'Detalle de lo marcado' : 'Socios con menor cobertura'}
                                 </p>
                                 {relevantPartners.map((p, i) => {
                                     const cobPct = Math.min(p.cobertura, 100);
@@ -447,7 +448,7 @@ const LoansBIPanel = ({
                                             <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
                                                 <div className={`h-full ${barColor} rounded-full transition-all duration-500`} style={{ width: `${cobPct}%` }} />
                                             </div>
-                                            {searchTerm && (
+                                            {isFiltered && (
                                                 <div className="flex justify-between text-[10px] text-gray-400 mt-0.5">
                                                     <span>Ahorrado: <span className="font-semibold text-emerald-600">{fmtCOP(p.ahorrado)}</span></span>
                                                     <span>Pendiente: <span className="font-semibold text-red-600">{fmtCOP(p.pendiente)}</span></span>
@@ -555,7 +556,8 @@ const LoansListPage = () => {
     const [loans, setLoans] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [searchTerm, setSearchTerm] = useState('');
+    const submenu = useSubmenu('prestamos');
+    const [fSocios, setFSocios] = useState([]); // nombres de socio; vacío = todos
     const [statusFilter, setStatusFilter] = useState([]);
     // Por defecto: los años del fondo más los de desembolso de los préstamos vigentes, para que ninguno quede
     // escondido al cambiar el año (ver utils/aniosConVigentes.js).
@@ -1062,32 +1064,30 @@ const LoansListPage = () => {
         }
 
         // Apply Partner Filter
-        if (searchTerm) {
-            results = results.filter(l => l.clientName === searchTerm);
-        }
+        if (fSocios.length > 0) results = results.filter(l => fSocios.includes(l.clientName));
 
         return results;
-    }, [loans, searchTerm, statusFilter, selectedYears]);
+    }, [loans, fSocios, statusFilter, selectedYears]);
 
     // Los conjuntos que alimentan los dos gráficos (ver LoansBIPanel).
     const loansParaDona = useMemo(() => loans.filter(l =>
-        (!searchTerm || l.clientName === searchTerm) &&
+        (fSocios.length === 0 || fSocios.includes(l.clientName)) &&
         (selectedYears.length === 0 || selectedYears.includes(parseInt(l.anioDesembolso, 10)))
-    ), [loans, searchTerm, selectedYears]);
+    ), [loans, fSocios, selectedYears]);
     const loansParaBarras = useMemo(() => loans.filter(l =>
-        (!searchTerm || l.clientName === searchTerm) &&
+        (fSocios.length === 0 || fSocios.includes(l.clientName)) &&
         (statusFilter.length === 0 || statusFilter.includes((l.estado || '').trim()))
-    ), [loans, searchTerm, statusFilter]);
+    ), [loans, fSocios, statusFilter]);
 
     // Reset page to 1 when filters change
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm, statusFilter, selectedYears]);
+    }, [fSocios, statusFilter, selectedYears]);
 
     // «Limpiar»: socio, estado y años vuelven a su estado inicial (los años, a la selección por defecto del fondo).
-    const filtrosActivos = contarFiltros(searchTerm, statusFilter, !aniosFondo.esPorDefecto);
+    const filtrosActivos = contarFiltros(fSocios, statusFilter, !aniosFondo.esPorDefecto);
     const limpiarFiltros = () => {
-        setSearchTerm('');
+        setFSocios([]);
         setStatusFilter([]);
         aniosFondo.restablecer();
         setCurrentPage(1);
@@ -1202,6 +1202,8 @@ const LoansListPage = () => {
                 </Button>
             </div>
 
+            <SubmenuPagina sub={submenu} />
+
             {/* Filtros del módulo: mandan sobre tarjetas, gráficas y tabla */}
             <BarraFiltros
                 activos={filtrosActivos}
@@ -1216,13 +1218,8 @@ const LoansListPage = () => {
                     </Button>
                 </>}
             >
-                <PillSingleSelect
-                    options={availablePartners}
-                    selectedValue={searchTerm}
-                    onChange={setSearchTerm}
-                    labelPrefix="Socio"
-                    icon={Users}
-                />
+                <MultiSelect label="Socio" icon={Users} searchable selected={fSocios} onChange={setFSocios}
+                    options={availablePartners.map(n => ({ value: n, label: n }))} />
                 <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
                 <StatusMultiSelect
                     options={availableStatuses}
@@ -1233,18 +1230,7 @@ const LoansListPage = () => {
                 />
             </BarraFiltros>
 
-            {/* BI Panel */}
-            <LoansBIPanel
-                loans={filteredLoans}
-                loansParaDona={loansParaDona}
-                loansParaBarras={loansParaBarras}
-                statusFilter={statusFilter}
-                selectedYears={selectedYears}
-                searchTerm={searchTerm}
-                capacityData={capacityData}
-                onAlternarEstado={(e) => setStatusFilter(prev => (prev.includes(e) ? prev.filter(x => x !== e) : [...prev, e]))}
-                onAlternarAnio={(y) => setSelectedYears(prev => (prev.includes(y) ? prev.filter(x => x !== y) : [...prev, y].sort()))}
-            />
+            <PanelTema sub={submenu} id="lista">
             {/* Smart Summary Cards */}
             <div className="grid gap-4 md:grid-cols-3">
                 <KpiCard
@@ -1311,9 +1297,9 @@ const LoansListPage = () => {
                     </div>
                     <h3 className="text-lg font-semibold text-gray-900 mb-1">Sin registros</h3>
                     <p className="text-gray-500 text-sm">
-                        {(searchTerm || statusFilter.length > 0 || selectedYears.length > 0) ? 'No se encontraron préstamos que coincidan con los filtros seleccionados.' : 'No hay préstamos registrados en el sistema.'}
+                        {(fSocios.length > 0 || statusFilter.length > 0 || selectedYears.length > 0) ? 'No se encontraron préstamos que coincidan con los filtros seleccionados.' : 'No hay préstamos registrados en el sistema.'}
                     </p>
-                    {(searchTerm || statusFilter.length > 0 || selectedYears.length > 0) && (
+                    {(fSocios.length > 0 || statusFilter.length > 0 || selectedYears.length > 0) && (
                         <Button variant="ghost" onClick={limpiarFiltros} className="mt-4 text-brand-primary hover:text-brand-dark">Limpiar filtros</Button>
                     )}
                 </CardContent></Card>
@@ -1377,6 +1363,28 @@ const LoansListPage = () => {
                     )}
                 </>
             )}
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="analisis" className="space-y-4">
+            {/* BI Panel */}
+            <LoansBIPanel
+                loans={filteredLoans}
+                loansParaDona={loansParaDona}
+                loansParaBarras={loansParaBarras}
+                statusFilter={statusFilter}
+                selectedYears={selectedYears}
+                sociosMarcados={fSocios}
+                capacityData={capacityData}
+                onAlternarEstado={(e) => setStatusFilter(prev => (prev.includes(e) ? prev.filter(x => x !== e) : [...prev, e]))}
+                onAlternarAnio={(y) => setSelectedYears(prev => (prev.includes(y) ? prev.filter(x => x !== y) : [...prev, y].sort()))}
+            />
+            <div className="flex justify-end">
+                <Button variant="outline" size="sm" onClick={() => submenu.cambiar('lista')}>
+                    Ver {filteredLoans.length === 1 ? 'este préstamo' : `estos ${filteredLoans.length} préstamos`} en la tabla
+                </Button>
+            </div>
+            </PanelTema>
+
 
             {/* ──────── MODAL NUEVO DESEMBOLSO (STEPPER) ──────── */}
             {isModalOpen && (() => {

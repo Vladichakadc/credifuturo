@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
     Grid3x3, RefreshCw, Download, X, Users, CalendarCheck,
-    AlertTriangle, Wallet, TrendingUp, CheckCircle2, Info, Calendar, CalendarDays, Layers, UserCheck,
+    AlertTriangle, Wallet, TrendingUp, CheckCircle2, Info, Calendar, CalendarDays, UserCheck,
 } from 'lucide-react';
 import api from '../../config/api';
 import { cn } from '../../utils/cn';
 import TiraMeses, { CabeceraTira } from '../../components/admin/TiraMeses';
 import MultiSelect from '../../components/ui/MultiSelect';
-import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 import { useUi } from '../../context/UiContext';
 import { Button } from '../../components/ui/Button';
 import { exportToExcel } from '../../utils/excelUtils';
@@ -202,6 +202,9 @@ function Tarjeta({ icon: Icon, titulo, valor, nota, acento = 'emerald', alerta =
  * dos rejillas de control que se desincronicen harían que el socio y el gerente
  * discutan sobre cifras distintas, que es justo lo que la matriz evita.
  */
+const ESTATUS_INICIAL = ['Activo'];
+const OPCIONES_FALTANTES = [{ value: 'faltantes', label: 'Con meses faltantes' }, { value: 'completos', label: 'Sin faltantes' }];
+
 export default function SavingsMatrixPage({ mio = false }) {
     const base = mio ? '/admin/my' : '/admin';
     const { toast } = useUi();
@@ -223,8 +226,8 @@ export default function SavingsMatrixPage({ mio = false }) {
     const hayFoco = mesesFoco.length > 0;
     const enFoco = (m) => mesesFoco.includes(m);
     const textoMeses = mesesFoco.length <= 3 ? mesesFoco.map((m) => MESES_LARGOS[m - 1]).join(', ') : `${mesesFoco.length} meses`;
-    const [soloFaltantes, setSoloFaltantes] = useState(false);
-    const [soloActivos, setSoloActivos] = useState(true);
+    const [fMeses, setFMeses] = useState([]);              // 'faltantes' | 'completos'; vacío = todos
+    const [fEstatus, setFEstatus] = useState(ESTATUS_INICIAL); // estatus del socio; vacío = todos
     const [orden, setOrden] = useState({ campo: 'nombre', dir: 'asc' });
     const [celda, setCelda] = useState(null);         // {socio, mes} — detalle
     const [cruz, setCruz] = useState({ fila: null, col: null });
@@ -270,7 +273,7 @@ export default function SavingsMatrixPage({ mio = false }) {
         let f = datos.data.filter((s) => {
             // En la vista del socio no hay más fila que la suya: aplicar el
             // filtro con el botón oculto sería un filtro invisible activo.
-            if (!mio && soloActivos && s.estatus !== 'Activo') return false;
+            if (!mio && fEstatus.length && !fEstatus.includes(s.estatus)) return false;
             if (q && !`${s.nombre} ${s.cedula} ${s.customerId}`.toLowerCase().includes(q)) return false;
             return true;
         });
@@ -283,8 +286,9 @@ export default function SavingsMatrixPage({ mio = false }) {
         // mensual. En Aportes no lo es, así que este filtro no se aplica —y su
         // botón tampoco se pinta—, en vez de quedarse filtrando a escondidas.
         const faltaEn = (s, m) => lec.exigible && !lec.hay(s.meses[m - 1]) && m <= datos.mesLimite;
-        if (soloFaltantes && lec.exigible) {
-            f = f.filter((s) => (hayFoco ? mesesFoco.some((m) => faltaEn(s, m)) : s.meses.some((_, i) => faltaEn(s, i + 1))));
+        if (fMeses.length && lec.exigible) {
+            const debe = (s) => (hayFoco ? mesesFoco.some((m) => faltaEn(s, m)) : s.meses.some((_, i) => faltaEn(s, i + 1)));
+            f = f.filter((s) => fMeses.includes(debe(s) ? 'faltantes' : 'completos'));
         }
         // El mes se filtra por la cifra que se mira: preguntar por `n` dejaba
         // pasar todas las filas en Aportes, porque `n` cuenta solo los abonos.
@@ -303,7 +307,7 @@ export default function SavingsMatrixPage({ mio = false }) {
             const cmp = typeof va === 'string' ? va.localeCompare(vb, 'es') : va - vb;
             return orden.dir === 'asc' ? cmp : -cmp;
         });
-    }, [datos, busqueda, soloActivos, soloFaltantes, mesesFoco, hayFoco, orden, modo, mio]);
+    }, [datos, busqueda, fEstatus, fMeses, mesesFoco, hayFoco, orden, modo, mio]);
 
     // ── Resumen ───────────────────────────────────────────────────────
     const resumen = useMemo(() => {
@@ -391,20 +395,20 @@ export default function SavingsMatrixPage({ mio = false }) {
         const l = [];
         if (busqueda.trim()) l.push({ etiqueta: `Búsqueda: "${busqueda.trim()}"`, quitar: () => setBusqueda('') });
         for (const m of mesesFoco) l.push({ etiqueta: MESES_LARGOS[m - 1], quitar: () => setMesesFoco((a) => a.filter((x) => x !== m)) });
-        if (soloFaltantes && lec.exigible) l.push({ etiqueta: 'Solo con faltantes', quitar: () => setSoloFaltantes(false) });
-        if (soloActivos && !mio) l.push({ etiqueta: 'Solo socios activos', quitar: () => setSoloActivos(false) });
+        if (lec.exigible) for (const o of OPCIONES_FALTANTES) if (fMeses.includes(o.value)) l.push({ etiqueta: o.label, quitar: () => setFMeses((a) => a.filter((x) => x !== o.value)) });
+        if (!mio) for (const e of fEstatus) l.push({ etiqueta: `Estatus: ${e}`, quitar: () => setFEstatus((a) => a.filter((x) => x !== e)) });
         return l;
-    }, [busqueda, mesesFoco, soloFaltantes, soloActivos, modo, mio]);
+    }, [busqueda, mesesFoco, fMeses, fEstatus, modo, mio]);
 
-    // «Limpiar» devuelve la pantalla a como abrió: sin búsqueda ni meses, sin «solo con faltantes», con «solo socios
-    // activos» puesto (así arranca) y con los años iniciales (si eran otros, se vuelve a pedir la matriz).
+    // «Limpiar» devuelve la pantalla a como abrió: sin búsqueda ni meses, sin filtro de faltantes, con «Estatus:
+    // Activo» puesto (así arranca) y con los años iniciales (si eran otros, se vuelve a pedir la matriz).
     const aniosCambiados = aniosSel !== null && aniosIniciales !== null
         && [...aniosSel].sort().join(',') !== [...aniosIniciales].sort().join(',');
     const filtrosPuestos = contarFiltros(
-        busqueda, mesesFoco, soloFaltantes && lecturaDe(modo).exigible, !mio && !soloActivos, aniosCambiados,
+        busqueda, mesesFoco, lecturaDe(modo).exigible ? fMeses : [], !mio && fEstatus.join() !== ESTATUS_INICIAL.join(), aniosCambiados,
     );
     const limpiarFiltros = () => {
-        setBusqueda(''); setMesesFoco([]); setSoloFaltantes(false); setSoloActivos(true);
+        setBusqueda(''); setMesesFoco([]); setFMeses([]); setFEstatus(ESTATUS_INICIAL);
         if (aniosCambiados) cambiarAnios(aniosIniciales);
     };
 
@@ -463,6 +467,15 @@ export default function SavingsMatrixPage({ mio = false }) {
                 activos={filtrosPuestos}
                 onLimpiar={limpiarFiltros}
                 acciones={<>
+                    {/* «Cifra» no es un filtro (no quita filas): elige qué número lleva cada casilla. «Limpiar» no lo toca. */}
+                    <div role="group" aria-label="Cifra" className="flex rounded-lg border border-ui-border p-0.5">
+                        {[['abonos', 'Abonos'], ['neto', 'Neto'], ['aportes', 'Aportes']].map(([v, etiqueta]) => (
+                            <button key={v} type="button" aria-pressed={modo === v} onClick={() => setModo(v)}
+                                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${modo === v ? 'bg-brand-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+                                {etiqueta}
+                            </button>
+                        ))}
+                    </div>
                     <Button variant="outline" size="sm" onClick={() => cargar(aniosSel)} className="h-9 gap-1.5" disabled={cargando}>
                         <RefreshCw className={`h-3.5 w-3.5 ${cargando ? 'animate-spin' : ''}`} /> Actualizar
                     </Button>
@@ -481,20 +494,14 @@ export default function SavingsMatrixPage({ mio = false }) {
                 <MultiSelect label="Mes" icon={CalendarDays} selected={mesesFoco}
                     onChange={(v) => setMesesFoco([...v].map(Number).sort((a, b) => a - b))}
                     options={MESES_LARGOS.map((m, i) => ({ value: i + 1, label: m }))} />
-                {/* Qué cifra lleva cada casilla. No es un filtro (no quita filas) y «Limpiar» no la cambia. */}
-                <FiltroSelect label="Cifra" icon={Layers} value={modo} onChange={setModo} todos={null}
-                    options={[{ value: 'abonos', label: 'Abonos' }, { value: 'neto', label: 'Neto' }, { value: 'aportes', label: 'Aportes' }]} />
                 {/* En aportes no hay "faltantes": no se debe uno cada mes. */}
                 {!modoAportes && (
-                    <FiltroSelect label="Faltantes" icon={AlertTriangle} value={soloFaltantes ? 'si' : ''}
-                        onChange={(v) => setSoloFaltantes(v === 'si')}
-                        options={[{ value: 'si', label: 'Solo con faltantes' }]} />
+                    <MultiSelect label="Faltantes" icon={AlertTriangle} selected={fMeses} onChange={setFMeses} options={OPCIONES_FALTANTES} />
                 )}
-                {/* Filtrar "socios activos" sobre una sola fila —la propia— no filtra nada; en la vista del socio no va. */}
+                {/* Filtrar por estatus una sola fila —la propia— no filtra nada; en la vista del socio no va. */}
                 {!mio && (
-                    <FiltroSelect label="Socios" icon={UserCheck} value={soloActivos ? 'activos' : ''}
-                        onChange={(v) => setSoloActivos(v === 'activos')}
-                        options={[{ value: 'activos', label: 'Solo activos' }]} />
+                    <MultiSelect label="Estatus" icon={UserCheck} selected={fEstatus} onChange={setFEstatus}
+                        options={[...new Set(['Activo', ...(datos?.data || []).map((x) => x.estatus).filter(Boolean)])].map((e) => ({ value: e, label: e }))} />
                 )}
             </BarraFiltros>
 
@@ -528,7 +535,7 @@ export default function SavingsMatrixPage({ mio = false }) {
             {/* Dos por fila en móvil: apiladas a lo ancho ocupaban 1.250px de
                 scroll —cinco pantallas de teléfono— antes de llegar a la rejilla. */}
             {resumen && (
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-5">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-5">
                     <Tarjeta
                         icon={Wallet}
                         titulo={hayFoco

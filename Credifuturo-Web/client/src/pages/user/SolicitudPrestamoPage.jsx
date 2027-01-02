@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../config/api';
@@ -114,6 +115,7 @@ const accionCoach = (comp, a) => {
 };
 
 const SolicitudPrestamoPage = () => {
+    const submenu = useSubmenu('solicitud');
     const { esVisible } = useVisibilidad();
     const { toast } = useUi();
     const [analysis, setAnalysis] = useState(null);
@@ -300,6 +302,9 @@ const SolicitudPrestamoPage = () => {
                 Simula tu crédito, revisa cuánto pagas cada mes y envía tu solicitud al comité. Datos al {fmtFecha(hoy)}.
             </p>
 
+            <SubmenuPagina sub={submenu} />
+
+            <PanelTema sub={submenu} id="pedir">
             {/* Score + cupo: lo que enmarca cuánto puedes pedir */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col items-center justify-center">
@@ -625,7 +630,9 @@ const SolicitudPrestamoPage = () => {
                     )}
                 </div>
             </section>
+            </PanelTema>
 
+            <PanelTema sub={submenu} id="puntaje">
             {/* Coach del score: ocultable desde el menú "Cambios" */}
             {esVisible('capacidad.coachScore') && (
                 <div id="capacidad.coachScore" className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
@@ -663,6 +670,7 @@ const SolicitudPrestamoPage = () => {
                     tu extracto en <Link to="/dashboard/cuenta" className="text-brand-primary font-semibold underline">Detalle de la Cuenta</Link>.
                 </p>
             </div>
+            </PanelTema>
         </div>
     );
 };

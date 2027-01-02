@@ -1,10 +1,11 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiWithRetry } from '../../config/api';
 import api from '../../config/api';
 import {
     RefreshCw, Users, AlertTriangle, Inbox, Download, ChevronLeft, ChevronRight, Building2, Tag, Award,
-    Percent, MoreVertical, Eye, Pencil, PowerOff, Power, UserCheck, ShieldAlert, ShieldCheck, Table2, Layers,
+    Percent, MoreVertical, Eye, Pencil, PowerOff, Power, UserCheck, ShieldAlert, ShieldCheck,
     Calendar, User, Landmark, Columns3, ArrowLeftRight, X, MousePointerClick, CheckCircle2, MinusCircle,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -189,21 +190,6 @@ const RowActions = ({ client, onView, onEdit, onToggleStatus }) => {
     );
 };
 
-// ——— Selector de vista: los mismos botones de color corporativo que el menú de vistas de Reparto ———
-const BotonVista = ({ activo, icono: Icono, children, ...props }) => (
-    <button
-        type="button"
-        aria-pressed={activo}
-        className={cn(
-            'inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 focus-visible:ring-offset-2',
-            activo ? 'bg-brand-primary text-white shadow-sm' : 'bg-white text-brand-primary ring-1 ring-inset ring-brand-primary/25 hover:bg-brand-primary/10',
-        )}
-        {...props}
-    >
-        <Icono className="h-4 w-4" aria-hidden="true" />{children}
-    </button>
-);
-
 // ——— Paginación numerada ———
 const paginasVisibles = (actual, total) => {
     const set = new Set([1, total, actual - 1, actual, actual + 1].filter((p) => p >= 1 && p <= total));
@@ -386,12 +372,8 @@ const ClientListPage = () => {
         ...f, [clave]: f[clave].includes(valor) ? f[clave].filter((v) => v !== valor) : [...f[clave], valor],
     }));
 
-    const vista = searchParams.get('vista') === 'dinamica' ? 'dinamica' : 'tabla';
-    const cambiarVista = (v) => {
-        const next = new URLSearchParams(searchParams);
-        if (v === 'dinamica') next.set('vista', 'dinamica'); else next.delete('vista');
-        setSearchParams(next, { replace: true });
-    };
+    const submenu = useSubmenu('listaSocios'); // ?vista=tabla | dinamica
+    const vista = submenu.activa;
     const [claveFila, setClaveFila] = useState('ciudad');
     const [claveColumna, setClaveColumna] = useState('estatus');
 
@@ -465,7 +447,7 @@ const ClientListPage = () => {
     // Tocar la tabla dinámica: deja exactamente ese cruce como filtro y muestra los socios.
     const verCruce = (cruce) => {
         setFiltros((f) => ({ ...f, ...Object.fromEntries(Object.entries(cruce).map(([k, v]) => [k, [v]])) }));
-        cambiarVista('tabla');
+        submenu.cambiar('tabla');
     };
 
     const requestToggle = (client, action) => setConfirmTarget({ client, action });
@@ -560,11 +542,9 @@ const ClientListPage = () => {
                     </div>
                     <ListHeader source="Tabla_Clientes" totalCount={clients.length} filteredCount={visibles.length} loading={loading} className="mb-0" />
                 </div>
-                <div role="group" aria-label="Vista" className="flex gap-2">
-                    <BotonVista icono={Table2} activo={vista === 'tabla'} onClick={() => cambiarVista('tabla')}>Tabla</BotonVista>
-                    <BotonVista icono={Layers} activo={vista === 'dinamica'} onClick={() => cambiarVista('dinamica')}>Tabla dinámica</BotonVista>
-                </div>
             </div>
+
+            <SubmenuPagina sub={submenu} />
 
             {/* Todos los filtros en una barra, arriba (regla de CLAUDE.md). Sirven a las dos vistas. */}
             <BarraFiltros
@@ -618,6 +598,7 @@ const ClientListPage = () => {
                 </div>
             )}
 
+            <PanelTema sub={submenu} id={vista} className="space-y-5">
             {/* Tarjetas: cuentan los mismos socios que se ven; las que filtran se marcan al tocarlas. */}
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
                 <KpiCard
@@ -774,6 +755,7 @@ const ClientListPage = () => {
                     )}
                 </section>
             )}
+            </PanelTema>
 
             <ConfirmDialog
                 open={!!confirmTarget}

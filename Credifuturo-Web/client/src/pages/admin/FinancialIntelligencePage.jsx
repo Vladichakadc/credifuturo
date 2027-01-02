@@ -1,10 +1,11 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../../config/api';
 import { scrollSuave } from '../../utils/movimiento';
 import {
-    Printer, RefreshCw, LayoutGrid, BarChart3, CalendarDays, ArrowUpDown,
-    TrendingUp, TrendingDown, Scale, Trophy, X, Compass, Filter,
+    Printer, RefreshCw, BarChart3, CalendarDays, ArrowUpDown,
+    TrendingUp, TrendingDown, Scale, Trophy, X, Filter,
     PiggyBank, HandCoins, Percent, LineChart as LineChartIcon, Stethoscope,
 } from 'lucide-react';
 import SectionHeader from '../../components/ui/SectionHeader';
@@ -30,7 +31,7 @@ import BarraFiltros from '../../components/ui/BarraFiltros';
 import MultiSelect from '../../components/ui/MultiSelect';
 import { buildSerieMensual, fmt } from '../../utils/savingsSeries';
 import {
-    TEMAS, SECCIONES_POR_TEMA, INDICADORES, OPCIONES_MESES, TIPOS_MOVIMIENTO, MESES_LARGOS,
+    SECCIONES_POR_TEMA, INDICADORES, OPCIONES_MESES, TIPOS_MOVIMIENTO, MESES_LARGOS,
     seVe, filtrarMovimiento, resumenMovimiento, contarFiltrosPanel, detalleResumen,
 } from '../../utils/inteligenciaFiltros';
 
@@ -58,7 +59,7 @@ import {
 // hubiera seguido el filtro.
 const NOTA_FILTROS = 'Años: cambia la cartera y los préstamos (Capital Total, Préstamos entregados, intereses '
     + 'cobrados y por cobrar, Riesgo y rendimiento), el Resumen del período y el Movimiento mensual. Meses y Movimiento: '
-    + 'cambian el Resumen del período y el Movimiento mensual. Temas e Indicadores solo eligen qué se ve. No cambian con '
+    + 'cambian el Resumen del período y el Movimiento mensual. Indicadores solo elige qué tarjetas se ven. No cambian con '
     + 'ningún filtro: el veredicto y «El fondo hoy» (saldos de hoy), los vencimientos, la ganancia del año y su '
     + 'composición, «Resultados del año» y el diagnóstico. Cada tarjeta que no cambia lo dice.';
 
@@ -278,7 +279,7 @@ const DetalleResumenModal = ({ clave, filas, serieCompleta, tipos, periodo, acci
     );
 };
 
-// Un tema de la página: encabezado con su ancla `tema-<id>` (los atajos «Ir a») y una línea que dice qué filtros
+// Un tema de la página: encabezado con su ancla `tema-<id>` (la usan los enlaces con #) y una línea que dice qué filtros
 // lo mueven, para que nadie lea una cifra fija como si hubiera seguido el filtro.
 const Tema = ({ id, icono, titulo, nota, children }) => (
     <section id={`tema-${id}`} aria-labelledby={`tema-${id}-titulo`} className="scroll-mt-24 space-y-3">
@@ -348,7 +349,7 @@ const FinancialIntelligencePage = () => {
     const [error, setError] = useState(null);
 
     // Filtros de selección múltiple (13 dic 2026). Vacío = sin filtro.
-    const [temas, setTemas] = useState([]);
+    const submenu = useSubmenu('nuestroFondo');
     const [indicadores, setIndicadores] = useState([]);
     const [meses, setMeses] = useState([]);
     const [tipos, setTipos] = useState([]);
@@ -424,17 +425,15 @@ const FinancialIntelligencePage = () => {
     );
 
     const movimientoVisible = esVisible('inteligencia.movimientoMensual');
-    const verTema = (clave) => seVe(temas, clave);
     // El veredicto sale de la lectura sin años (igual que en el Panel ejecutivo): es una foto de hoy.
     const indFondo = useMemo(
         () => computeFondoIndicadores({ stats: statsFondo || stats, execStats, yearCmp }),
         [statsFondo, stats, execStats, yearCmp],
     );
 
-    const activos = contarFiltrosPanel({ aniosPorDefecto: aniosFondo.esPorDefecto, temas, indicadores, meses, tipos });
+    const activos = contarFiltrosPanel({ aniosPorDefecto: aniosFondo.esPorDefecto, indicadores, meses, tipos });
     const limpiar = () => {
         aniosFondo.restablecer();
-        setTemas([]);
         setIndicadores([]);
         setMeses([]);
         setTipos([]);
@@ -467,15 +466,10 @@ const FinancialIntelligencePage = () => {
         } : null,
     };
 
-    // Los atajos «Ir a»: solo a los temas en pantalla.
-    const atajos = TEMAS.filter((o) => verTema(o.value));
-    const irA = (clave) => document.getElementById(`tema-${clave}`)?.scrollIntoView({ behavior: scrollSuave(), block: 'start' });
-
     // Los filtros puestos, como chips que se quitan de a uno.
     const etiqueta = (opciones, v) => opciones.find((o) => String(o.value) === String(v))?.label ?? String(v);
     const chips = [
         ...(!aniosFondo.esPorDefecto ? [{ k: 'anios', texto: `Años: ${selectedYears.join(', ')}`, quitar: aniosFondo.restablecer }] : []),
-        ...temas.map((v) => ({ k: `s-${v}`, texto: etiqueta(TEMAS, v), quitar: () => setTemas((x) => x.filter((y) => y !== v)) })),
         ...indicadores.map((v) => ({ k: `i-${v}`, texto: etiqueta(INDICADORES, v), quitar: () => setIndicadores((x) => x.filter((y) => y !== v)) })),
         ...meses.map((v) => ({ k: `m-${v}`, texto: MESES_LARGOS[v - 1], quitar: () => setMeses((x) => x.filter((y) => y !== v)) })),
         ...tipos.map((v) => ({ k: `t-${v}`, texto: etiqueta(TIPOS_MOVIMIENTO, v), quitar: () => setTipos((x) => x.filter((y) => y !== v)) })),
@@ -523,6 +517,8 @@ const FinancialIntelligencePage = () => {
                 }
             `}</style>
 
+            <SubmenuPagina sub={submenu} />
+
             {/* Barra de filtros (pedido del gerente, 12 dic 2026): el filtro de años arriba, antes de las
                 tarjetas, con «Limpiar» (vuelve al período por defecto del fondo). El sello de última carga y la
                 impresión van como acciones. El título y la descripción los pinta el encabezado del layout
@@ -553,7 +549,7 @@ const FinancialIntelligencePage = () => {
                             </button>
                         )}
                         <button
-                            onClick={() => window.print()}
+                            onClick={() => submenu.conTodo(() => window.print())}
                             className="print:hidden inline-flex h-9 items-center gap-2 bg-brand-primary hover:bg-brand-dark text-white text-xs font-bold px-4 rounded-xl transition-colors"
                         >
                             <Printer className="h-4 w-4" /> Descargar / imprimir
@@ -562,14 +558,13 @@ const FinancialIntelligencePage = () => {
                 )}
             >
                 <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
-                <MultiSelect label="Temas" icon={LayoutGrid} options={TEMAS} selected={temas} onChange={setTemas} />
                 <MultiSelect label="Indicadores" icon={BarChart3} options={INDICADORES} selected={indicadores} onChange={setIndicadores} />
                 <MultiSelect label="Meses" icon={CalendarDays} options={OPCIONES_MESES} selected={meses} onChange={(v) => setMeses(v.map(Number).sort((a, b) => a - b))} />
                 <MultiSelect label="Movimiento" icon={ArrowUpDown} options={TIPOS_MOVIMIENTO} selected={tipos} onChange={setTipos} />
             </BarraFiltros>
 
-            {/* Filtros puestos, para quitarlos de a uno sin abrir cada lista, y atajos a las secciones a la vista. */}
-            {(chips.length > 0 || atajos.length > 1) && (
+            {/* Filtros puestos, para quitarlos de a uno sin abrir cada lista. */}
+            {chips.length > 0 && (
                 <div className="flex flex-col gap-2 print:hidden">
                     {chips.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2">
@@ -587,36 +582,21 @@ const FinancialIntelligencePage = () => {
                             ))}
                         </div>
                     )}
-                    {atajos.length > 1 && (
-                        <nav aria-label="Ir a un tema" className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-gray-400">
-                                <Compass className="h-3.5 w-3.5" aria-hidden="true" /> Ir a
-                            </span>
-                            {atajos.map((o) => (
-                                <button
-                                    key={o.value}
-                                    type="button"
-                                    onClick={() => irA(o.value)}
-                                    className="rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-semibold text-gray-600 hover:border-brand-primary/40 hover:text-brand-primary"
-                                >
-                                    {o.label}
-                                </button>
-                            ))}
-                        </nav>
-                    )}
                 </div>
             )}
 
             {/* Un solo veredicto para toda la página (antes había uno aquí y otro en el Panel ejecutivo). Cada señal
                 abre su detalle. Sale de la lectura sin años: no cambia con los filtros. */}
+            <PanelTema sub={submenu} id="hoy" className="space-y-5">
             {indFondo && <VeredictoFondo ind={indFondo} />}
 
             <FondoHoy stats={statsFondo || stats} exec={execStats} ind={indFondo} />
 
             <div className="print:hidden"><GlosarioFondo /></div>
+            </PanelTema>
 
             {/* ── Ahorro y movimiento ─────────────────────────────────────────── */}
-            {verTema('ahorro') && (
+            <PanelTema sub={submenu} id="ahorro">
                 <Tema id="ahorro" icono={PiggyBank} titulo="Ahorro y movimiento" nota="Sigue los años, los meses y el tipo de movimiento de la barra de filtros.">
                     {/* Tarjetas inteligentes del Panel Principal (13 dic 2026): ahorro del fondo y disciplina del mes. */}
                     <TarjetasAhorro stats={stats} loading={loading} />
@@ -702,9 +682,9 @@ const FinancialIntelligencePage = () => {
                         </div>
                     )}
                 </Tema>
-            )}
+            </PanelTema>
 
-            {detalle && verTema('ahorro') && resumen.meses > 0 && (
+            {detalle && resumen.meses > 0 && (
                 <DetalleResumenModal
                     clave={detalle}
                     filas={filasMovimiento}
@@ -717,7 +697,7 @@ const FinancialIntelligencePage = () => {
             )}
 
             {/* ── Crédito y cartera ───────────────────────────────────────────── */}
-            {verTema('credito') && (
+            <PanelTema sub={submenu} id="credito">
                 <Tema id="credito" icono={HandCoins} titulo="Crédito y cartera" nota="Lo prestado y sus intereses siguen el filtro de años. Lo que es foto de hoy lo dice en su tarjeta.">
                     <section className="bg-white rounded-2xl border border-gray-200 shadow-card p-4 lg:p-5">
                         <CreditoFondo exec={execStats} stats={stats} selectedYears={selectedYears} loading={loading} />
@@ -730,13 +710,14 @@ const FinancialIntelligencePage = () => {
                         </div>
                     )}
                 </Tema>
-            )}
+            </PanelTema>
 
             {/* ── Rentabilidad · Cómo va el año · Diagnóstico ─────────────────────
                 El mismo FinancialChart del Panel Principal, una vez por tema con solo sus bloques. Sin onEditMeta:
                 editar la meta es una acción del admin en el Panel Principal; esta página es de solo lectura. */}
-            {TEMAS_DEL_GRAFICO.filter((t) => verTema(t.id)).map((t) => (
-                <Tema key={t.id} id={t.id} icono={t.icono} titulo={t.titulo} nota={t.nota}>
+            {TEMAS_DEL_GRAFICO.map((t) => (
+                <PanelTema key={t.id} sub={submenu} id={t.id}>
+                <Tema id={t.id} icono={t.icono} titulo={t.titulo} nota={t.nota}>
                     {t.id === 'rentabilidad' && (
                         // La gráfica de ganancias año a año se movió a Mi Panel (13 dic 2026): muestra solo lo de cada socio.
                         <>
@@ -765,6 +746,7 @@ const FinancialIntelligencePage = () => {
                         </>
                     )}
                 </Tema>
+                </PanelTema>
             ))}
         </div>
     );

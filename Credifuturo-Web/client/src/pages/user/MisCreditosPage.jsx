@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -39,7 +40,7 @@ import {
 //   5. Gráficas: cómo se paga cada crédito y cuánto toca pagar los próximos 12 meses.
 //   6. «Estado de cuotas»: la tabla de cuotas con su comprobante (columna Soporte, PR 152).
 // Las cifras salen de utils/misCreditos.js (probado en server/tests/misCreditos.test.js), con la misma deuda de
-// services/deuda.js. `?tab=cuotas` (enlace viejo de /dashboard/payments) sigue sirviendo: baja a la tabla de cuotas.
+// services/deuda.js. `?tab=cuotas` (enlace viejo de /dashboard/payments) sigue sirviendo: abre el tema «Cuotas».
 
 const AZUL = COLOR_CONCEPTO.prestamo.hex;
 const ORO = COLOR_MARCA.oro;
@@ -95,7 +96,8 @@ const MisCreditosPage = () => {
 
     const { toast } = useUi();
     const [searchParams] = useSearchParams();
-    const irACuotas = searchParams.get('tab') === 'cuotas';
+    // `?tab=cuotas`: enlace de los avisos de la campana y de /dashboard/payments.
+    const submenu = useSubmenu('misCreditos', { inicial: searchParams.get('tab') === 'cuotas' ? 'cuotas' : null });
     const refCuotas = useRef(null);
 
     const [loans, setLoans] = useState([]);
@@ -163,11 +165,6 @@ const MisCreditosPage = () => {
 
     useEffect(() => { fetchAll(); }, [fetchAll]);
 
-    // Enlace viejo «Estado de Cuotas» (?tab=cuotas): ya no hay pestañas; se baja a la tabla de cuotas.
-    useEffect(() => {
-        if (!loading && irACuotas) refCuotas.current?.scrollIntoView({ behavior: scrollSuave(), block: 'start' });
-    }, [loading, irACuotas]);
-
     // Cada cuota lleva el estado REAL de su préstamo (la copia que trae la cuota se queda vieja). La gráfica
     // «Cómo se paga tu crédito» lo necesita: sin esto no salía nunca en esta página.
     const paymentsConEstado = useMemo(() => {
@@ -208,6 +205,7 @@ const MisCreditosPage = () => {
     const verCuotasDe = (idVm) => {
         if (vistaCuotas.elegido === idVm) { setCuotasDeId(''); return; }
         setCuotasDeId(idVm);
+        submenu.cambiar('cuotas');
         setTimeout(() => refCuotas.current?.scrollIntoView({ behavior: scrollSuave(), block: 'start' }), 50);
     };
 
@@ -249,6 +247,8 @@ const MisCreditosPage = () => {
 
     return (
         <div className="space-y-6">
+            {!loading && !sinDatos && <SubmenuPagina sub={submenu} />}
+
             {/* ── FILTROS ── arriba de todo y de selección múltiple. Préstamo, estado y año de desembolso eligen los
                 créditos (y las cuotas los siguen); estado y año de la cuota solo recortan la tabla de cuotas. */}
             <BarraFiltros
@@ -289,6 +289,7 @@ const MisCreditosPage = () => {
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-12 text-center text-gray-500">No tienes préstamos registrados.</div>
             ) : (
                 <>
+            <PanelTema sub={submenu} id="creditos">
                     {/* ── LO PRINCIPAL ── cuánto debo, cuándo pago, si estoy al día y cuánto llevo. */}
                     {esVisible('misCreditos.kpis') && (
                         <motion.div initial="hidden" animate="visible" variants={variantesGrupo} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -420,7 +421,9 @@ const MisCreditosPage = () => {
                             </div>
                         )}
                     </section>
+            </PanelTema>
 
+            <PanelTema sub={submenu} id="proximos">
                     {/* ── GRÁFICAS ── */}
                     {vivosIds.size > 0 && (
                         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -428,7 +431,12 @@ const MisCreditosPage = () => {
                             <CalendarioPagos payments={filtrado.payments} vivos={vivosIds} hoy={hoy} />
                         </div>
                     )}
+                    {vivosIds.size === 0 && (
+                        <p className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600">No tienes cuotas por pagar en lo filtrado.</p>
+                    )}
+            </PanelTema>
 
+            <PanelTema sub={submenu} id="cuotas">
                     {/* ── ESTADO DE CUOTAS ── la tabla de cuotas (antes era otra pestaña), con su comprobante. */}
                     <div ref={refCuotas} id="cuotas" className="scroll-mt-4 space-y-2">
                         {vistaCuotas.elegido && (
@@ -453,6 +461,8 @@ const MisCreditosPage = () => {
                                 subtitle={`${vistaCuotas.cuotas.length} cuota${vistaCuotas.cuotas.length !== 1 ? 's' : ''}${vistaCuotas.elegido ? ` del préstamo ${vistaCuotas.elegido}` : ''}${activos > 0 ? ' con los filtros' : ''} · ordena con un clic en cada columna · «Soporte» descarga tu comprobante`} />
                         )}
                     </div>
+            </PanelTema>
+
                 </>
             )}
         </div>

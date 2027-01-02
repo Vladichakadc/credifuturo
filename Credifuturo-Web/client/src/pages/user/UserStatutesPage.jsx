@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import { Scale, Calendar } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
@@ -67,6 +68,7 @@ const reformas = [
 ];
 
 const UserStatutesPage = () => {
+    const submenu = useSubmenu('estatutos');
     const user = (() => {
         try { return JSON.parse(localStorage.getItem('user') || '{}'); }
         catch { return {}; }
@@ -94,6 +96,9 @@ const UserStatutesPage = () => {
                 </p>
             </div>
 
+            <SubmenuPagina sub={submenu} />
+
+            <PanelTema sub={submenu} id="articulos">
             {/* Articles */}
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-100 bg-gray-50">
@@ -122,7 +127,9 @@ const UserStatutesPage = () => {
                     ))}
                 </ol>
             </div>
+            </PanelTema>
 
+            <PanelTema sub={submenu} id="reformas">
             {/* Reformas */}
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-100 bg-gray-50">
@@ -138,6 +145,7 @@ const UserStatutesPage = () => {
                     </div>
                 ))}
             </div>
+            </PanelTema>
 
             {/* Footer note */}
             <p className="text-xs text-center text-gray-400 pb-4">

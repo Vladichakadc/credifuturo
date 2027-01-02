@@ -1,3 +1,4 @@
+import MultiSelect from '../../components/ui/MultiSelect';
 import React, { useState, useEffect } from 'react';
 import api from '../../config/api';
 import { useUi } from '../../context/UiContext';
@@ -5,7 +6,7 @@ import { AlertTriangle, Search, User, Loader2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input, Label } from '../../components/ui/Input';
 import { pesos } from '../../utils/pesos';
-import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 
 const OrphanLoansPage = () => {
     const { toast } = useUi();
@@ -18,7 +19,7 @@ const OrphanLoansPage = () => {
     const [saving, setSaving] = useState(false);
     // Filtros de la lista (no existían): préstamo y estado. Recortan la tabla y el conteo de arriba.
     const [busqueda, setBusqueda] = useState('');
-    const [filtroEstado, setFiltroEstado] = useState('');
+    const [filtroEstado, setFiltroEstado] = useState([]);
 
     const fetchOrphans = async () => {
         setLoading(true);
@@ -69,10 +70,10 @@ const OrphanLoansPage = () => {
     const q = busqueda.trim().toLowerCase();
     const visibles = orphans.filter(o =>
         (!q || `${o.id} ${o.idVm || ''}`.toLowerCase().includes(q)) &&
-        (!filtroEstado || (o.estado || '').trim() === filtroEstado)
+        (!filtroEstado.length || filtroEstado.includes((o.estado || '').trim()))
     );
     const nFiltros = contarFiltros(busqueda, filtroEstado);
-    const limpiarFiltros = () => { setBusqueda(''); setFiltroEstado(''); };
+    const limpiarFiltros = () => { setBusqueda(''); setFiltroEstado([]); };
 
     return (
         <div className="space-y-6">
@@ -88,7 +89,7 @@ const OrphanLoansPage = () => {
 
             <BarraFiltros activos={nFiltros} onLimpiar={limpiarFiltros}>
                 <CampoBusqueda value={busqueda} onChange={setBusqueda} placeholder="ID o idVm del préstamo…" label="Buscar préstamo" />
-                <FiltroSelect label="Estado" value={filtroEstado} onChange={setFiltroEstado} options={estados} />
+                <MultiSelect label="Estado" selected={filtroEstado} onChange={setFiltroEstado} options={estados.map((e) => ({ value: e, label: e }))} />
             </BarraFiltros>
 
             <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
