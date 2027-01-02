@@ -469,24 +469,24 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                     </div>
 
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
+                        <table className="w-full text-[13px] sm:text-sm">
                             <thead className="bg-gray-50">
                                 <tr className="border-y border-gray-100">
-                                    <th className="px-5 py-2 text-left text-[10px] font-black text-gray-400 uppercase tracking-wider">#</th>
-                                    <th className="px-3 py-2 text-left text-[10px] font-black text-gray-400 uppercase tracking-wider">Socio</th>
+                                    <th className="px-2 sm:px-5 py-2 text-left text-[10px] font-black text-gray-400 uppercase tracking-wider">#</th>
+                                    <th className="px-1.5 sm:px-3 py-2 text-left text-[10px] font-black text-gray-400 uppercase tracking-wider">Socio</th>
                                     {/* El ahorro sin ponderar va ANTES del ponderado: leídas en ese
                                         orden, las dos columnas cuentan la historia sola —esto puso,
                                         esto le cuenta— y la tercera dice por qué. Sin la primera, el
                                         capital ponderado es un número que no se puede juzgar. */}
-                                    <th className="px-3 py-2 text-right text-[10px] font-black text-gray-400 uppercase tracking-wider">Ahorro</th>
+                                    <th className="px-1.5 sm:px-3 py-2 text-right text-[10px] font-black text-gray-400 uppercase tracking-wider">Ahorro</th>
                                     {/* El capital ponderado sale de la tabla: es la cuenta
                                         intermedia, no el resultado. Sigue estando en el
                                         desglose que se abre bajo cada socio, que es donde
                                         se comprueba de dónde sale. Aquí manda lo que el
                                         socio reconoce —lo que ahorró— y lo que recibe. */}
-                                    <th className="px-3 py-2 text-right text-[10px] font-black text-gray-400 uppercase tracking-wider hidden lg:table-cell" title="Qué fracción del ahorro acabó contando: 100% si estuvo desde el 1 de enero o desde antes">Peso</th>
-                                    <th className="px-3 py-2 text-right text-[10px] font-black text-gray-400 uppercase tracking-wider hidden sm:table-cell" title="Qué porcentaje de la ganancia total del fondo le corresponde a este socio">% de la ganancia</th>
-                                    <th className="px-5 py-2 text-right text-[10px] font-black text-gray-400 uppercase tracking-wider">Le corresponde</th>
+                                    <th className="px-1.5 sm:px-3 py-2 text-right text-[10px] font-black text-gray-400 uppercase tracking-wider hidden lg:table-cell" title="Qué fracción del ahorro acabó contando: 100% si estuvo desde el 1 de enero o desde antes">Peso</th>
+                                    <th className="px-1.5 sm:px-3 py-2 text-right text-[10px] font-black text-gray-400 uppercase tracking-wider hidden sm:table-cell" title="Qué porcentaje de la ganancia total del fondo le corresponde a este socio">% de la ganancia</th>
+                                    <th className="px-2 sm:px-5 py-2 text-right text-[10px] font-black text-gray-400 uppercase tracking-wider">Le corresponde</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -498,8 +498,8 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                                         <React.Fragment key={f.id}>
                                             <tr onClick={() => setExpandido(abierto ? null : f.id)}
                                                 className={`border-b border-gray-50 transition-colors cursor-pointer hover:bg-gray-50 ${esYo ? 'bg-brand-gold/5' : ''}`}>
-                                                <td className="px-5 py-2.5 text-[11px] font-black text-gray-300 tabular-nums">{puesto}</td>
-                                                <td className="px-3 py-2.5">
+                                                <td className="px-2 sm:px-5 py-2.5 text-[11px] font-black text-gray-300 tabular-nums">{puesto}</td>
+                                                <td className="px-1.5 sm:px-3 py-2.5">
                                                     <span className={`font-bold ${esYo ? 'text-brand-primary' : 'text-gray-800'}`}>{f.fullName}</span>
                                                     {esYo && <span className="ml-2 text-[10px] font-black uppercase tracking-wider text-brand-gold">tú</span>}
                                                     {f.distribucionNoContada > 0 && (
@@ -514,12 +514,12 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="px-3 py-2.5 text-right text-gray-600 tabular-nums">{fmt(f.capitalBase)}</td>
-                                                <td className="px-3 py-2.5 text-right tabular-nums hidden lg:table-cell">
+                                                <td className="px-1.5 sm:px-3 py-2.5 text-right text-gray-600 tabular-nums">{fmt(f.capitalBase)}</td>
+                                                <td className="px-1.5 sm:px-3 py-2.5 text-right tabular-nums hidden lg:table-cell">
                                                     <PesoEfectivo valor={f.pesoEfectivo} />
                                                 </td>
-                                                <td className="px-3 py-2.5 text-right text-gray-500 tabular-nums hidden sm:table-cell">{(f.participacion * 100).toFixed(2)}%</td>
-                                                <td className="px-5 py-2.5 text-right tabular-nums">
+                                                <td className="px-1.5 sm:px-3 py-2.5 text-right text-gray-500 tabular-nums hidden sm:table-cell">{(f.participacion * 100).toFixed(2)}%</td>
+                                                <td className="px-2 sm:px-5 py-2.5 text-right tabular-nums">
                                                     <span className="font-black text-gray-900">{fmt(f.utilidad)}</span>
                                                     {/* Un socio al que se le descontó tiene que ver la resta, no
                                                         solo el resultado: la cifra final sin su origen es

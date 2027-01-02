@@ -48,7 +48,7 @@ const ProyeccionCupo = ({ analysis, veredicto, className = '' }) => {
                 {proyeccion.map(p => (
                     <div key={p.meses} className="bg-gradient-to-br from-emerald-50 to-white border border-emerald-100 rounded-xl p-2.5 sm:p-3 text-center">
                         <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">En {p.meses} meses</p>
-                        <p className="text-[13px] sm:text-sm font-black text-gray-800 tabular-nums mt-1">{fmt(p.cupo)}</p>
+                        <p className="text-xs sm:text-sm font-black text-gray-800 tabular-nums mt-1">{fmt(p.cupo)}</p>
                         <p className="text-[10px] text-emerald-600 font-bold mt-0.5">+{fmt(Math.max(0, p.delta))}</p>
                     </div>
                 ))}

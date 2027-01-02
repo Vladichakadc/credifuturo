@@ -1,3 +1,5 @@
+import { fechaCorta } from '../../utils/fechas';
+import PrestamosVigentesMovil from '../../components/admin/PrestamosVigentesMovil';
 import React, { useState, useEffect, useRef } from 'react';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import api from '../../config/api';
@@ -478,7 +480,9 @@ const LoanAnalyzerPage = () => {
                                 {analysis.prestamosVigentes?.length > 0 ? (
                                     <>
                                         <div className="overflow-x-auto rounded-xl border border-gray-100">
-                                            <table className="w-full text-xs">
+                                            <PrestamosVigentesMovil filas={sortedVigentes} analysis={analysis}
+                                                orden={{ opciones: [{ key: 'idVm', label: 'Préstamo' }, { key: 'saldoPendiente', label: 'Saldo pendiente' }, { key: 'valorPrestado', label: 'Prestado' }, { key: 'valorCuotasPendientes', label: 'Cuotas pendientes' }], config: vigentesSort, alOrdenar: handleVigentesSort }} />
+                                            <table className="hidden w-full text-xs md:table print:table">
                                                 <thead>
                                                     <tr className="bg-gray-100 text-gray-500 uppercase text-[10px] font-bold">
                                                         {[
@@ -528,7 +532,7 @@ const LoanAnalyzerPage = () => {
                                                                     <div className="inline-flex flex-col items-center">
                                                                         <span className={`inline-flex items-center gap-1 text-[11px] ${loan.cruzaFinDeAnio ? 'text-amber-700 font-semibold' : 'text-gray-600'}`}>
                                                                             <Calendar className="h-3 w-3" />
-                                                                            {loan.fechaUltimaCuota}
+                                                                            {fechaCorta(loan.fechaUltimaCuota)}
                                                                         </span>
                                                                         {loan.aplicaCompromisoNoRetiro && (
                                                                             <span className="text-[10px] mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold inline-flex items-center gap-0.5">

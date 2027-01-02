@@ -1,3 +1,4 @@
+import ListaMovil from '../../components/ui/ListaMovil';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import api from '../../config/api';
@@ -881,7 +882,26 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                             {loadingLoans ? (
                                 <div className="flex items-center justify-center py-10"><Loader2 className="h-7 w-7 animate-spin text-brand-primary/30" /></div>
                             ) : (
-                                <div className="overflow-auto rounded-lg border border-gray-100 max-h-[480px] print:overflow-visible print:max-h-none print:border-gray-200">
+                                <>
+                                <ListaMovil
+                                    etiqueta="Préstamos"
+                                    filas={socioLoans}
+                                    aTarjeta={(l) => ({
+                                        titulo: l.idVm || l.externalId || `#${l.id}`,
+                                        subtitulo: `desembolsado ${fechaCorta(l.fechaPrestamo || l.fechaDesembolso || l.date)}`,
+                                        valor: l.valorPrestado ? pesos(l.valorPrestado) : '—',
+                                        nota: `${l.numeroCuotas || l.cuotas || '—'} cuotas`,
+                                        insignia: <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${['Activo', 'Vigente'].includes(l.estado) ? 'bg-emerald-100 text-emerald-700' : ['Cancelado', 'Pagado'].includes(l.estado) ? 'bg-gray-100 text-gray-600' : 'bg-amber-100 text-amber-700'}`}>{l.estado || '—'}</span>,
+                                        datos: [
+                                            { etiqueta: 'Interés mensual', valor: l.interesMensual !== null && l.interesMensual !== undefined ? `${parseFloat((Number(l.interesMensual) * 100).toFixed(2))} %` : '—' },
+                                            { etiqueta: 'Banco', valor: l.banco || l.modalidad || '—' },
+                                        ],
+                                    })}
+                                />
+                                <p className="mt-2 rounded-xl bg-gray-100 p-3 text-sm font-semibold text-gray-700 md:hidden print:hidden">
+                                    Total desembolsado: {pesos(socioLoans.reduce((s, l) => s + parseFloat(l.valorPrestado || 0), 0))}
+                                </p>
+                                <div className="hidden overflow-auto rounded-lg border border-gray-100 max-h-[480px] md:block print:block print:overflow-visible print:max-h-none print:border-gray-200">
                                     <table className="text-xs border-collapse w-full">
                                         <thead className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 text-left font-bold text-gray-500 uppercase tracking-wide text-[10px]">
                                             <tr>
@@ -936,6 +956,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                                         </tfoot>
                                     </table>
                                 </div>
+                                </>
                             )}
                         </div>
                     )}

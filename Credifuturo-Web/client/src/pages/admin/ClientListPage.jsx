@@ -1,3 +1,4 @@
+import ListaMovil, { AccionMovil, conDato } from '../../components/ui/ListaMovil';
 import { fechaCorta } from '../../utils/fechas';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -681,7 +682,32 @@ const ClientListPage = () => {
                         </div>
                     </div>
 
-                    <div className="max-h-[70vh] overflow-auto">
+                    <div className="p-2 md:hidden print:hidden">
+                        <ListaMovil
+                            etiqueta="Socios"
+                            filas={paginados}
+                            orden={{ opciones: [{ key: 'customerId', label: 'ID' }, ...COLUMNAS, ...COLUMNAS_EXTRA], config: sortConfig, alOrdenar: handleSort }}
+                            aTarjeta={(f) => ({
+                                alAbrir: () => goToDetail(f),
+                                titulo: f.nombre,
+                                subtitulo: `C.C. ${f.cedula || '—'} · ID ${f.customerId || '—'}`,
+                                valor: <TasaCelda fila={f} />,
+                                nota: 'tasa de préstamo',
+                                franja: f.nRevisar > 0 ? '#fbbf24' : 'transparent',
+                                insignia: <><EstadoBadge fila={f} /><DatosCelda fila={f} onEditar={goToEdit} /></>,
+                                mas: [...COLUMNAS, ...COLUMNAS_EXTRA]
+                                    .filter((c) => !['nombre', 'estatus', 'tasaPerfil', 'nRevisar'].includes(c.key) && (c.key === 'fundador' || conDato(f[c.key])))
+                                    .map((c) => ({ etiqueta: c.label, valor: c.render ? c.render(f) : f[c.key], ancho: c.key === 'email' })),
+                                acciones: <>
+                                    <AccionMovil icon={Pencil} label={`Editar a ${f.nombre}`} onClick={() => goToEdit(f)} className="text-blue-600" />
+                                    {f.estado === 'activo'
+                                        ? <AccionMovil icon={PowerOff} label={`Desactivar a ${f.nombre}`} onClick={() => requestToggle(f, 'deactivate')} className="text-red-600" />
+                                        : <AccionMovil icon={Power} label={`Reactivar a ${f.nombre}`} onClick={() => requestToggle(f, 'reactivate')} className="text-emerald-700" />}
+                                </>,
+                            })}
+                        />
+                    </div>
+                    <div className="hidden max-h-[70vh] overflow-auto md:block print:block">
                         <table className="w-full text-sm" id="clients-list-table">
                             <thead>
                                 <tr>

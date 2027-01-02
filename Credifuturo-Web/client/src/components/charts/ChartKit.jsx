@@ -70,12 +70,12 @@ export function TablaDeDatos({ titulo = 'Ver como tabla', columnas, filas }) {
             <div className="mt-2 max-h-56 overflow-auto rounded-lg border border-gray-100">
                 <table className="w-full text-left">
                     <thead className="bg-gray-50 text-gray-500 sticky top-0">
-                        <tr>{columnas.map((c) => <th key={c.clave} scope="col" className={`px-3 py-1.5 font-semibold ${c.alinear === 'der' ? 'text-right' : ''}`}>{c.etiqueta}</th>)}</tr>
+                        <tr>{columnas.map((c) => <th key={c.clave} scope="col" className={`px-2 sm:px-3 py-1.5 font-semibold ${c.alinear === 'der' ? 'text-right' : ''}`}>{c.etiqueta}</th>)}</tr>
                     </thead>
                     <tbody>
                         {filas.map((f, i) => (
                             <tr key={i} className="border-t border-gray-100">
-                                {columnas.map((c) => <td key={c.clave} className={`px-3 py-1.5 text-gray-800 ${c.alinear === 'der' ? 'text-right tabular-nums' : ''}`}>{f[c.clave]}</td>)}
+                                {columnas.map((c) => <td key={c.clave} className={`px-2 sm:px-3 py-1.5 text-gray-800 ${c.alinear === 'der' ? 'text-right tabular-nums' : ''}`}>{f[c.clave]}</td>)}
                             </tr>
                         ))}
                     </tbody>
