@@ -104,6 +104,9 @@ export default function CarteraFondo({ stats }) {
                 </div>
                 {data ? (
                     <>
+                        {total > 0 && (
+                            <p className="text-lg font-bold leading-snug text-gray-900">De cada $100 del fondo, ${Math.round((capital / total) * 100)} están prestados a los socios</p>
+                        )}
                         <div className="flex items-baseline justify-between gap-2 border-b border-gray-100 pb-2">
                             <span className="text-xs font-medium text-gray-600">Total del fondo (caja + NU + prestado)</span>
                             <span className="text-lg font-semibold text-gray-900">{fmt(total)}</span>

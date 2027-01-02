@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import PageHeroRuta from '../components/ui/PageHeroRuta';
 import useDrawerMovil from '../utils/useDrawerMovil';
 import { motion } from 'framer-motion';
@@ -9,9 +9,6 @@ import {
     PiggyBank,
     LayoutDashboard,
     Menu,
-    X,
-    LogOut,
-    ChevronDown,
     Scale,
     DollarSign,
     FileText,
@@ -20,16 +17,14 @@ import {
     ShieldCheck,
     Lightbulb,
     TrendingUp,
-    MessageSquareMore,
     Vote,
     ClipboardList,
     BarChart3,
     Grid3x3, Coins
 } from 'lucide-react';
 import { cn } from '../utils/cn';
-import { Button } from '../components/ui/Button';
-import NotificationBell from '../components/NotificationBell';
-import logo from '../assets/logo.jpg';
+import MenuLateral, { BarraMovil } from '../components/layout/MenuLateral';
+import useSolicitudesPorDecidir from '../utils/useSolicitudesPorDecidir';
 import api from '../config/api';
 import { useVisibilidad } from '../context/VisibilidadContext';
 
@@ -42,107 +37,12 @@ const USER_BOTTOM_NAV = [
     { icon: Menu, label: 'Menú', action: 'menu' },
 ];
 
-// ——— Simple sidebar link (no children) ———
-const SidebarItem = ({ icon: Icon, label, path, isActive, collapsed }) => {
-    return (
-        <Link
-            to={path}
-            className={cn(
-                "flex items-center px-3 py-2.5 rounded-lg transition-all duration-200 group mr-2 min-h-[44px]",
-                isActive
-                    ? "bg-white/15 text-white font-semibold"
-                    : "text-white/70 hover:bg-white/10 hover:text-white"
-            )}
-            title={collapsed ? label : undefined}
-        >
-            <Icon className={cn("h-5 w-5 flex-shrink-0", isActive ? "text-white" : "text-white/60 group-hover:text-white")} />
-            {!collapsed && <span className="ml-3 whitespace-normal leading-tight">{label}</span>}
-            {isActive && !collapsed && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-brand-light opacity-80" />}
-        </Link>
-    );
-};
-
-// ——— Expandable sidebar group with dynamic children ———
-const SidebarSubmenu = ({ icon: Icon, label, children, isOpen, onToggle, location, collapsed }) => {
-    const hasActiveChild = children.some(child => location.pathname === child.path.split('?')[0]);
-
-    return (
-        <div className="mr-2">
-            <button
-                onClick={onToggle}
-                className={cn(
-                    "flex items-center w-full px-3 py-2.5 rounded-lg transition-all duration-200 group text-left min-h-[44px]",
-                    hasActiveChild
-                        ? "bg-white/15 text-white font-semibold"
-                        : "text-white/70 hover:bg-white/10 hover:text-white"
-                )}
-                title={collapsed ? label : undefined}
-            >
-                <Icon className={cn("h-5 w-5 flex-shrink-0", hasActiveChild ? "text-white" : "text-white/60 group-hover:text-white")} />
-                {!collapsed && (
-                    <>
-                        <span className="ml-3 whitespace-normal leading-tight flex-1">{label}</span>
-                        <ChevronDown
-                            className={cn(
-                                "h-4 w-4 text-white/40 transition-transform duration-200 ease-in-out",
-                                isOpen && "rotate-180"
-                            )}
-                        />
-                    </>
-                )}
-            </button>
-
-            {!collapsed && (
-                <div
-                    className={cn(
-                        "transition-all duration-200 ease-in-out",
-                        isOpen ? "max-h-[70vh] opacity-100 mt-0.5 overflow-y-auto" : "max-h-0 opacity-0 overflow-hidden"
-                    )}
-                >
-                    <div className="ml-4 pl-3 border-l-2 border-white/15 space-y-0.5 py-1">
-                        {children.map(child => {
-                            const childBasePath = child.path.split('?')[0];
-                            const childQuery = child.path.includes('?') ? '?' + child.path.split('?')[1] : null;
-                            const isChildActive = childQuery
-                                ? location.pathname === childBasePath && location.search === childQuery
-                                : location.pathname === childBasePath && !location.search;
-                            const ChildIcon = child.icon;
-                            return (
-                                <Link
-                                    key={child.path}
-                                    to={child.path}
-                                    title={child.label}
-                                    className={cn(
-                                        "flex items-center px-3 py-2 rounded-lg text-sm transition-all duration-150 group min-h-[40px]",
-                                        isChildActive
-                                            ? "bg-white/15 text-white font-semibold"
-                                            : "text-white/55 hover:bg-white/10 hover:text-white"
-                                    )}
-                                >
-                                    {ChildIcon && (
-                                        <ChildIcon className={cn(
-                                            "h-4 w-4 mr-2.5 flex-shrink-0",
-                                            isChildActive ? "text-white" : "text-white/40 group-hover:text-white/80"
-                                        )} />
-                                    )}
-                                    <span className="whitespace-normal leading-tight">{child.label}</span>
-                                    {isChildActive && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-brand-light opacity-80" />}
-                                </Link>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-};
-
 const UserDashboardLayout = ({ user, onLogout }) => {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     // Cierre al navegar, bloqueo del scroll de fondo, Escape y arrastre para
     // cerrar — ver utils/useDrawerMovil.js.
     const { cerrar: cerrarDrawer, propsArrastre } = useDrawerMovil(sidebarOpen, setSidebarOpen);
-    const [openSubmenus, setOpenSubmenus] = useState({ ahorros: true, estatutos: true, prestamos: true, propuestas: true });
+    const [buscando, setBuscando] = useState(false);
     const [informesList, setInformesList] = useState([]);
     // Los que llevan SU nombre. El filtro por cédula no sobra: a un miembro de la
     // Junta el servidor le manda los informes personales de todos —los necesita
@@ -173,9 +73,7 @@ const UserDashboardLayout = ({ user, onLogout }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isJuntaMember]);
 
-    const toggleSubmenu = (key) => {
-        setOpenSubmenus(prev => ({ ...prev, [key]: !prev[key] }));
-    };
+    const porDecidir = useSolicitudesPorDecidir(isJuntaMember);
 
     const navItems = [
         // Cuando el admin navega su vista de socio, tiene un regreso directo
@@ -187,7 +85,7 @@ const UserDashboardLayout = ({ user, onLogout }) => {
         }] : []),
         {
             type: 'label',
-            label: 'FINANZAS'
+            label: 'Finanzas'
         },
         // «Nuestro Fondo»: la página del fondo de todos los socios (antes «Inteligencia
         // Financiera», con el Panel Ejecutivo unido desde el 13 dic 2026). Va antes de
@@ -262,19 +160,16 @@ const UserDashboardLayout = ({ user, onLogout }) => {
         },
         {
             type: 'label',
-            label: 'COMUNIDAD'
+            label: 'Comunidad'
         },
         // El Buzón es de todos los socios: un buzón que solo pueden abrir tres
         // personas no es un buzón. (El Reparto de Utilidades colgaba aquí como
         // beta; desde el 13 dic 2026 está en FINANZAS para todos.)
         {
-            type: 'submenu',
-            key: 'propuestas',
+            type: 'link',
             icon: Lightbulb,
-            label: 'Propuestas',
-            children: [
-                { icon: MessageSquareMore, label: 'Buzón de Propuestas', path: '/dashboard/propuestas' },
-            ]
+            label: 'Buzón de Propuestas',
+            path: '/dashboard/propuestas'
         },
         // Informes: los documentos que el fondo prepara A NOMBRE del socio —hoy,
         // el detalle de un abono a capital que le bajó las cuotas—.
@@ -306,8 +201,8 @@ const UserDashboardLayout = ({ user, onLogout }) => {
                 : [{ icon: ClipboardList, label: 'Mis informes', path: '/dashboard/mis-informes' }],
         },
         ...(isJuntaMember ? [
-            { type: 'label', label: 'JUNTA ADMINISTRATIVA' },
-            { type: 'link', icon: Vote, label: 'Aprobación de Préstamos', path: '/dashboard/junta-prestamos' },
+            { type: 'label', label: 'Junta Administrativa' },
+            { type: 'link', icon: Vote, label: 'Aprobación de Préstamos', path: '/dashboard/junta-prestamos', insignia: porDecidir, insigniaTitulo: 'por decidir' },
             // Las dos matrices de control. La Junta aprueba créditos y responde
             // por la cartera: necesita ver quién ahorra al día y quién lleva
             // cuotas en descubierto, no solo el caso que está votando.
@@ -343,160 +238,14 @@ const UserDashboardLayout = ({ user, onLogout }) => {
         }
     ];
 
-    // Abre automáticamente el submenú que contiene la ruta activa,
-    // para que el socio siempre vea dónde está dentro del menú.
-    useEffect(() => {
-        navItems.forEach(item => {
-            if (item.type !== 'submenu') return;
-            const hasActive = item.children.some(c => location.pathname === c.path.split('?')[0]);
-            if (hasActive) {
-                setOpenSubmenus(prev => (prev[item.key] ? prev : { ...prev, [item.key]: true }));
-            }
-        });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [location.pathname]);
-
-    const userInitial = user?.name?.charAt(0)?.toUpperCase() || 'S';
-    const userName = `${user?.name || 'Socio'} ${user?.surname1 || ''}`.trim();
-
     return (
         <div className="min-h-[100dvh] bg-ui-background flex relative">
-            {/* Velo del menú móvil. Montado siempre y conmutado por opacidad, no
-                por montaje: al montarlo y desmontarlo aparecía y desaparecía de
-                golpe, que es parte de lo que hacía sentir la navegación tosca.
-                `pointer-events-none` cuando está cerrado para que no intercepte
-                toques sobre la página. */}
-            <div
-                onClick={cerrarDrawer}
-                aria-hidden="true"
-                className={cn(
-                    "fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-[2px] transition-opacity duration-300 ease-out",
-                    sidebarOpen ? "opacity-100" : "opacity-0 pointer-events-none"
-                )}
-            />
-
-            {/* Sidebar — dark brand */}
-            {/* Cerrado, el panel solo estaba desplazado fuera de la pantalla: sus
-                enlaces seguían siendo alcanzables con el tabulador y los leía un
-                lector de pantalla. `invisible` los saca del orden de foco sin
-                romper la animación (a diferencia de `hidden`), y en pantalla
-                grande se fuerza `visible` porque ahí siempre está. */}
-            <aside
-                {...propsArrastre}
-                id="menu-lateral"
-                aria-label="Menú principal"
-                className={cn(
-                    "fixed lg:sticky top-0 left-0 z-50 h-[100dvh] w-64 flex flex-col lg:translate-x-0 lg:visible",
-                    "bg-brand-dark shadow-sidebar will-change-transform",
-                    // Curva propia: sale rápido y frena al final, como un panel
-                    // con inercia. `ease-in-out` repartía el tiempo por igual y
-                    // por eso se sentía plano.
-                    "transition-[transform,visibility] duration-[380ms] [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]",
-                    sidebarOpen ? "translate-x-0 visible" : "-translate-x-full invisible"
-                )}>
-                {/* Logo header */}
-                <div className="flex items-center gap-3 px-5 py-4 border-b border-white/10">
-                    <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-sm overflow-hidden flex-shrink-0">
-                        <img src={logo} alt="Credifuturo" className="w-full h-full object-contain" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <p className="text-white font-bold text-base leading-tight truncate">Credifuturo</p>
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-500/20 text-blue-200 ring-1 ring-blue-400/20 mt-0.5">
-                            SOCIO
-                        </span>
-                    </div>
-                    <button
-                        onClick={() => setSidebarOpen(false)}
-                        className="lg:hidden p-1.5 text-white/50 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
-                    >
-                        <X className="h-5 w-5" />
-                    </button>
-                </div>
-
-                {/* Navigation */}
-                <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-0.5">
-                    {navItems.map((item, idx) => {
-                        if (item.type === 'label') {
-                            return (
-                                <div key={`label-${idx}`} className={`px-3 pb-2 pt-4 ${idx === 0 ? 'pt-0' : ''}`}>
-                                    <p className="text-[10px] font-bold text-white/40 uppercase tracking-widest">{item.label}</p>
-                                </div>
-                            );
-                        }
-                        return item.type === 'submenu' ? (
-                            <SidebarSubmenu
-                                key={item.key}
-                                {...item}
-                                isOpen={openSubmenus[item.key]}
-                                onToggle={() => toggleSubmenu(item.key)}
-                                location={location}
-                                collapsed={false}
-                            />
-                        ) : (
-                            <SidebarItem
-                                key={item.path}
-                                {...item}
-                                isActive={location.pathname === item.path}
-                                collapsed={false}
-                            />
-                        );
-                    })}
-                </nav>
-
-                {/* User footer */}
-                <div className="px-4 py-4 border-t border-white/10">
-                    <div className="flex items-center gap-3 mb-3">
-                        <div className="h-9 w-9 rounded-full bg-brand-primary flex items-center justify-center font-bold text-sm text-white flex-shrink-0 overflow-hidden">
-                            {user?.profilePicture ? (
-                                <img src={user.profilePicture} alt={user.name || 'Avatar'} className="w-full h-full object-cover" />
-                            ) : userInitial}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold text-white truncate">{userName}</p>
-                            {/* Aquí solo va con qué sesión se está entrando. La
-                                cédula, el ID y la fecha de ingreso viven en la
-                                ficha de Mi Panel: repetirlos en todas las
-                                pantallas es duplicar el mismo dato. */}
-                            <p className="text-xs text-white/40 truncate">Socio</p>
-                        </div>
-                        <NotificationBell variant="sidebar" />
-                    </div>
-                    <button
-                        onClick={onLogout}
-                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors min-h-[40px]"
-                    >
-                        <LogOut className="h-4 w-4" />
-                        Cerrar Sesión
-                    </button>
-                </div>
-            </aside>
+            <MenuLateral navItems={navItems} user={user} rol="Socio" abiertosAlInicio={['ahorros', 'prestamos']}
+                abierto={sidebarOpen} onCerrar={cerrarDrawer} propsArrastre={propsArrastre} onLogout={onLogout} buscando={buscando} setBuscando={setBuscando} />
 
             {/* Main Content */}
             <main className="flex-1 min-w-0 flex flex-col min-h-[100dvh]">
-                {/* Mobile Header */}
-                <header className="sticky top-0 z-30 flex items-center h-14 bg-white border-b border-gray-200 px-4 lg:hidden shadow-mobile-header">
-                    <button
-                        onClick={() => setSidebarOpen(true)}
-                        className="p-2 -ml-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-                        aria-label="Abrir menú"
-                    >
-                        <Menu className="h-5 w-5" />
-                    </button>
-                    <div className="flex-1 flex justify-center">
-                        <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-full overflow-hidden">
-                                <img src={logo} alt="Credifuturo" className="w-full h-full object-contain" />
-                            </div>
-                            <span className="font-bold text-brand-primary text-base">Credifuturo</span>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                        <NotificationBell variant="mobile" />
-                        <div className="w-9 h-9 rounded-full bg-brand-primary flex items-center justify-center font-bold text-sm text-white flex-shrink-0">
-                            {userInitial}
-                        </div>
-                    </div>
-                </header>
+                <BarraMovil navItems={navItems} rol="Socio" onMenu={() => setSidebarOpen(true)} onBuscar={() => setBuscando(true)} />
 
                 {/* Page Content */}
                 <div className="flex-1 p-4 lg:p-8 overflow-x-hidden pb-20 lg:pb-8">

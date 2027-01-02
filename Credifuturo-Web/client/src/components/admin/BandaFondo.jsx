@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Area, AreaChart, ReferenceDot, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { AlertOctagon, AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2 } from 'lucide-react';
-import api from '../../config/api';
 import { patrimonioMensual, fmt, fmtCorto } from '../../utils/savingsSeries';
 import { COLOR_CONCEPTO, TEMA_GRAFICO, semaforoMora, variacionPct } from '../../utils/graficos';
 import { computeFundProjection } from '../../utils/fundProjection';
@@ -34,12 +33,8 @@ const Ficha = ({ etiqueta, marca, valor, pie, children, insignia }) => (
     </div>
 );
 
-export default function BandaFondo({ stats, execStats }) {
-    const [evol, setEvol] = useState(null);
-    useEffect(() => {
-        api.get('/admin/savings-evolution').then(r => setEvol(r.data)).catch(() => { /* sin historial: la ficha se queda sin mini-gráfico */ });
-    }, []);
-
+// `evol`: la respuesta de /savings-evolution (la pide la página y la comparte con PuentePatrimonio); null = sin mini-gráfico.
+export default function BandaFondo({ stats, execStats, evol }) {
     const hoy = hoyISO();
     const anio = Number(hoy.slice(0, 4));
     const mes = Number(hoy.slice(5, 7));
