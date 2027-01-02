@@ -777,6 +777,13 @@ When querying savings/payments and filtering to active clients only, pass the fi
 - `GET/PUT /settings/:key` — `AppSetting` key/value store; writing `utilidadesADistribuir` fan-outs a `Notification` to admins + the Ranking-de-Ahorro beta cohort
 - `GET /informes`, `GET /informes/:name`, `DELETE /informes/:name` — serves shared report files (`.md`/`.txt`/`.pdf`) from `Informes/` and `server/shared-informes/`; PDFs stream as `application/pdf` for the in-browser viewer, everything else as JSON; non-admins only see filenames listed in `JUNTA_INFORMES_VISIBLES`
 
+### Ventanas, textos y movimiento (2 ene 2027)
+- **Nunca `window.confirm` ni `alert`:** `const confirmar = useConfirmar()` (`context/UiContext.jsx`) y `if (!(await confirmar({ title, message, confirmLabel, variant }))) return;`. Cancelar, Escape, tocar fuera o salir de la página es «no». Una contraseña temporal va en `ClaveTemporalDialog`, que solo se cierra con sus botones.
+- Ningún texto por debajo de 10 px (las etiquetas SVG de `acomodarEtiqueta` son la excepción).
+- `hover:` solo existe en equipos con ratón (`hoverOnlyWhenSupported`): nada puede depender del hover para verse.
+- «Reducir movimiento»: `MotionConfig` en `main.jsx` y regla global en `index.css`; un scroll pedido desde JavaScript usa `utils/movimiento.js`.
+- Sin `transition-all` en piezas compartidas: nombra lo que cambia (`transition-[width]` en barras de progreso).
+
 ### Filter bars (`components/ui/BarraFiltros.jsx`)
 
 Every list, matrix and panel page puts its filters at the top in one `BarraFiltros`: a header with the count of active filters and a **Limpiar** button, then a grid whose cells are all the same width (`minmax(13rem, 1fr)`). Inside the bar, `MultiSelect`, `YearMultiSelect`, `StatusMultiSelect` and `PillSingleSelect` drop their own `width` and take `w-full h-11`; use `CampoBusqueda` and `FiltroSelect` for text and single-choice fields so heights match. Count active filters with `contarFiltros(...)` (empty arrays, empty strings and `'Todos'` don't count). Rules the pages follow (manager's request, 12 Dec 2026):
