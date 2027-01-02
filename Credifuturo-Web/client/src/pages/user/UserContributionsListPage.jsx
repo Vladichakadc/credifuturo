@@ -1,3 +1,5 @@
+import ListaMovil, { conDato } from '../../components/ui/ListaMovil';
+import { fechaCorta, hoyISO } from '../../utils/fechas';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../../config/api';
@@ -27,7 +29,7 @@ const BarTooltip = ({ active, payload, label }) => {
 };
 
 const TABLE_COLUMNS = [
-    { key: 'externalId', label: 'Id_AI', align: 'center', minWidth: '80px', highlight: true },
+    { key: 'externalId', label: 'ID', align: 'center', minWidth: '80px', highlight: true },
     { key: 'status', label: 'Estado', align: 'center', minWidth: '100px', isStatusBadge: true },
     { key: 'date', label: 'Fecha Aporte', align: 'center', minWidth: '110px', isDate: true },
     { key: 'periodo', label: 'Periodo', align: 'center', minWidth: '120px', isPeriodo: true },
@@ -51,7 +53,7 @@ const StatusBadge = ({ value }) => {
 };
 
 const CellValue = ({ column, value, row }) => {
-    if (column.isDate) return <span className="tabular-nums text-gray-700">{formatDate(value)}</span>;
+    if (column.isDate) return <span className="tabular-nums text-gray-700">{fechaCorta(value)}</span>;
     if (column.isStatusBadge) return <StatusBadge value={value} />;
     if (column.isPeriodo) {
         const mes = row?.month || '';
@@ -146,13 +148,11 @@ const UserContributionsListPage = () => {
         const ticketPromedio = data.length > 0 ? totalAmount / data.length : 0;
 
         // Fechas: primer aporte, último aporte, frecuencia
-        const fechas = data
-            .map(s => s.date ? new Date(s.date) : null)
-            .filter(d => d && !isNaN(d.getTime()))
-            .sort((a, b) => a - b);
+        // Los días se comparan como texto: un «2026-12-20» pasado por Date se corre al 19 en Colombia.
+        const fechas = data.map(s => String(s.date || '').slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
         const primerAporte = fechas[0] || null;
         const ultimoAporte = fechas[fechas.length - 1] || null;
-        const diasDesdeUltimo = ultimoAporte ? Math.floor((Date.now() - ultimoAporte.getTime()) / (1000 * 60 * 60 * 24)) : null;
+        const diasDesdeUltimo = ultimoAporte ? Math.max(0, Math.round((Date.parse(hoyISO()) - Date.parse(ultimoAporte)) / 86400000)) : null;
         const aporteMaximo = data.reduce((m, s) => Math.max(m, parseFloat(s.amount || 0)), 0);
 
         return {
@@ -162,7 +162,7 @@ const UserContributionsListPage = () => {
         };
     }, [filteredData]);
 
-    const fmtDate = (d) => d ? d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+    const fmtDate = (d) => fechaCorta(d);
 
     const handleExport = () => {
         if (filteredData.length === 0) { toast.error('No hay datos para exportar.'); return; }
@@ -278,7 +278,23 @@ const UserContributionsListPage = () => {
                 const paginated = enriched.slice(startIdx, startIdx + ITEMS_PER_PAGE);
                 return (
                     <Card className="overflow-hidden border border-gray-100 shadow-sm">
-                        <div className="table-container max-h-[70vh] overflow-y-auto">
+                        <div className="p-2 md:hidden print:hidden">
+                            <ListaMovil
+                                etiqueta="Mis aportes"
+                                filas={paginated}
+                                aTarjeta={(item) => ({
+                                    titulo: `Aporte ${item.year || ''}`.trim(),
+                                    subtitulo: item.externalId || '—',
+                                    valor: pesos(parseFloat(item.amount || 0)),
+                                    nota: `pagado ${fechaCorta(item.date)}`,
+                                    insignia: <StatusBadge value={item.status} />,
+                                    mas: TABLE_COLUMNS.filter((c) => ['banco', 'numeroTransaccion', 'origen'].includes(c.key) && conDato(item[c.key]))
+                                        .map((c) => ({ etiqueta: c.label, valor: item[c.key] })),
+                                })}
+                            />
+                            <p className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">Total: {pesos(total)} · {enriched.length} aporte(s)</p>
+                        </div>
+                        <div className="table-container hidden max-h-[70vh] overflow-y-auto md:block print:block">
                             <table className="premium-table">
                                 <thead>
                                     <tr className="bg-emerald-700 text-white">

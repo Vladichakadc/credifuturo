@@ -1,4 +1,5 @@
 // Las ventanas de detalle de «Gestión de Ahorros»: quién debe su ahorro y qué recargos se cobraron.
+import { fechaCorta } from '../../utils/fechas';
 import { AlertTriangle, DollarSign, Users, X } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { pesos } from '../../utils/pesos';
@@ -125,7 +126,7 @@ export const PenaltyModal = ({ details, onClose, nota = 'Registros con penalizac
                                     </td>
                                     <td className="px-6 py-4 text-center">
                                         <div className="text-xs font-bold text-gray-700">{item.mes}</div>
-                                        <div className="text-[10px] text-gray-400 font-mono">{item.fecha}</div>
+                                        <div className="text-[10px] text-gray-400 ">{fechaCorta(item.fecha)}</div>
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="font-bold text-amber-600">

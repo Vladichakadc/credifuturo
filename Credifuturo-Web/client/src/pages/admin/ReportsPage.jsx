@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect } from 'react';
 import api from '../../config/api';
@@ -667,7 +668,7 @@ const ReportsPage = () => {
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center gap-2">
                                                 <p className={`text-sm font-semibold ${isLatest ? 'text-emerald-800' : 'text-gray-800'}`}>
-                                                    {dayName.charAt(0).toUpperCase() + dayName.slice(1)}, {bk.date}
+                                                    {dayName.charAt(0).toUpperCase() + dayName.slice(1)}, {fechaCorta(bk.date)}
                                                 </p>
                                                 {isLatest && (
                                                     <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-md">Más reciente</span>

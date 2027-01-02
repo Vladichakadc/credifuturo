@@ -26,7 +26,7 @@ import {
 } from 'recharts';
 import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TooltipGrafico, TablaDeDatos } from '../../components/charts/ChartKit';
 import { COLOR_MARCA, COLOR_CONCEPTO, TEMA_GRAFICO, ticksBonitos } from '../../utils/graficos';
-import { hoyISO } from '../../utils/fechas';
+import { hoyISO, fechaCorta } from '../../utils/fechas';
 import {
     MESES_NOMBRE, netoDeAhorro, periodoDeAhorro, filtrarAhorros, crecimientoMismoTramo, tendenciaMensualSocio,
     aniosDeAhorros, resumenAhorros,
@@ -140,21 +140,38 @@ const SocioSelect = ({ clients, selectedSocio, onSelect }) => {
 const fmtCur = (v) => pesosOGuion(parseFloat(v));
 const fmtVal = (v) => (v === null || v === undefined || v === '') ? <span className="text-gray-300 text-xs italic">—</span> : v;
 
+// Un enlace directo a la ruta llegaba sin la sesión y el servidor lo rechazaba: se pide con el cliente de la API.
+const bajarSoporteAhorro = async (row) => {
+    try {
+        const res = await api.get(`/admin/savings/${row.id}/soporte`, { responseType: 'blob' });
+        const url = window.URL.createObjectURL(new Blob([res.data]));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = row.soporte?.name || 'soporte';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+    } catch (err) {
+        console.error('No se pudo descargar el soporte:', err);
+    }
+};
+
 const SAVINGS_COLS = [
-    { key: 'externalId',         label: 'Id_VM',                  minW: 100 },
+    { key: 'externalId',         label: 'ID',                  minW: 100 },
     { key: 'status',             label: 'Estado',                 minW: 110 },
-    { key: 'date',               label: 'Fecha Pago',             minW: 120 },
-    { key: 'year',               label: 'Año pago',               minW: 80  },
-    { key: 'month',              label: 'Mes pago',               minW: 110 },
-    { key: 'penalizacion',       label: 'Penalización',           minW: 110 },
-    { key: 'diasPenalizacion',   label: 'Días Penalización',      minW: 110 },
-    { key: 'amount',             label: 'Valor Mensual',          minW: 130, isCur: true },
-    { key: 'valorAPenalizar',    label: 'Valor a Penalizar',      minW: 130, isCur: true },
-    { key: 'valorAhorrado',      label: 'Valor Ahorrado',         minW: 130, isCur: true },
+    { key: 'date',               label: 'Fecha de pago',             minW: 120 },
+    { key: 'year',               label: 'Año de pago',               minW: 80  },
+    { key: 'month',              label: 'Mes de pago',               minW: 110 },
+    { key: 'penalizacion',       label: 'Con recargo',           minW: 110 },
+    { key: 'diasPenalizacion',   label: 'Días de retraso',      minW: 110 },
+    { key: 'amount',             label: 'Valor pagado',          minW: 130, isCur: true },
+    { key: 'valorAPenalizar',    label: 'Recargo',      minW: 130, isCur: true },
+    { key: 'valorAhorrado',      label: 'Ahorrado (neto)',         minW: 130, isCur: true },
     { key: 'banco',              label: 'Banco',                  minW: 140 },
     { key: 'numeroTransaccion',  label: '# Transacción',          minW: 140 },
-    { key: 'origen',             label: 'Desde Cuenta Ahorros',   minW: 180 },
-    { key: 'type',               label: 'Tipo de Ahorro',         minW: 130 },
+    { key: 'origen',             label: 'Cuenta de origen',   minW: 180 },
+    { key: 'type',               label: 'Tipo',         minW: 130 },
     { key: 'observaciones',      label: 'Observaciones',          minW: 200 },
     { key: 'soporte',            label: 'Soporte',                minW: 100 },
 ];
@@ -186,7 +203,7 @@ const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg, sinTitulo =
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="min-w-0">
                                         <p className="flex items-center gap-1.5 text-xs font-bold text-gray-800"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: c.color }} aria-hidden="true" />{c.etiqueta}</p>
-                                        <p className="mt-0.5 text-[11px] text-gray-500">{row.externalId || '—'} · {row.date || '—'}</p>
+                                        <p className="mt-0.5 text-[11px] text-gray-500">{row.externalId || '—'} · {fechaCorta(row.date)}</p>
                                     </div>
                                     <p className={`shrink-0 text-sm font-black tabular-nums ${n < 0 ? 'text-red-600' : 'text-gray-900'}`}>{pesos(n)}</p>
                                 </div>
@@ -219,12 +236,12 @@ const SavingsDetail = ({ title, icon: Icon, data, loading, emptyMsg, sinTitulo =
                                             {col.isCur ? <span className="font-medium text-gray-800 tabular-nums">{fmtCur(row[col.key])}</span> : 
                                              col.key === 'soporte' ? (
                                                  row.soporte ? (
-                                                     <a href={`${api.defaults.baseURL}/admin/savings/${row.id}/soporte`} target="_blank" rel="noreferrer" title={`Descargar soporte`} className="inline-flex items-center gap-1 text-brand-primary hover:text-brand-dark transition-colors font-medium tooltip-trigger">
-                                                         <Download className="h-4 w-4" /> Ver
-                                                     </a>
+                                                     <button type="button" onClick={() => bajarSoporteAhorro(row)} title={`Descargar ${row.soporte.name || 'soporte'}`} className="inline-flex items-center gap-1 text-brand-primary hover:text-brand-dark transition-colors font-medium tooltip-trigger">
+                                                         <Download className="h-4 w-4" /> Descargar
+                                                     </button>
                                                  ) : <span className="text-gray-300 italic text-xs">—</span>
                                              ) :
-                                             col.key === 'externalId' || col.key === 'clientCustomerId' ? <span className="font-semibold text-brand-primary">{fmtVal(row[col.key])}</span> : col.key === 'status' ? <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${row[col.key] === 'Abono' ? 'bg-green-100 text-green-700' : row[col.key] === 'Distribucion Intereses Ahorros Mensuales' ? 'bg-brand-primary/20 text-brand-dark' : row[col.key] === 'Aporte Anual' ? 'bg-cyan-100 text-cyan-800' : row[col.key] === 'Descuento Total Anual Penalizacion' ? 'bg-amber-200 text-amber-900' : (row[col.key]?.trim() === 'Devolucion Total Intereses Ahorros Mensuales' || row[col.key]?.includes('Devolucion Total Intereses')) ? 'bg-purple-200 text-purple-900' : 'bg-amber-100 text-amber-700'}`}>{row[col.key] || '—'}</span> : <span className="text-gray-700">{fmtVal(row[col.key])}</span>}
+                                             col.key === 'externalId' || col.key === 'clientCustomerId' ? <span className="font-semibold text-brand-primary">{fmtVal(row[col.key])}</span> : col.key === 'status' ? <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${row[col.key] === 'Abono' ? 'bg-green-100 text-green-700' : row[col.key] === 'Distribucion Intereses Ahorros Mensuales' ? 'bg-brand-primary/20 text-brand-dark' : row[col.key] === 'Aporte Anual' ? 'bg-cyan-100 text-cyan-800' : row[col.key] === 'Descuento Total Anual Penalizacion' ? 'bg-amber-200 text-amber-900' : (row[col.key]?.trim() === 'Devolucion Total Intereses Ahorros Mensuales' || row[col.key]?.includes('Devolucion Total Intereses')) ? 'bg-purple-200 text-purple-900' : 'bg-amber-100 text-amber-700'}`}>{row[col.key] || '—'}</span> : <span className="text-gray-700">{col.key === 'date' ? fechaCorta(row.date) : fmtVal(row[col.key])}</span>}
                                         </td>
                                     ))}
                                 </tr>
@@ -756,7 +773,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                     options={conceptosDisponibles} />
                 <MultiSelect label="Movimiento" icon={ArrowLeftRight} selected={selectedSentidos} onChange={setSelectedSentidos}
                     options={SENTIDOS.map(x => ({ value: x.id, label: x.etiqueta }))} />
-                <CampoBusqueda value={busqueda} onChange={setBusqueda} label="Buscar movimiento" placeholder="Id_VM, # transacción o banco…" />
+                <CampoBusqueda value={busqueda} onChange={setBusqueda} label="Buscar movimiento" placeholder="ID, # transacción o banco…" />
             </BarraFiltros>
 
             {!selectedSocio ? (
@@ -894,7 +911,7 @@ const SavingsSummaryPage = ({ socioId = null, onSocioChange = null, mio = false 
                                                                 'bg-amber-100 text-amber-700'
                                                             }`}>{loan.estado || '—'}</span>
                                                         </td>
-                                                        <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{loan.fechaPrestamo || loan.fechaDesembolso || loan.date || '—'}</td>
+                                                        <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{fechaCorta(loan.fechaPrestamo || loan.fechaDesembolso || loan.date)}</td>
                                                         <td className="px-3 py-2.5 whitespace-nowrap text-gray-600 font-mono">{loan.anioDesembolso || '—'}</td>
                                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-gray-800 tabular-nums">
                                                             {loan.valorPrestado ? `${pesos(loan.valorPrestado)}` : '—'}

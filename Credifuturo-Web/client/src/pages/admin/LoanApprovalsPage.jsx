@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -18,7 +19,7 @@ import { pesos } from '../../utils/pesos';
 import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 
 const fmt = pesos;
-const fmtFecha = (d) => d ? new Date(d).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const fmtFecha = (d) => fechaCorta(d);
 
 const ESTADO_BADGE = {
     approved: { label: 'Aprobada', className: 'bg-emerald-100 text-emerald-700' },

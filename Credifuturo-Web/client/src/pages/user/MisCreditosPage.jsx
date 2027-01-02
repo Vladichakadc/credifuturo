@@ -16,7 +16,7 @@ import AmortizacionCredito from '../../components/user/AmortizacionCredito';
 import CalendarioPagos from '../../components/user/CalendarioPagos';
 import EstadoPrestamosSection from '../../components/EstadoPrestamosSection';
 import { pesos } from '../../utils/pesos';
-import { hoyISO } from '../../utils/fechas';
+import { hoyISO, fechaCorta } from '../../utils/fechas';
 import { COLOR_CONCEPTO, COLOR_MARCA } from '../../utils/graficos';
 import { Medidor } from '../../components/charts/ChartKit';
 import MultiSelect from '../../components/ui/MultiSelect';
@@ -313,7 +313,7 @@ const MisCreditosPage = () => {
                                     valor={r.proxima ? pesos(r.proxima.valor) : '—'}
                                     acento={r.proxima && r.proxima.dias < 0 ? 'text-red-700' : 'text-gray-900'}
                                     sub={r.proxima
-                                        ? `${formatDate(r.proxima.fecha)} · ${textoDias(r.proxima.dias)} · préstamo ${r.proxima.idVm}`
+                                        ? `${fechaCorta(r.proxima.fecha)} · ${textoDias(r.proxima.dias)} · préstamo ${r.proxima.idVm}`
                                         : 'No tienes cuotas por pagar.'} />
                             </motion.div>
                             <motion.div variants={variantesItem}>
@@ -370,7 +370,7 @@ const MisCreditosPage = () => {
                                         <div className="flex items-start justify-between gap-2">
                                             <div>
                                                 <p className="text-sm font-black text-emerald-900">Préstamo {f.idVm || '—'}</p>
-                                                <p className="text-[11px] text-gray-500">Desembolso {formatDate(f.fechaPrestamo)} · {pesos(f.prestado)}</p>
+                                                <p className="text-[11px] text-gray-500">Desembolso {fechaCorta(f.fechaPrestamo)} · {pesos(f.prestado)}</p>
                                             </div>
                                             <EstadoPrestamo value={f.estado} />
                                         </div>
@@ -393,14 +393,14 @@ const MisCreditosPage = () => {
                                                 <dd className="font-semibold text-gray-900 tabular-nums">{pesos(f.interesesPagados)}</dd>
                                             </div>
                                             <div><dt className="text-gray-500">Tasa</dt><dd className="font-semibold text-gray-900 tabular-nums">{f.tasaMensual > 0 ? `${(f.tasaMensual * 100).toFixed(2).replace('.', ',')} % m.v.` : '—'}</dd></div>
-                                            <div><dt className="text-gray-500">Última cuota</dt><dd className="font-semibold text-gray-900 tabular-nums">{f.fechaFin ? formatDate(f.fechaFin) : '—'}</dd></div>
+                                            <div><dt className="text-gray-500">Última cuota</dt><dd className="font-semibold text-gray-900 tabular-nums">{f.fechaFin ? fechaCorta(f.fechaFin) : '—'}</dd></div>
                                         </dl>
                                         {f.vivo && f.proxima && (
                                             <p className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs ${f.vencido.n > 0 ? 'bg-red-50 text-red-800' : 'bg-gray-50 text-gray-700'}`}>
                                                 {f.vencido.n > 0 ? <AlertTriangle className="h-3.5 w-3.5 text-red-600" aria-hidden="true" /> : <CalendarClock className="h-3.5 w-3.5 text-gray-500" aria-hidden="true" />}
                                                 {f.vencido.n > 0
                                                     ? `Vencido: ${pesos(f.vencido.monto)} en ${f.vencido.n} cuota${f.vencido.n !== 1 ? 's' : ''}`
-                                                    : `Próxima: ${pesos(f.proxima.valor)} el ${formatDate(f.proxima.fecha)}`}
+                                                    : `Próxima: ${pesos(f.proxima.valor)} el ${fechaCorta(f.proxima.fecha)}`}
                                             </p>
                                         )}
                                         {f.estimado && <p className="text-[11px] text-amber-800">Aún no tiene cuotas cargadas: el saldo se cuenta por lo prestado.</p>}

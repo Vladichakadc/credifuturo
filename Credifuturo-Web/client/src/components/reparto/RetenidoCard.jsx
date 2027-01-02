@@ -1,13 +1,8 @@
+import { fechaCorta } from '../../utils/fechas';
 import React, { useEffect, useState } from 'react';
 import { Archive, Loader2, AlertTriangle } from 'lucide-react';
 import api from '../../config/api';
 import { fmt } from '../../utils/savingsSeries';
-const MESES = ['', 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const fechaCorta = (iso) => {
-    if (!iso) return '';
-    const [a, m, d] = String(iso).slice(0, 10).split('-');
-    return `${Number(d)} ${MESES[Number(m)] || ''} ${a}`;
-};
 const reglaEnTexto = (f) => {
     const cuanto = f.tipo === 'porcentaje' ? `${String(Number(f.valor)).replace('.', ',')}%` : fmt(f.valor);
     return f.alcance === 'porSocio' ? `${cuanto} de cada socio` : `${cuanto} de la ganancia`;

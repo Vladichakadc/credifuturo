@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import React, { useMemo, useState } from 'react';
 import { Calculator, ArrowRight, Info } from 'lucide-react';
 import { pesoDeFecha } from '../../utils/reparto';
@@ -109,7 +110,7 @@ export default function SimuladorAbono({ yo, fondo, periodo, monto }) {
                         <div className="flex items-start gap-2.5 bg-blue-50 border border-blue-100 rounded-xl p-3">
                             <Info className="h-4 w-4 text-blue-500 flex-shrink-0 mt-0.5" />
                             <p className="text-xs text-blue-900 leading-snug">
-                                Abonando el <strong>{sim.fecha}</strong> ese dinero trabaja{' '}
+                                Abonando el <strong>{fechaCorta(sim.fecha)}</strong> ese dinero trabaja{' '}
                                 <strong>{sim.dias} de los {periodo.dias} días</strong> del año, así que pesa un{' '}
                                 <strong>{Math.round(sim.peso * 100)}%</strong>: de tus {fmt(sim.valor)} cuentan{' '}
                                 <strong>{fmt(sim.extra)}</strong>.{' '}

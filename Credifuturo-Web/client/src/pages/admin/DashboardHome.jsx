@@ -34,7 +34,7 @@ import { useVisibilidad } from '../../context/VisibilidadContext';
 import { notifyUpdate } from '../../utils/sync';
 import { pesos, miles } from '../../utils/pesos';
 import { computeFundProjection } from '../../utils/fundProjection';
-import { hoyISO } from '../../utils/fechas';
+import { hoyISO, fechaCorta } from '../../utils/fechas';
 import { DIA_LIMITE_AHORRO } from '../../utils/miCuenta';
 import { notaDisponible } from '../../utils/disponible';
 import { TEMAS_FONDO, estadoAhorroMes, indicadoresFondo, pct, textoPct } from '../../utils/nuestroFondo';
@@ -321,7 +321,7 @@ const MoraEPModal = ({ details, onClose }) => {
                                     </td>
                                     <td className="px-6 py-4 text-center">
                                         <div className="text-xs font-bold text-gray-700">{item.mes}</div>
-                                        <div className="text-[10px] text-gray-400 font-mono">{item.fecha}</div>
+                                        <div className="text-[10px] text-gray-400 ">{fechaCorta(item.fecha)}</div>
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="font-bold text-red-600">
@@ -392,7 +392,7 @@ const PenaltyModal = ({ details, onClose }) => {
                                     </td>
                                     <td className="px-6 py-4 text-center">
                                         <div className="text-xs font-bold text-gray-700">{item.mes}</div>
-                                        <div className="text-[10px] text-gray-400 font-mono">{item.fecha}</div>
+                                        <div className="text-[10px] text-gray-400 ">{fechaCorta(item.fecha)}</div>
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         <div className="font-bold text-amber-600">
@@ -1146,7 +1146,7 @@ const DashboardHome = () => {
                             <span className={`h-2 w-2 rounded-full ${loading ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400 animate-pulse'}`} />
                             <span className="text-xs font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-md">
                                 {loading ? 'Actualizando...' : lastUpdated
-                                    ? `Actualizado: ${lastUpdated.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${lastUpdated.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+                                    ? `Actualizado: ${fechaCorta(lastUpdated)}, ${lastUpdated.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`
                                     : 'En vivo'}
                             </span>
                         </span>

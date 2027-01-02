@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { AlertTriangle, CalendarClock, CheckCircle2, Loader2, X } from 'lucide-react';
 import api from '../../config/api';
 import { pesos } from '../../utils/pesos';
-import { hoyISO } from '../../utils/fechas';
+import { hoyISO, fechaCorta } from '../../utils/fechas';
 import { COLOR_CONCEPTO, COLOR_MARCA, TEMA_GRAFICO, ticksBonitos } from '../../utils/graficos';
 import { filasDeCuotas, resumenDeCuotas } from '../../utils/cuotasPrestamo';
 import { PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
@@ -35,11 +35,6 @@ const BADGE = {
     Mora: { texto: 'En mora', clase: 'bg-red-100 text-red-800' },
     Abono: { texto: 'Abono', clase: 'bg-amber-100 text-amber-800' },
     Proyectada: { texto: 'Proyectada', clase: 'bg-sky-50 text-sky-800' },
-};
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const fechaCorta = (iso) => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
-    return m ? `${Number(m[3])} ${MESES[Number(m[2]) - 1]} ${m[1]}` : '—';
 };
 
 const TooltipCuota = ({ active, payload }) => {

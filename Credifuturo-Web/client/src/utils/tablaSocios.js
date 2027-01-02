@@ -28,7 +28,7 @@ export const SIN_DATO = 'Sin dato';
 
 /** Lo que se marca como «por revisar». Cada fila puede tener varios. */
 export const REVISIONES = [
-    { value: 'cedula', label: 'Cédula o Customer ID' },
+    { value: 'cedula', label: 'Cédula o ID' },
     { value: 'repetido', label: 'Cédula o código repetido' },
     { value: 'nombre', label: 'Nombre o apellidos' },
     { value: 'correo', label: 'Correo' },
@@ -146,7 +146,7 @@ export function filasTabla(clientes = [], opciones = {}) {
             f.revisar.push({ tipo: 'repetido', campo: 'cedula', mensaje: `La cédula ${f.cedula} está en ${cedulas.get(f.cedula)} socios.` });
         }
         if (f.customerId && codigos.get(f.customerId) > 1) {
-            f.revisar.push({ tipo: 'repetido', campo: 'customerId', mensaje: `El Customer ID ${f.customerId} está en ${codigos.get(f.customerId)} socios.` });
+            f.revisar.push({ tipo: 'repetido', campo: 'customerId', mensaje: `El ID ${f.customerId} está en ${codigos.get(f.customerId)} socios.` });
         }
     });
     return filas;

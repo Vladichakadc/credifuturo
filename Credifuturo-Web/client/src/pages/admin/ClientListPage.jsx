@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -16,7 +17,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import MultiSelect from '../../components/ui/MultiSelect';
 import KpiCard from '../../components/ui/KpiCard';
 import BarraFiltros, { CampoBusqueda } from '../../components/ui/BarraFiltros';
-import { exportToExcel, formatDate } from '../../utils/excelUtils';
+import { exportToExcel } from '../../utils/excelUtils';
 import { useSortTable, SortIcon } from '../../utils/useSortTable';
 import { cn } from '../../utils/cn';
 import {
@@ -133,7 +134,7 @@ const COLUMNAS = [
     { key: 'ciudad', label: 'Ciudad', align: 'left', minWidth: '110px' },
     { key: 'generoTexto', label: 'Género', align: 'left', minWidth: '100px' },
     { key: 'cargo', label: 'Cargo', align: 'left', minWidth: '120px' },
-    { key: 'fechaIngreso', label: 'Ingreso', align: 'center', minWidth: '105px', render: (f) => <span className="tabular-nums text-gray-700">{f.fechaIngreso ? formatDate(f.fechaIngreso) : '—'}</span> },
+    { key: 'fechaIngreso', label: 'Ingreso', align: 'center', minWidth: '105px', render: (f) => <span className="tabular-nums text-gray-700">{f.fechaIngreso ? fechaCorta(f.fechaIngreso) : '—'}</span> },
     { key: 'tasaPerfil', label: '% Préstamos', align: 'center', minWidth: '125px', render: (f) => <TasaCelda fila={f} /> },
     { key: 'nRevisar', label: 'Datos', align: 'center', minWidth: '130px' },
 ];
@@ -141,7 +142,7 @@ const COLUMNAS_EXTRA = [
     { key: 'email', label: 'Correo', align: 'left', minWidth: '200px' },
     { key: 'referido', label: 'Referido', align: 'left', minWidth: '130px' },
     { key: 'pais', label: 'País', align: 'left', minWidth: '100px' },
-    { key: 'fechaBaja', label: 'Baja', align: 'center', minWidth: '105px', render: (f) => <span className="tabular-nums text-gray-700">{f.fechaBaja ? formatDate(f.fechaBaja) : '—'}</span> },
+    { key: 'fechaBaja', label: 'Baja', align: 'center', minWidth: '105px', render: (f) => <span className="tabular-nums text-gray-700">{f.fechaBaja ? fechaCorta(f.fechaBaja) : '—'}</span> },
 ];
 
 // ——— Menú de acciones por fila (Ver / Editar / Desactivar-Reactivar) ———
@@ -616,7 +617,7 @@ const ClientListPage = () => {
                 <KpiCard
                     title="Fundadores" icon={Award} color="text-amber-600"
                     value={`${r.fundadores}`} numero={r.fundadores} formato={(n) => `${Math.round(n)}`}
-                    description="Ingresaron hasta el 31-12-2024"
+                    description="Ingresaron hasta el 31 dic 2024"
                     onClick={() => alternarFiltro('fundador', 'Fundador')} active={filtros.fundador.includes('Fundador')}
                 />
                 <KpiCard

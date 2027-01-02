@@ -1,3 +1,4 @@
+import { fechaCorta } from '../../utils/fechas';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import MultiSelect from '../../components/ui/MultiSelect';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -53,12 +54,7 @@ const FAMILIAS = ['LOGIN_FAIL', 'PASSWORD', 'ALERT_RATE_LIMIT'];
 const esDeTipo = (evento, tipos) => !tipos.length
     || tipos.some((t) => (FAMILIAS.includes(t) ? evento.startsWith(t) : evento === t));
 
-const formatFecha = (ts) => {
-    if (!ts) return '—';
-    return new Date(ts).toLocaleDateString('es-CO', {
-        timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit'
-    });
-};
+const formatFecha = (ts) => fechaCorta(ts ? new Date(ts) : null);
 
 const formatHora = (ts) => {
     if (!ts) return '—';

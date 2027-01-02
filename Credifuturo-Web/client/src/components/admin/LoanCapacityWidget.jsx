@@ -241,9 +241,9 @@ const LoanCapacityWidget = ({ analysis, loading }) => {
                                     <tr className="bg-gray-100 text-gray-700 uppercase text-xs font-bold">
                                         {[
                                             { key: 'idVm',                 label: 'ID',               cls: 'text-left' },
-                                            { key: 'valorPrestado',        label: 'Val. Prestado',    cls: 'text-right' },
+                                            { key: 'valorPrestado',        label: 'Prestado',    cls: 'text-right' },
                                             { key: 'saldoPendiente',       label: 'Saldo Pendiente',  cls: 'text-right' },
-                                            { key: 'valorCuotasPendientes',label: 'Val. Cuotas Pend.',cls: 'text-right' },
+                                            { key: 'valorCuotasPendientes',label: 'Cuotas pendientes',cls: 'text-right' },
                                             { key: 'cuotasPendientesCount',label: 'Cuotas',           cls: 'text-center' },
                                             { key: 'interesMensual',       label: 'Interés',          cls: 'text-center' },
                                             { key: 'enMoraEP',             label: 'Estado',           cls: 'text-center' },
@@ -313,7 +313,7 @@ const LoanCapacityWidget = ({ analysis, loading }) => {
                             </table>
                         </div>
                         <p className="text-[11px] text-gray-600 mt-1.5 italic">
-                            * Saldo Pendiente = balance real (saldo inicial próxima cuota). Val. Cuotas Pend. = suma cuotas × intereses por pagar.
+                            * Saldo Pendiente = balance real (saldo inicial próxima cuota). Cuotas pendientes = suma cuotas × intereses por pagar.
                         </p>
                     </div>
                 )}

@@ -14,10 +14,13 @@ const MONTH_NAMES_ES = {
 const MONTH_LABELS_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const capitalizeMonth = (m) => m ? m.trim().charAt(0).toUpperCase() + m.trim().slice(1).toLowerCase() : '';
 
-// Helper to display dates in DD-MM-YYYY regardless of stored format.
+// «10 feb 2027» desde cualquiera de los formatos guardados.
+const displayFecha = (dateStr, mesPago) => fechaCorta(normalizarFecha(dateStr, mesPago));
+
+// Devuelve DD-MM-YYYY regardless of stored format.
 // Uses mesPago as the source of truth to detect if day and month are swapped in DB.
 // Handles: YYYY-MM-DD (standard), YYYY-DD-MM (imported/swapped), DD-MM-YYYY, or just a day number.
-const displayFecha = (dateStr, mesPago) => {
+const normalizarFecha = (dateStr, mesPago) => {
     if (!dateStr) return '—';
     const s = String(dateStr).trim();
     const parts = s.split('-');
@@ -83,7 +86,7 @@ import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import StatusMultiSelect from '../../components/admin/StatusMultiSelect';
 import { notifyUpdate } from '../../utils/sync';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
-import { hoyISO } from '../../utils/fechas';
+import { hoyISO, fechaCorta } from '../../utils/fechas';
 import { recargoCuota, repartirPagoConRecargo, RECARGO_DIARIO_PRESTAMO } from '../../utils/moraPrestamo';
 import { cn } from '../../utils/cn';
 import KpiCard from '../../components/ui/KpiCard';
@@ -270,7 +273,7 @@ const MoraDetailModal = ({ isOpen, onClose, items }) => {
                                                 {item.name}
                                             </div>
                                             <div className="text-[10px] text-gray-400">
-                                                Venció: {formatDate(item.fecha)} ({item.idVm})
+                                                Venció: {fechaCorta(item.fecha)} ({item.idVm})
                                             </div>
                                         </td>
                                         <td className="p-4 text-center">
@@ -333,7 +336,7 @@ const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcand
                                     <div>
                                         <div className="font-semibold text-gray-900">{it.socio}</div>
                                         <div className="text-[11px] text-gray-400">
-                                            {it.idVm} · {it.politica === 'manual' ? `anotado a mano el ${formatDate(it.fecha)}` : `recalculado el ${formatDate(it.fecha)}`}
+                                            {it.idVm} · {it.politica === 'manual' ? `anotado a mano el ${fechaCorta(it.fecha)}` : `recalculado el ${fechaCorta(it.fecha)}`}
                                         </div>
                                         {it.motivo && <div className="text-[11px] text-gray-500">{it.motivo}</div>}
                                     </div>
@@ -357,7 +360,7 @@ const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcand
                             <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">Ya devueltos</p>
                             {devueltos.map((it) => (
                                 <p key={it.registroId} className="text-xs text-gray-500">
-                                    {it.socio} ({it.idVm}) — {formatCurrency(it.valor)} · devuelto el {formatDate(it.devueltoEl)}
+                                    {it.socio} ({it.idVm}) — {formatCurrency(it.valor)} · devuelto el {fechaCorta(it.devueltoEl)}
                                     {it.ahorroId ? ` · pasó a su ahorro (${it.ahorroId})` : ''}
                                 </p>
                             ))}
@@ -369,7 +372,7 @@ const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcand
                         <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Anotar un saldo a favor a mano</p>
                         <div className="flex flex-wrap gap-2">
                             <input
-                                aria-label="Préstamo (Id_VM)"
+                                aria-label="Préstamo"
                                 placeholder="SOL19"
                                 value={nuevo.idVm}
                                 onChange={(e) => setNuevo((n) => ({ ...n, idVm: e.target.value }))}
@@ -421,8 +424,8 @@ const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcand
 // ────────────────────────────────────────────────────────────────────────────
 
 const TABLE_COLUMNS = [
-    { key: 'externalId', label: 'Id_EP', align: 'center', minWidth: '90px', highlight: true },
-    { key: 'idVm', label: 'Id_VM', align: 'center', minWidth: '100px', highlight: true },
+    { key: 'externalId', label: 'ID', align: 'center', minWidth: '90px', highlight: true },
+    { key: 'idVm', label: 'Préstamo', align: 'center', minWidth: '100px', highlight: true },
     { key: 'clientCustomerId', label: 'ID socio', align: 'center', minWidth: '110px', highlight: true },
     { key: 'clientName', label: 'Socio', align: 'left', minWidth: '180px' },
     { key: 'clientCedula', label: 'Cédula', align: 'left', minWidth: '120px' },
@@ -430,19 +433,19 @@ const TABLE_COLUMNS = [
     { key: 'saldoInicial', label: 'Saldo Inicial', align: 'right', minWidth: '130px', isCurrency: true },
     { key: 'itemQuantity', label: 'N° Cuota', align: 'center', minWidth: '100px', isCuotaNum: true },
     { key: 'interesMensual', label: 'Interés Mensual', align: 'center', minWidth: '120px', isPercent: true },
-    { key: 'valorInteresesAmortizados', label: 'Val. Intereses', align: 'right', minWidth: '130px', isCurrency: true },
-    { key: 'fechaPagoMax', label: 'Fecha Pago Max', align: 'center', minWidth: '130px', isDate: true },
-    { key: 'mesPago', label: 'Mes Pago', align: 'center', minWidth: '110px' },
-    { key: 'valorCuotaVariable', label: 'Cuota Variable', align: 'right', minWidth: '130px', isCurrency: true },
+    { key: 'valorInteresesAmortizados', label: 'Intereses', align: 'right', minWidth: '130px', isCurrency: true },
+    { key: 'fechaPagoMax', label: 'Vence', align: 'center', minWidth: '130px', isDate: true },
+    { key: 'mesPago', label: 'Mes de pago', align: 'center', minWidth: '110px' },
+    { key: 'valorCuotaVariable', label: 'Valor de la cuota', align: 'right', minWidth: '130px', isCurrency: true },
     // Lo que el socio pagó de verdad. Faltaba: la lista solo mostraba lo que se
     // DEBÍA, así que un pago por encima de la cuota era invisible aquí.
     { key: 'valorCuotaPago', label: 'Valor Pagado', align: 'right', minWidth: '130px', isPagado: true },
-    { key: 'estado', label: 'Estado Pago', align: 'center', minWidth: '110px', isEstadoBadge: true },
+    { key: 'estado', label: 'Estado de la cuota', align: 'center', minWidth: '110px', isEstadoBadge: true },
     { key: 'saldoFinal', label: 'Saldo Final', align: 'right', minWidth: '120px', isCurrency: true },
     { key: 'estadoPrestamo', label: 'Estado Préstamo', align: 'center', minWidth: '140px', isLoanBadge: true },
     { key: 'banco', label: 'Banco', align: 'left', minWidth: '140px' },
     { key: 'numeroTransaccion', label: '# Transacción', align: 'left', minWidth: '140px' },
-    { key: 'cuentaAhorros', label: 'Cuenta Ahorros', align: 'left', minWidth: '140px' },
+    { key: 'cuentaAhorros', label: 'Cuenta de ahorros', align: 'left', minWidth: '140px' },
     { key: 'observaciones', label: 'Observaciones', align: 'left', minWidth: '280px' },
     { key: 'soporte', label: 'Soporte', align: 'center', minWidth: '80px', isSoporteButton: true },
 ];
@@ -1854,7 +1857,7 @@ const PaymentsListPage = () => {
                     labelPrefix="Mes Pago"
                     icon={Calendar}
                 />
-                <MultiSelect label="Id_VM" icon={Search} searchable selected={filterIdVm} onChange={setFilterIdVm}
+                <MultiSelect label="Préstamo" icon={Search} searchable selected={filterIdVm} onChange={setFilterIdVm}
                     options={idVmOptions.map(v => ({ value: v, label: v }))} />
                 {/* La situación también la ponen las tarjetas de cuotas y el anillo; aquí se ve y se cambia siempre. */}
                 <MultiSelect
@@ -2447,7 +2450,7 @@ const PaymentsListPage = () => {
                                     const hayPosterior = historialAbonos.some(o => o.idVm === a.idVm && !o.revertidoEn && o.id > a.id);
                                     return (
                                         <tr key={a.id} className="border-b border-gray-100 last:border-0">
-                                            <td className="py-2 pr-4 tabular-nums text-gray-700">{formatDate(a.createdAt)}</td>
+                                            <td className="py-2 pr-4 tabular-nums text-gray-700">{fechaCorta(a.createdAt)}</td>
                                             <td className="py-2 pr-4 font-medium text-gray-900">{a.idVm}</td>
                                             <td className="py-2 pr-4 text-right tabular-nums text-gray-900">{formatCurrency(a.excedente)}</td>
                                             <td className="py-2 pr-4 text-gray-700">
@@ -2463,7 +2466,7 @@ const PaymentsListPage = () => {
                                             </td>
                                             <td className="py-2 text-right">
                                                 {a.revertidoEn ? (
-                                                    <span className="text-xs text-gray-500">Revertido el {formatDate(a.revertidoEn)}</span>
+                                                    <span className="text-xs text-gray-500">Revertido el {fechaCorta(a.revertidoEn)}</span>
                                                 ) : hayPosterior ? (
                                                     <span className="text-xs text-gray-400" title="Revierte primero el reajuste más reciente de este préstamo">
                                                         Hay uno posterior
@@ -2543,7 +2546,7 @@ const PaymentsListPage = () => {
                     {selectingRecord ? (
                         <div className="space-y-4">
                             <FormSection icon={Search} title="Buscar la cuota" columns="md:grid-cols-3">
-                                <Campo id="sel-idep" label="Id_EP">
+                                <Campo id="sel-idep" label="ID de la cuota">
                                     <Input id="sel-idep" type="text" autoFocus placeholder="Ej: P59, P122..." value={selectorSearch} onChange={e => setSelectorSearch(e.target.value)} />
                                 </Campo>
                                 <Campo id="sel-socio" label="Socio">
@@ -2559,7 +2562,7 @@ const PaymentsListPage = () => {
                                         {selectorUniqueClients.map(([id, c]) => <option key={id} value={id}>{c.name} {c.surname1}</option>)}
                                     </Select>
                                 </Campo>
-                                <Campo id="sel-idvm" label="Préstamo (Id_VM)" hint={selectorClientId ? 'Filtrado por el socio elegido' : null}>
+                                <Campo id="sel-idvm" label="Préstamo" hint={selectorClientId ? 'Filtrado por el socio elegido' : null}>
                                     <Select id="sel-idvm" value={selectorIdVm} onChange={e => setSelectorIdVm(e.target.value)}>
                                         <option value="">— Todos —</option>
                                         {selectorUniqueIdVms.map(v => <option key={v} value={v}>{v}</option>)}
@@ -2643,7 +2646,7 @@ const PaymentsListPage = () => {
                     ) : (
                         <form id="form-pago" onSubmit={handleSubmit} className="space-y-4">
                             <FormSection icon={UserCircle2} title="Socio y cuota" subtitle="Quién paga y qué cuota es">
-                                <Campo id="pg-idep" label="Id_EP">
+                                <Campo id="pg-idep" label="ID de la cuota">
                                     <Select
                                         id="pg-idep"
                                         className="font-bold text-brand-primary"
@@ -2696,7 +2699,7 @@ const PaymentsListPage = () => {
                             {/* El préstamo va antes que la cuota porque elegirlo autocompleta casi todo
                                 lo demás (mes de desembolso, saldo, interés, banco, n.º de cuota). */}
                             <FormSection icon={Landmark} title="Préstamo" subtitle="Elegirlo completa el resto de los datos del crédito">
-                                <Campo id="pg-idvm" label="Préstamo (Id_VM)">
+                                <Campo id="pg-idvm" label="Préstamo">
                                     <Select
                                         id="pg-idvm"
                                         value={paymentForm.idVm}
@@ -2886,7 +2889,7 @@ const PaymentsListPage = () => {
                                     {penalizacionMora.valor > 0
                                         ? <>
                                             {penalizacionMora.diasCobrados} {penalizacionMora.diasCobrados === 1 ? 'día' : 'días'} después de la fecha máxima
-                                            ({formatDate(paymentForm.vencimientoCuota)}) × {formatCurrency(RECARGO_DIARIO_PRESTAMO)}.
+                                            ({fechaCorta(paymentForm.vencimientoCuota)}) × {formatCurrency(RECARGO_DIARIO_PRESTAMO)}.
                                             {' '}Total a pagar: <strong className="text-gray-700">{formatCurrency((parseFloat(paymentForm.valorCuotaVariable) || 0) + penalizacionMora.valor)}</strong>.
                                             {' '}Del valor pagado primero se cubre la cuota y después la penalización; no se abona a capital.
                                             {repartoPenalizacion.recargoPendiente > 0 && <> Si solo paga la cuota, quedan {formatCurrency(repartoPenalizacion.recargoPendiente)} de penalización pendientes.</>}

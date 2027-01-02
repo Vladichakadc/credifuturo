@@ -1,5 +1,5 @@
+import { fechaCorta } from '../../utils/fechas';
 import { CreditCard, Hash, MapPin, CalendarDays, BadgeCheck } from 'lucide-react';
-import { formatDate } from '../../utils/excelUtils';
 
 /**
  * Los datos del socio, en un solo sitio: debajo del saludo de Mi Panel.
@@ -57,7 +57,7 @@ export default function MiIdentidad({ socio }) {
 
                 {/* La fecha completa; el saludo de arriba solo da el año. */}
                 <Dato icono={CalendarDays} etiqueta="Ingreso al fondo">
-                    {socio.fechaIngreso ? formatDate(socio.fechaIngreso) : '—'}
+                    {socio.fechaIngreso ? fechaCorta(socio.fechaIngreso) : '—'}
                 </Dato>
 
                 {lugar && (

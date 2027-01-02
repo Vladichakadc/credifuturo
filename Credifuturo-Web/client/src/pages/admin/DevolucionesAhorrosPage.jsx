@@ -1,3 +1,5 @@
+import ListaMovil, { conDato } from '../../components/ui/ListaMovil';
+import { fechaCorta } from '../../utils/fechas';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import api from '../../config/api';
 import {
@@ -46,8 +48,8 @@ const StatusBadge = ({ texto }) => (
 );
 
 const TABLE_COLS = [
-    { key: 'externalId',       label: 'ID_VM',          align: 'left',   minW: 90  },
-    { key: 'clientCustomerId', label: 'Customer ID',    align: 'center', minW: 100 },
+    { key: 'externalId',       label: 'ID',          align: 'left',   minW: 90  },
+    { key: 'clientCustomerId', label: 'ID socio',    align: 'center', minW: 100 },
     { key: 'clientName',       label: 'Nombre',         align: 'left',   minW: 130 },
     { key: 'clientSurname',    label: 'Apellido',       align: 'left',   minW: 130 },
     { key: 'date',             label: 'Fecha Pago',     align: 'center', minW: 110, isDate: true },
@@ -221,7 +223,7 @@ const DevolucionesAhorrosPage = () => {
                     </Button>
                 </>}
             >
-                <CampoBusqueda value={search} onChange={setSearch} placeholder="Nombre, Customer ID o ID_VM…" label="Buscar por nombre, Customer ID o ID_VM" />
+                <CampoBusqueda value={search} onChange={setSearch} placeholder="Nombre o ID…" label="Buscar por nombre, Customer ID o ID_VM" />
                 <MultiSelect label="Año" icon={Calendar} selected={yearFilter} onChange={setYearFilter}
                     options={years.map(y => ({ value: String(y), label: String(y) }))} />
                 <MultiSelect label="Estatus" icon={UserCheck} selected={estatusFilter} onChange={setEstatusFilter}
@@ -273,7 +275,7 @@ const DevolucionesAhorrosPage = () => {
                                 {stats.topSocio.clientName} {stats.topSocio.clientSurname}
                                 <span className="ml-2 text-emerald-700 font-semibold">— {fmtCOP(stats.topMonto)}</span>
                             </p>
-                            <p className="text-xs text-gray-500">Customer ID {stats.topSocio.clientCustomerId}</p>
+                            <p className="text-xs text-gray-500">ID {stats.topSocio.clientCustomerId}</p>
                         </div>
                     </div>
                 </Card>
@@ -286,8 +288,25 @@ const DevolucionesAhorrosPage = () => {
                     <p className="text-gray-500 font-medium">No se encontraron devoluciones con los filtros actuales.</p>
                 </CardContent></Card>
             ) : (
-                <Card className="overflow-hidden border border-gray-100 shadow-sm">
-                    <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
+                <Card className="overflow-hidden border border-gray-100 shadow-sm max-md:border-0 max-md:bg-transparent max-md:shadow-none">
+                    <ListaMovil
+                        etiqueta="Devoluciones"
+                        filas={paginated}
+                        orden={{ opciones: TABLE_COLS, config: sortConfig, alOrdenar: handleSort }}
+                        aTarjeta={(row) => ({
+                            titulo: `${row.clientName || ''} ${row.clientSurname || ''}`.trim() || 'Sin socio',
+                            subtitulo: `${row.month || ''} ${row.year || ''} · ${row.externalId || '—'}`.trim(),
+                            valor: fmtCOP(row.amount),
+                            nota: fechaCorta(row.date),
+                            insignia: <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">{row.status || '—'}</span>,
+                            mas: TABLE_COLS.filter((c) => ['clientCustomerId', 'valorAhorrado', 'banco', 'numeroTransaccion', 'clientEstatus'].includes(c.key) && conDato(row[c.key]))
+                                .map((c) => ({ etiqueta: c.label, valor: c.isCur ? fmtCOP(row[c.key]) : row[c.key] })),
+                        })}
+                    />
+                    <p className="mt-2 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-900 md:hidden print:hidden">
+                        Total devuelto: {fmtCOP(stats.totalDevuelto)} · {filtered.length} registro(s)
+                    </p>
+                    <div className="hidden overflow-x-auto max-h-[65vh] overflow-y-auto md:block print:block">
                         <table className="w-full text-xs border-collapse" style={{ minWidth: `${TABLE_COLS.reduce((s, c) => s + c.minW, 0)}px` }}>
                             <thead className="sticky top-0 z-10 bg-emerald-700 text-white">
                                 <tr>
@@ -311,7 +330,7 @@ const DevolucionesAhorrosPage = () => {
                                         {TABLE_COLS.map(col => (
                                             <td key={col.key} style={{ textAlign: col.align, minWidth: col.minW }} className="px-3 py-2.5 whitespace-nowrap">
                                                 {col.isDate ? (
-                                                    <span className="tabular-nums text-gray-700">{formatDate(row[col.key])}</span>
+                                                    <span className="tabular-nums text-gray-700">{fechaCorta(row[col.key])}</span>
                                                 ) : col.isCur ? (
                                                     <span className="font-semibold text-emerald-700 tabular-nums">
                                                         {fmtCOP(row[col.key])}
