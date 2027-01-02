@@ -6908,7 +6908,7 @@ router.get('/dashboard-stats', async (req, res) => {
                 required: Object.keys(clientWhere).length > 0,
                 attributes: []
             }],
-            attributes: ['id', 'clientId', 'idVm', 'mesPago', 'fechaPagoMax', 'valorCuotaVariable', 'valorCuotaPago', 'esPrepago']
+            attributes: ['id', 'clientId', 'idVm', 'mesPago', 'fechaPagoMax', 'valorCuotaVariable', 'valorCuotaPago', 'valorInteresesAmortizados', 'esPrepago']
         });
 
         const seenAllKeys = new Set();
@@ -6932,6 +6932,7 @@ router.get('/dashboard-stats', async (req, res) => {
         const prestamosCaja = await DisbursedLoan.sum('valorPrestado', { where: { anioDesembolso: { [Op.gte]: ANIO_INICIO_CAJA } }, include: conSocioCaja }) || 0;
         const vistasCaja = new Set();
         let cuotasCaja = 0;
+        let interesesCaja = 0; // la parte de esas cuotas que es interés: lo demás es capital que volvió
         for (const p of rawAllPagoRows) {
             if (!(anioDeCuota(p) >= ANIO_INICIO_CAJA)) continue;
             const key = `${p.clientId}|${(p.idVm || '').trim().toLowerCase()}|${(p.mesPago || '').trim().toLowerCase()}|${anioDeCuota(p)}`;
@@ -6939,6 +6940,7 @@ router.get('/dashboard-stats', async (req, res) => {
             vistasCaja.add(key);
             const pagado = parseFloat(p.valorCuotaPago || 0);
             cuotasCaja += pagado > 0 ? pagado : parseFloat(p.valorCuotaVariable || 0);
+            interesesCaja += parseFloat(p.valorInteresesAmortizados || 0) || 0;
         }
         // El recargo por mora de una cuota se guarda aparte de la cuota (RecargosMoraCuota): también es plata que entró.
         const idsCaja = Object.keys(clientWhere).length > 0 ? (await Client.findAll({ where: clientWhere, attributes: ['id'] })).map(c => c.id) : null;
@@ -7068,6 +7070,13 @@ router.get('/dashboard-stats', async (req, res) => {
         } catch (err) {
             console.error('[DASHBOARD] No se pudieron medir los ajustes de ganancias:', err.message);
         }
+
+        // Recargos por mora del ahorro cobrados desde ANIO_INICIO_CAJA: el socio los pagó dentro de su consignación, así que
+        // `amount` (y el patrimonio) los trae, y además son ganancia del fondo. El cuadre del patrimonio los necesita aparte.
+        const recargosAhorroCaja = Number(await Saving.sum('valorAPenalizar', {
+            where: { type: NO_ES_APORTE_INICIAL(), anioAbonado: { [Op.gte]: ANIO_INICIO_CAJA } },
+            include: [{ model: Client, where: effectiveClientWhere, required: true }],
+        })) || 0;
 
         // ── 3.55 PATRIMONIO SIN LAS UTILIDADES YA REPARTIDAS ──
         // La utilidad que se reparte ya está registrada como ganancia del fondo; al repartirla entra al ahorro del socio y el
@@ -7634,6 +7643,14 @@ router.get('/dashboard-stats', async (req, res) => {
             saldoEnBanco: Math.round(
                 (totalSavingsResult - distribucionesNoEfectivo - penalizacionNeta + totalInitialContributions - aporteAnualDeUtilidades - prestamosCaja) + cuotasCaja + recargosCaja
             ),
+            // Con qué se explica la diferencia entre el dinero del fondo (caja + NU + prestado) y el ahorro de los socios.
+            // Lo arma el cliente (utils/cuadreFondo.js), que es quien tiene el capital prestado de GET /fund/cartera.
+            cuadre: {
+                intereses: interesesCaja,
+                recargosCuota: recargosCaja,
+                recargosAhorro: recargosAhorroCaja,
+                repartido: distribucionesNoEfectivo + penalizacionNeta + aporteAnualDeUtilidades,
+            },
             distribucionesNoEfectivo: Math.round(distribucionesNoEfectivo),
             aporteAnualDeUtilidades: Math.round(aporteAnualDeUtilidades),
             penalizacionDescontada: Math.round(penalizacionDescontada),
@@ -9293,10 +9310,33 @@ router.get('/savings-evolution', async (req, res) => {
                 { type: QueryTypes.SELECT, replacements }),
         ]);
 
+        // El patrimonio (ahorros + aportes de socios activos) según el día en que entró la plata: la misma cifra de la tarjeta
+        // «Patrimonio de socios», pero en el tiempo. La serie mensual de arriba es solo ahorro y por período acreditado, así
+        // que compararla contra el patrimonio completo daba un crecimiento que no era (+307,9 % el 2 ene 2027).
+        let patrimonio = null;
+        if (!clientIds.length) {
+            const FECHA = `COALESCE(NULLIF(SUBSTR(s.date, 1, 10), ''), s.anioAbonado || '-' || SUBSTR('0' || CAST(s.mesAbonado AS INTEGER), -2) || '-01')`;
+            const S = (sql) => sql.replace(/\b(origen|status|numeroTransaccion|anioAbonado)\b/g, 's.$1');
+            const hoy = hoyISOFondo();
+            const haceUnAnio = `${Number(hoy.slice(0, 4)) - 1}${hoy.slice(4)}`;
+            const filas = await sequelize.query(`
+                SELECT SUBSTR(${FECHA}, 1, 7) mes, SUM(s.amount) total,
+                       SUM(CASE WHEN ${FECHA} <= :haceUnAnio THEN s.amount ELSE 0 END) hasta
+                FROM Savings s JOIN Clients c ON c.id = s.clientId
+                WHERE c.estatus LIKE '%Activo%'
+                  AND NOT (${S(SQL_ES_UTILIDAD)} AND ${S(SQL_ANIO_REPARTO)} = '${anioFondo()}')
+                GROUP BY 1 ORDER BY 1`, { type: QueryTypes.SELECT, replacements: { haceUnAnio } });
+            patrimonio = {
+                porMes: filas.map((f) => ({ mes: f.mes, total: Number(f.total) || 0 })),
+                haceUnAnio: Math.round(filas.reduce((t, f) => t + (Number(f.hasta) || 0), 0)),
+            };
+        }
+
         res.json({
             clientId,
             clientIds,
             serieMensual,
+            patrimonio,
             aportes: aportesRow[0] || { total: 0, registros: 0 },
         });
     } catch (err) {

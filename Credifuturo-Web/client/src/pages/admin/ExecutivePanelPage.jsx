@@ -25,7 +25,7 @@ import AccionesPendientes from '../../components/admin/AccionesPendientes';
 import { pesos } from '../../utils/pesos';
 import DetalleTarjetaModal from '../../components/admin/DetalleTarjetaModal';
 import { EtiquetaBarraPesos } from '../../components/charts/ChartKit';
-import { disponibleTotal, retenidoReparto } from '../../utils/disponible';
+import { disponibleTotal, notaDisponible, retenidoReparto } from '../../utils/disponible';
 import { patrimonioBase, notaRepartoEnPatrimonio, ahorrosMensualesBase, aportesBase } from '../../utils/patrimonio';
 
 const fmt = pesos;
@@ -857,7 +857,7 @@ const ExecutivePanelPage = () => {
                                 la lea como "esto es lo que hay en el banco". */}
                             <DetailCard title="Disponible estimado (calculado)" value={fmt(stats.saldoEnBanco)} sub="Cifra contable: patrimonio − capital prestado + recaudos · no es un saldo bancario conciliado" icon={Landmark}
                                 customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)" />
-                            <DetailCard title="Rendimiento Cuenta NU" value={fmt(stats.rentabilidadCajaNU)}
+                            <DetailCard title={`Rendimiento Cuenta NU ${anioActual}`} value={fmt(stats.rentabilidadCajaNU)}
                                 sub={
                                     isAdmin
                                         ? (stats.rentabilidadCajaNUActualizada
@@ -869,7 +869,7 @@ const ExecutivePanelPage = () => {
                                 }
                                 icon={Coins} tone="gold"
                                 customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)" />
-                            <DetailCard title="Disponible Total" value={fmt(disponible)} sub={retenido > 0 ? `Caja + rendimientos, menos ${fmt(retenido)} retenidos del reparto` : 'Caja + rendimientos consolidados'} icon={Wallet} tone="ok"
+                            <DetailCard title="Disponible Total" value={fmt(disponible)} sub={notaDisponible(stats, anioActual)} icon={Wallet} tone="ok"
                                 customBg="linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)" />
                         </div>
                     </Collapsible>
@@ -1121,7 +1121,7 @@ const ExecutivePanelPage = () => {
                             fraccionAnio={ind.fraccionAnio}
                         />
                         <YearProgressCard
-                            title="Rendimiento Cuenta NU"
+                            title={`Rendimiento Cuenta NU ${anioActual}`}
                             subtitle="Interés que genera el dinero guardado en NU"
                             anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
                             totalPrev={ind.baselineNU} actual={stats?.rentabilidadCajaNU || 0}

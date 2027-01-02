@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import api from '../../config/api';
 import { MESES, fmt, fmtCorto } from '../../utils/savingsSeries';
+import { cuadreFondo } from '../../utils/cuadreFondo';
+import { nuEnCuenta } from '../../utils/disponible';
 import { COLOR_CONCEPTO, COLOR_MARCA, TEMA_GRAFICO, ticksBonitos } from '../../utils/graficos';
 import { EtiquetaBarraPesos, BarraSegmentada, PROPS_EJE_X, PROPS_EJE_Y, PROPS_GRILLA, TablaDeDatos, TooltipGrafico, crearSegmento } from '../charts/ChartKit';
 
@@ -27,6 +29,30 @@ const TooltipRecaudo = ({ active, payload }) => {
         pie={{ etiqueta: `Total · ${d.n} cuota${d.n === 1 ? '' : 's'}`, valor: fmt(d.total) }} />;
 };
 
+// Por qué el total de arriba no es igual al patrimonio de los socios, renglón por renglón.
+const CuadrePatrimonio = ({ c }) => {
+    const Fila = ({ etiqueta, valor, fuerte, signo }) => (
+        <div className={`flex items-baseline justify-between gap-3 ${fuerte ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>
+            <dt>{etiqueta}</dt>
+            <dd className="tabular-nums whitespace-nowrap">{signo ? `${valor < 0 ? '−' : '+'} ${fmt(Math.abs(valor))}` : fmt(valor)}</dd>
+        </div>
+    );
+    return (
+        <div className="rounded-lg bg-gray-50 border border-gray-100 p-3">
+            <p className="text-xs font-semibold text-gray-900 mb-1.5">¿Por qué no es igual al patrimonio de los socios?</p>
+            <dl className="space-y-1 text-[11px]">
+                <Fila etiqueta="Patrimonio de los socios" valor={c.patrimonio} />
+                {c.filas.map((f) => <Fila key={f.clave} etiqueta={f.etiqueta} valor={f.valor} signo />)}
+                {c.porAclarar !== 0 && <Fila etiqueta="Por aclarar" valor={c.porAclarar} signo />}
+                <div className="border-t border-gray-200 pt-1"><Fila etiqueta="Total del fondo" valor={c.total} fuerte /></div>
+            </dl>
+            <p className="text-[11px] text-gray-500 leading-snug mt-1.5">
+                {c.porAclarar === 0 ? 'Cuadra: no falta ni sobra dinero.' : 'Hay una parte que estos renglones no explican: conviene revisarla.'}
+            </p>
+        </div>
+    );
+};
+
 export default function CarteraFondo({ stats }) {
     const [data, setData] = useState(null);
     const [error, setError] = useState(false);
@@ -39,6 +65,9 @@ export default function CarteraFondo({ stats }) {
 
     const caja = Math.max(0, Number(stats?.saldoEnBanco) || 0);
     const capital = Number(data?.capitalEnLaCalle?.capital) || 0;
+    const nu = Math.max(0, nuEnCuenta(stats));
+    const total = caja + nu + capital;
+    const cuadre = data ? cuadreFondo(stats, capital) : null;
 
     const porAnio = data?.recaudoPorAnio && data.recaudoPorAnio.anios?.length ? data.recaudoPorAnio : null;
     const enAnios = vista === 'anios' && porAnio;
@@ -71,24 +100,25 @@ export default function CarteraFondo({ stats }) {
             <section className="lg:col-span-2 bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col gap-3 min-w-0" aria-label="Dónde está el dinero del fondo">
                 <div>
                     <h3 className="text-sm font-semibold text-gray-900">Dónde está el dinero del fondo</h3>
-                    <p className="text-[11px] text-gray-500">Lo disponible en caja frente a lo prestado a los socios. Pesos COP.</p>
+                    <p className="text-[11px] text-gray-500">En caja, en la cuenta NU y prestado a los socios. Saldos de hoy, en pesos COP.</p>
                 </div>
                 {data ? (
                     <>
                         <div className="flex items-baseline justify-between gap-2 border-b border-gray-100 pb-2">
-                            <span className="text-xs font-medium text-gray-600">Total del fondo (caja + prestado)</span>
-                            <span className="text-lg font-semibold text-gray-900">{fmt(caja + capital)}</span>
+                            <span className="text-xs font-medium text-gray-600">Total del fondo (caja + NU + prestado)</span>
+                            <span className="text-lg font-semibold text-gray-900">{fmt(total)}</span>
                         </div>
                         <BarraSegmentada formato={fmt}
-                            ariaLabel={`Caja ${fmt(caja)} y prestado ${fmt(capital)}, total ${fmt(caja + capital)}`}
-                            partes={[{ clave: 'caja', etiqueta: 'En caja', valor: caja, color: COLOR_CONCEPTO.nu.hex }, { clave: 'prestado', etiqueta: 'Prestado (capital)', valor: capital, color: COLOR_CAPITAL }]} />
+                            ariaLabel={`Caja ${fmt(caja)}, prestado ${fmt(capital)} y cuenta NU ${fmt(nu)}, total ${fmt(total)}`}
+                            partes={[{ clave: 'caja', etiqueta: 'En caja', valor: caja, color: COLOR_MARCA.primario }, { clave: 'prestado', etiqueta: 'Prestado (capital)', valor: capital, color: COLOR_CAPITAL }, { clave: 'nu', etiqueta: 'Rendimientos en NU', valor: nu, color: COLOR_CONCEPTO.nu.hex }]} />
                         <p className="text-[11px] text-gray-500 leading-snug">
-                            El capital prestado es lo que los socios deben hoy, sin intereses. No incluye los intereses por cobrar ni el rendimiento de la cuenta NU.
+                            El capital prestado es lo que los socios deben hoy, sin los intereses por cobrar.
                             {data.capitalEnLaCalle.estimados > 0 && ` ${data.capitalEnLaCalle.estimados} préstamo${data.capitalEnLaCalle.estimados === 1 ? '' : 's'} sin cuotas cargadas cuenta${data.capitalEnLaCalle.estimados === 1 ? '' : 'n'} por lo prestado.`}
                         </p>
                         <TablaDeDatos
                             columnas={[{ clave: 'parte', etiqueta: 'Parte' }, { clave: 'monto', etiqueta: 'Monto', alinear: 'der' }]}
-                            filas={[{ parte: 'En caja', monto: fmt(caja) }, { parte: 'Prestado (capital)', monto: fmt(capital) }, { parte: 'Total', monto: fmt(caja + capital) }]} />
+                            filas={[{ parte: 'En caja', monto: fmt(caja) }, { parte: 'Prestado (capital)', monto: fmt(capital) }, { parte: 'Rendimientos en NU', monto: fmt(nu) }, { parte: 'Total', monto: fmt(total) }]} />
+                        {cuadre && <CuadrePatrimonio c={cuadre} />}
                     </>
                 ) : <div className="h-24 rounded-lg bg-gray-100 animate-pulse" />}
             </section>
