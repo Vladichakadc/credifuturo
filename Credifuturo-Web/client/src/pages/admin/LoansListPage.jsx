@@ -9,6 +9,7 @@ import { useUi } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
+import { aniosConVigentes } from '../../utils/aniosConVigentes';
 import StatusMultiSelect from '../../components/admin/StatusMultiSelect';
 import PillSingleSelect from '../../components/admin/PillSingleSelect';
 import * as XLSX from 'xlsx';
@@ -555,8 +556,10 @@ const LoansListPage = () => {
     const [error, setError] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState([]);
-    // Por defecto: del año en curso al último año con cuotas por cobrar (hoy 2028), leído de los datos.
-    const [selectedYears, setSelectedYears, aniosFondo] = useAniosSeleccionados();
+    // Por defecto: los años del fondo más los de desembolso de los préstamos vigentes, para que ninguno quede
+    // escondido al cambiar el año (ver utils/aniosConVigentes.js).
+    const ajustarAnios = useCallback((porDefecto) => aniosConVigentes(porDefecto, loans), [loans]);
+    const [selectedYears, setSelectedYears, aniosFondo] = useAniosSeleccionados(ajustarAnios);
     const [totalFromServer, setTotalFromServer] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [capacityData, setCapacityData] = useState(null);

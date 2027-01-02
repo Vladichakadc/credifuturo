@@ -12,6 +12,8 @@
 // Cada barra se parte en las tres fuentes de la ganancia del fondo (intereses de préstamos, rendimiento NU y recargos
 // por mora) EN LA MISMA PROPORCIÓN en que el fondo ganó ese año: el reparto entrega un solo valor, así que el desglose
 // dice de dónde vino la ganancia, no un pago aparte por fuente. Un año sin esa mezcla queda en un solo tramo.
+//
+// Un año ESTIMADO no lleva variación: aún no cierra, y comparar dos días de enero con doce meses decía «−98,8 %».
 
 const num = (v) => {
     const n = Number(v);
@@ -67,6 +69,6 @@ export function misGananciasPorAnio({ recibidos = [], estimado = null, mezclas =
 
     return filas.map((f, i) => {
         const prev = filas[i - 1];
-        return { ...f, previo: prev ? prev.anio : null, variacion: prev && prev.total > 0 ? ((f.total - prev.total) / prev.total) * 100 : null };
+        return { ...f, previo: prev ? prev.anio : null, variacion: f.tipo !== 'estimado' && prev && prev.total > 0 ? ((f.total - prev.total) / prev.total) * 100 : null };
     });
 }

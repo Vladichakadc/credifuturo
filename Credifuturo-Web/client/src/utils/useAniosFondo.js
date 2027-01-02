@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import api from '../config/api';
 import { hoyISO } from './fechas';
 
@@ -70,9 +70,11 @@ const mismaLista = (a, b) => a.length === b.length && a.every((v, i) => v === b[
  * El filtro de años de una pantalla. Devuelve `[anios, setAnios, info]`:
  * - `anios` es lo marcado; mientras nadie lo toque, la selección por defecto del fondo.
  * - `info` trae además `restablecer()` y `esPorDefecto`, para el botón «Limpiar filtros».
+ * - `ajustar(porDefecto)` (opcional) cambia con qué años abre esa pantalla; pásala estable (useCallback).
  */
-export function useAniosSeleccionados() {
-    const fondo = useAniosFondo();
+export function useAniosSeleccionados(ajustar) {
+    const base = useAniosFondo();
+    const fondo = useMemo(() => (ajustar ? { ...base, porDefecto: ajustar(base.porDefecto) } : base), [base, ajustar]);
     const [elegidos, setElegidos] = useState(null);
     const anios = elegidos ?? fondo.porDefecto;
     const setAnios = (valor) => setElegidos((prev) => {
