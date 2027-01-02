@@ -61,7 +61,7 @@ const OTROS_NOMBRES = {
     '/admin/payments/list': 'cuotas abono capital mora pagar saldo favor',
     '/admin/payments/matriz': 'control cuotas mes',
     '/admin/loans/approvals': 'solicitudes votos junta',
-    '/admin/savings/list': 'ahorro mensual abonos penalizacion',
+    '/admin/savings': 'lista de ahorros ahorro mensual abonos penalizacion recargo mora',
     '/admin/savings/matriz': 'control quien no ha pagado mes',
     '/admin/savings/devoluciones': 'retiros devolucion',
     '/admin/reports': 'respaldo backup excel',

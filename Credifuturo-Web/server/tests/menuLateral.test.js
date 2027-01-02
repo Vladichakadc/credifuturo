@@ -9,7 +9,7 @@ const NAV = [
     { type: 'link', label: 'Panel', path: '/admin' },
     { type: 'label', label: 'Gestión' },
     { type: 'link', label: 'Mi Panel', path: '/dashboard' },
-    { type: 'submenu', key: 'ahorros', label: 'Ahorros', children: [{ label: 'Mi Ficha', path: '/dashboard?vista=ficha' }, { label: 'Nuevo', path: '/admin/savings?action=new' }, { label: 'Lista de Ahorros', path: '/admin/savings/list' }] },
+    { type: 'submenu', key: 'ahorros', label: 'Ahorros', children: [{ label: 'Mi Ficha', path: '/dashboard?vista=ficha' }, { label: 'Nuevo', path: '/admin/savings?action=new' }, { label: 'Gestión de Ahorros', path: '/admin/savings' }] },
     { type: 'submenu', key: 'socios', label: 'Socios', children: [{ label: 'Lista de Socios', path: '/admin/clients/list' }, { label: 'Nuevo Socio', path: '/admin/clients' }] },
     { type: 'submenu', key: 'informes', label: 'Informes', children: [{ label: 'No hay', path: '#' }] },
 ];
@@ -28,7 +28,7 @@ test('solo un enlace queda activo, también cuando dos comparten ruta', async ()
 
 test('el grupo de la página abierta, también desde la ficha de un socio', async () => {
     const { grupoActivo } = await cargar();
-    assert.equal(grupoActivo(NAV, { pathname: '/admin/savings/list', search: '' }), 'ahorros');
+    assert.equal(grupoActivo(NAV, { pathname: '/admin/savings', search: '' }), 'ahorros');
     assert.equal(grupoActivo(NAV, { pathname: '/admin/clients/12', search: '' }), 'socios');
     assert.equal(grupoActivo(NAV, { pathname: '/admin', search: '' }), null);
     assert.equal(grupoActivo(NAV, { pathname: '/dashboard/otra', search: '' }), null);

@@ -5,8 +5,40 @@ import {
     CalendarDays, FilterX, Download
 } from 'lucide-react';
 import { pesos } from '../utils/pesos';
+import ListaMovil, { AccionMovil } from './ui/ListaMovil';
 
 const ITEMS_PER_PAGE = 25;
+
+const COLUMNAS = [
+    { key: 'externalId',          label: 'ID Pago',      align: '' },
+    { key: 'idVm',                label: 'Préstamo',     align: '' },
+    { key: 'itemQuantity',        label: 'Cuota #',      align: 'text-center' },
+    { key: 'estado',              label: 'Estado',       align: '' },
+    { key: 'fechaPagoMax',        label: 'Fecha Máx',    align: '' },
+    { key: 'valorCuotaVariable',  label: 'Valor Cuota',  align: 'text-right' },
+    { key: 'valorCuotaPago',      label: 'Valor Pagado', align: 'text-right' },
+    { key: 'saldoFinal',          label: 'Saldo Final',  align: 'text-right' },
+];
+
+// La situación de una cuota y su insignia: las usan la tabla y las tarjetas del teléfono.
+const situacionDeCuota = (payment, parseFecha) => {
+    const isPaid = payment.estado === 'Pago';
+    const fechaMax = parseFecha(payment.fechaPagoMax, payment.mesPago);
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const isLate = !!payment.estado?.toLowerCase().includes('mora') || (!isPaid && !!fechaMax && fechaMax < hoy);
+    const isPending = !isLate && (payment.estado === 'Pendiente' || payment.estado === 'Vigente');
+    return { isPaid, isLate, isPending };
+};
+
+const InsigniaEstado = ({ isPaid, isLate, isPending, texto }) => (
+    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+        isPaid ? 'bg-emerald-100 text-emerald-700' :
+        isLate ? 'bg-rose-100 text-rose-700' :
+        isPending ? 'bg-amber-100 text-amber-700' :
+        'bg-gray-100 text-gray-500'
+    }`}>{texto || '—'}{isLate && !/mora/i.test(texto || '') ? ' · en mora' : ''}</span>
+);
 
 /**
  * EstadoPrestamosSection — réplica exacta de la sección "Lista Estado Préstamos
@@ -323,20 +355,35 @@ const EstadoPrestamosSection = ({
             {loading ? (
                 <div className="flex items-center justify-center py-10"><Loader2 className="h-7 w-7 animate-spin text-brand-primary/30" /></div>
             ) : (
-                <div className="overflow-auto rounded-lg border border-gray-100 max-h-[480px] print:overflow-visible print:max-h-none print:border-gray-200">
+                <>
+                <ListaMovil
+                    etiqueta="Cuotas"
+                    filas={paginatedPayments}
+                    orden={{ opciones: COLUMNAS, config: paymentSortConfig, alOrdenar: handlePaymentSort }}
+                    aTarjeta={(p) => {
+                        const { isPaid, isLate, isPending } = situacionDeCuota(p, safeParseDate);
+                        return {
+                            franja: isPaid ? '#34d399' : isLate ? '#fb7185' : 'transparent',
+                            titulo: `${p.idVm || '—'} · cuota ${p.itemQuantity || '—'} de ${p.cuotasPrestamo || '—'}`,
+                            subtitulo: p.externalId || `#${p.id}`,
+                            valor: p.valorCuotaVariable ? pesos(Number(p.valorCuotaVariable)) : '—',
+                            nota: `vence ${p.fechaPagoMax || p.date || '—'}`,
+                            insignia: <InsigniaEstado {...{ isPaid, isLate, isPending }} texto={p.estado} />,
+                            datos: [
+                                { etiqueta: 'Pagado', valor: Number(p.valorCuotaPago) > 0 ? pesos(Number(p.valorCuotaPago)) : '—' },
+                                { etiqueta: 'Saldo final', valor: p.saldoFinal !== null && p.saldoFinal !== undefined ? pesos(Number(p.saldoFinal)) : '—' },
+                            ],
+                            acciones: descargarSoporte && p.soporte
+                                ? <AccionMovil icon={Download} label={`Descargar soporte ${p.soporte.name}`} onClick={() => bajarSoporte(p)} disabled={descargandoId === p.id} />
+                                : null,
+                        };
+                    }}
+                />
+                <div className="hidden md:block print:block overflow-auto rounded-lg border border-gray-100 max-h-[480px] print:overflow-visible print:max-h-none print:border-gray-200">
                     <table className="text-xs border-collapse w-full">
                         <thead className="sticky top-0 z-10 bg-gray-50 border-b border-gray-200 text-left font-bold text-gray-500 uppercase tracking-wide text-[10px]">
                             <tr>
-                                {[
-                                    { key: 'externalId',          label: 'ID Pago',      align: '' },
-                                    { key: 'idVm',                label: 'Préstamo',     align: '' },
-                                    { key: 'itemQuantity',        label: 'Cuota #',      align: 'text-center' },
-                                    { key: 'estado',              label: 'Estado',       align: '' },
-                                    { key: 'fechaPagoMax',        label: 'Fecha Máx',    align: '' },
-                                    { key: 'valorCuotaVariable',  label: 'Valor Cuota',  align: 'text-right' },
-                                    { key: 'valorCuotaPago',      label: 'Valor Pagado', align: 'text-right' },
-                                    { key: 'saldoFinal',          label: 'Saldo Final',  align: 'text-right' },
-                                ].map(col => (
+                                {COLUMNAS.map(col => (
                                     <th
                                         key={col.key}
                                         className={`px-3 py-2.5 whitespace-nowrap cursor-pointer select-none hover:bg-gray-100 transition-colors ${col.align}`}
@@ -359,15 +406,7 @@ const EstadoPrestamosSection = ({
                         </thead>
                         <tbody className="divide-y divide-gray-50">
                             {paginatedPayments.map((payment, i) => {
-                                const isPaid = payment.estado === 'Pago';
-
-                                const fechaMax = safeParseDate(payment.fechaPagoMax, payment.mesPago);
-                                const todayThreshold = new Date();
-                                todayThreshold.setHours(0, 0, 0, 0);
-                                const isMora = !isPaid && fechaMax && (fechaMax < todayThreshold);
-
-                                const isLate = payment.estado?.toLowerCase().includes('mora') || isMora;
-                                const isPending = !isLate && (payment.estado === 'Pendiente' || payment.estado === 'Vigente');
+                                const { isPaid, isLate, isPending } = situacionDeCuota(payment, safeParseDate);
 
                                 return (
                                     <tr key={payment.id || i} className={`transition-colors hover:bg-brand-primary/5 ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}`}>
@@ -377,12 +416,7 @@ const EstadoPrestamosSection = ({
                                         <td className="px-3 py-2.5 whitespace-nowrap text-gray-600 font-bold">{payment.idVm || '—'}</td>
                                         <td className="px-3 py-2.5 whitespace-nowrap text-center text-gray-600 font-mono">{payment.itemQuantity || '—'} / {payment.cuotasPrestamo || '—'}</td>
                                         <td className="px-3 py-2.5 whitespace-nowrap">
-                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                                isPaid ? 'bg-emerald-100 text-emerald-700' :
-                                                isLate ? 'bg-rose-100 text-rose-700' :
-                                                isPending ? 'bg-amber-100 text-amber-700' :
-                                                'bg-gray-100 text-gray-500'
-                                            }`}>{payment.estado || '—'}</span>
+                                            <InsigniaEstado {...{ isPaid, isLate, isPending }} texto={payment.estado} />
                                         </td>
                                         <td className="px-3 py-2.5 whitespace-nowrap text-gray-600">{payment.fechaPagoMax || payment.date || '—'}</td>
                                         <td className="px-3 py-2.5 whitespace-nowrap text-right font-bold text-gray-800 tabular-nums">
@@ -419,6 +453,7 @@ const EstadoPrestamosSection = ({
                         </tbody>
                     </table>
                 </div>
+                </>
             )}
 
             {!loading && sortedSocioPayments.length > 0 && totalPages > 1 && (

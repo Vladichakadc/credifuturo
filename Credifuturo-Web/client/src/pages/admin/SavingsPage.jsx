@@ -1,12 +1,14 @@
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../../config/api';
 import { notifyUpdate } from '../../utils/sync';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Download, RefreshCw, FileDown, Calendar, Activity, CalendarDays, Users, Tag, PiggyBank, TrendingUp, TrendingDown, AlertTriangle, UserCheck, Wallet } from 'lucide-react';
+import { Plus, Download, RefreshCw, AlertCircle, Calendar, Activity, CalendarDays, Users, Tag, PiggyBank, TrendingUp, TrendingDown, AlertTriangle, UserCheck, Wallet } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
-import DataTable from '../../components/ui/DataTable';
+import TablaAhorros from '../../components/admin/TablaAhorros';
+import { MoraModal, PenaltyModal } from '../../components/admin/ModalesAhorros';
+import { darFormatoPesos, formatDate } from '../../utils/excelUtils';
 import SavingFormModal from '../../components/admin/SavingFormModal';
 import * as XLSX from 'xlsx';
 import { useUi, useConfirmar } from '../../context/UiContext';
@@ -17,10 +19,14 @@ import KpiCard from '../../components/ui/KpiCard';
 import { hoyISO } from '../../utils/fechas';
 import {
     MESES_NOMBRE, TIPO_MENSUAL, TIPO_APORTE, filtrarAhorros, resumenAhorros, crecimientoMismoTramo, serieAhorro,
-    ahorroPorEstado, topSocios, aniosDeAhorros, periodoDeAhorro, estadoDe, netoDeAhorro,
+    ahorroPorEstado, topSocios, aniosDeAhorros, periodoDeAhorro, estadoDe, recargosDe,
 } from '../../utils/gestionAhorros';
 import { AhorroPorPeriodo, AhorroPorEstadoChart, TopSociosChart } from '../../components/admin/GraficosGestionAhorros';
 
+const ESTATUS_SOCIO = ['Activo', 'Desactivado'];
+
+// Gestión de Ahorros: la única pantalla de ahorros del administrador. El 2 ene 2027 absorbió «Lista de Ahorros», que
+// mostraba los mismos registros con otras tarjetas; /admin/savings/list redirige aquí con ?tipo=Mensual.
 const SavingsPage = () => {
     const submenu = useSubmenu('ahorros');
     const { toast } = useUi();
@@ -28,7 +34,10 @@ const SavingsPage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
 
     // Data States
-    const [savings, setSavings] = useState([]);
+    const [crudas, setCrudas] = useState([]);
+    const [soportes, setSoportes] = useState(new Map()); // id del ahorro → { id, name }
+    const [dashboardStats, setDashboardStats] = useState(null);
+    const [ventana, setVentana] = useState(null); // 'mora' | 'recargos'
     const [clients, setClients] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -43,11 +52,24 @@ const SavingsPage = () => {
     const [filterYear, setFilterYear] = useState([]);      // años de la CUOTA (anioAbonado, o year de respaldo)
     const [filterMonth, setFilterMonth] = useState([]);    // meses de la cuota, 1–12
     const [filterSocio, setFilterSocio] = useState([]);    // clientId
-    const [filterStatus, setFilterStatus] = useState([]);
-    const [filterTipo, setFilterTipo] = useState([]);      // 'Mensual' | 'Aporte Inicial'
-    const filtrosActivos = contarFiltros(searchTerm, filterYear, filterMonth, filterSocio, filterStatus, filterTipo);
+    // Otras pantallas enlazan aquí ya filtrado: ?status=, ?penalty=SI, ?tipo=Mensual (varios valores con coma).
+    // «Activo»/«Desactivado» en ?status= hablan del socio, no del movimiento: los paneles mandan su filtro de estatus.
+    const deUrl = (clave) => (searchParams.get(clave) || '').split(',').map((v) => v.trim()).filter(Boolean);
+    const [filterStatus, setFilterStatus] = useState(() => deUrl('status').filter((v) => !ESTATUS_SOCIO.includes(v)));
+    const [filterEstatus, setFilterEstatus] = useState(() => deUrl('status').filter((v) => ESTATUS_SOCIO.includes(v)));
+    const [filterRecargo, setFilterRecargo] = useState(() => deUrl('penalty')); // SI / NO
+    const [filterTipo, setFilterTipo] = useState(() => deUrl('tipo'));      // 'Mensual' | 'Aporte Inicial'
+    const filtrosActivos = contarFiltros(searchTerm, filterYear, filterMonth, filterSocio, filterStatus, filterTipo, filterEstatus, filterRecargo);
+    const quitarDeUrl = (...claves) => setSearchParams((prev) => {
+        const sin = new URLSearchParams(prev);
+        claves.forEach((c) => sin.delete(c));
+        return sin;
+    }, { replace: true });
     const limpiarFiltros = () => {
         setSearchTerm(''); setFilterYear([]); setFilterMonth([]); setFilterSocio([]); setFilterStatus([]); setFilterTipo([]);
+        setFilterEstatus([]); setFilterRecargo([]);
+        // Si se quedaran en la dirección, recargar la página los volvería a poner.
+        quitarDeUrl('status', 'penalty', 'tipo');
     };
     const alternar = (setter) => (valor) => setter((prev) => {
         const v = String(valor);
@@ -78,23 +100,36 @@ const SavingsPage = () => {
                 };
                 return getNum(b.externalId) - getNum(a.externalId); // DESC
             });
-            setSavings(sorted);
+            setCrudas(sorted);
         } catch (err) {
             console.error('Error fetching savings/clients:', err);
             setError(err.message || 'No se pudieron cargar los datos');
-            setSavings([]);
+            setCrudas([]);
         } finally {
             setLoading(false);
         }
     };
 
-    useEffect(() => { fetchData(); }, []);
+    // Lo que acompaña a la lista sin ser imprescindible: qué filas tienen soporte y la mora que calcula el servidor.
+    // Si algo de esto falla, los ahorros se ven igual.
+    const fetchExtras = useCallback(() => {
+        api.get('/admin/savings/list', { params: { type: 'Todos' } })
+            .then((r) => setSoportes(new Map((r.data?.data || []).filter((s) => s.soporte).map((s) => [s.id, s.soporte]))))
+            .catch((err) => console.error('Error leyendo soportes:', err));
+        api.get('/admin/dashboard-stats')
+            .then((r) => setDashboardStats(r.data))
+            .catch((err) => console.error('Error leyendo la mora:', err));
+    }, []);
+    const recargar = () => { fetchData(); fetchExtras(); };
+
+    useEffect(() => { recargar(); // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // AUTO-OPEN: When navigated via sidebar "Ingresar Ahorro" (?action=new)
     useEffect(() => {
         if (searchParams.get('action') === 'new' && !loading && clients.length > 0) {
             handleOpenModal(); // Open create modal
-            setSearchParams({}, { replace: true }); // Clear param
+            quitarDeUrl('action');
         }
     }, [searchParams, loading, clients]);
 
@@ -109,7 +144,7 @@ const SavingsPage = () => {
             try {
                 await api.delete(`/admin/savings/${row.id}`);
                 toast.success('Registro eliminado');
-                fetchData();
+                recargar();
                 notifyUpdate('savings');
             } catch (err) {
                 toast.error('Error al eliminar: ' + (err.response?.data?.error || err.message));
@@ -120,6 +155,20 @@ const SavingsPage = () => {
     // ——— Filtros: opciones y filas ———
     const clientePorId = useMemo(() => new Map(clients.map((c) => [String(c.id), c])), [clients]);
     const nombreCliente = (c) => (c ? [c.name, c.surname1, c.surname2].filter(Boolean).join(' ') : '');
+    // Cada registro con los datos de su socio, su cuota escrita y su soporte: lo usan la tabla, los filtros y el Excel.
+    const savings = useMemo(() => crudas.map((s) => {
+        const c = clientePorId.get(String(s.clientId));
+        const { anio, mes } = periodoDeAhorro(s);
+        return {
+            ...s,
+            clientName: (c?.name || '').trim(),
+            clientSurname: [c?.surname1, c?.surname2].filter(Boolean).join(' ').trim(),
+            clientCedula: c?.cedula || '', clientCustomerId: c?.customerId || '', clientEstatus: (c?.estatus || '').trim(),
+            penalizacion: s.penalizacion || 'NO', diasPenalizacion: s.diasPenalizacion || 0,
+            cuota: mes ? `${MESES_NOMBRE[mes - 1]} ${anio}` : String(anio || '—'), cuotaNum: (anio || 0) * 12 + (mes || 0),
+            soporte: soportes.get(s.id) || null,
+        };
+    }), [crudas, clientePorId, soportes]);
     const nombreDe = (s) => nombreCliente(clientePorId.get(String(s.clientId)));
     const hoy = hoyISO();
 
@@ -132,13 +181,26 @@ const SavingsPage = () => {
             .sort((a, b) => a.label.localeCompare(b.label, 'es'));
     }, [clients, savings]);
 
-    const filtros = { anios: filterYear, meses: filterMonth, socios: filterSocio, estados: filterStatus, tipos: filterTipo, busqueda: searchTerm };
+    const filtros = { anios: filterYear, meses: filterMonth, socios: filterSocio, estados: filterStatus, tipos: filterTipo, estatus: filterEstatus, recargo: filterRecargo, busqueda: searchTerm };
     // Lo que muestra la tabla y lo que suman las tarjetas: TODOS los filtros.
     const filteredSavings = useMemo(
         () => filtrarAhorros(savings, filtros, { nombreDe }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [savings, clientePorId, filterYear, filterMonth, filterSocio, filterStatus, filterTipo, searchTerm]
+        [savings, clientePorId, filterYear, filterMonth, filterSocio, filterStatus, filterTipo, filterEstatus, filterRecargo, searchTerm]
     );
+    const recargos = useMemo(() => recargosDe(filteredSavings), [filteredSavings]);
+
+    // Cartera en mora: la calcula el servidor (socios activos sin su ahorro del año en curso) y aquí solo se recorta con
+    // los filtros que hablan de quién o de qué año. Los demás describen movimientos registrados, y la mora es justo la
+    // falta de uno: no la cambian, y la tarjeta lo dice.
+    const anioEnCurso = Number(hoy.slice(0, 4));
+    const mora = useMemo(() => {
+        if (!Array.isArray(dashboardStats?.detalleMora)) return null;
+        const fuera = (filterYear.length && !filterYear.includes(String(anioEnCurso))) || (filterEstatus.length && !filterEstatus.includes('Activo'));
+        const deudores = fuera ? [] : dashboardStats.detalleMora.filter((m) => !filterSocio.length || filterSocio.includes(String(m.clientId)));
+        return { deudores, total: deudores.reduce((t, m) => t + (parseFloat(m.penalizacion) || 0), 0) };
+    }, [dashboardStats, filterYear, filterEstatus, filterSocio, anioEnCurso]);
+    const moraIgnoraFiltros = contarFiltros(searchTerm, filterMonth, filterStatus, filterTipo, filterRecargo) > 0;
     const resumen = useMemo(() => resumenAhorros(filteredSavings), [filteredSavings]);
 
     // El crecimiento necesita los años que el filtro de año dejaría fuera (el anterior), y compara tramos de meses
@@ -146,7 +208,7 @@ const SavingsPage = () => {
     const sinPeriodo = useMemo(
         () => filtrarAhorros(savings, filtros, { nombreDe, omitir: ['anios', 'meses'] }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [savings, clientePorId, filterSocio, filterStatus, filterTipo, searchTerm]
+        [savings, clientePorId, filterSocio, filterStatus, filterTipo, filterEstatus, filterRecargo, searchTerm]
     );
     const anioCrecimiento = filterYear.length ? Math.max(...filterYear.map(Number)) : null;
     const crecimiento = useMemo(() => crecimientoMismoTramo(sinPeriodo, hoy, anioCrecimiento), [sinPeriodo, hoy, anioCrecimiento]);
@@ -156,12 +218,12 @@ const SavingsPage = () => {
     const estados = useMemo(
         () => ahorroPorEstado(filtrarAhorros(savings, filtros, { nombreDe, omitir: ['estados'] })),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [savings, clientePorId, filterYear, filterMonth, filterSocio, filterTipo, searchTerm]
+        [savings, clientePorId, filterYear, filterMonth, filterSocio, filterTipo, filterEstatus, filterRecargo, searchTerm]
     );
     const socios = useMemo(
         () => topSocios(filtrarAhorros(savings, filtros, { nombreDe, omitir: ['socios'] }), { nombreDe, n: 10 }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [savings, clientePorId, filterYear, filterMonth, filterStatus, filterTipo, searchTerm]
+        [savings, clientePorId, filterYear, filterMonth, filterStatus, filterTipo, filterEstatus, filterRecargo, searchTerm]
     );
 
     // Tocar una barra del período: un año baja a sus meses; un mes se suma o se quita del filtro de meses.
@@ -178,178 +240,61 @@ const SavingsPage = () => {
     })();
 
     const exportToExcel = () => {
-        const dataToExport = filteredSavings.map(s => {
-            const client = clients.find(c => c.id === s.clientId);
-            return {
-                Id_VM: s.externalId ?? '',
-                Customer_id: client ? client.customerId : '',
-                Nombre: client ? client.name : '',
-                Apellido: client ? client.surname1 : '',
-                Estado: s.status ?? '',
-                'Fecha Pago': s.date ?? '',
-                'Año pago': s.year ?? '',
-                'Mes pago': s.month ?? '',
-                Penalizacion: s.penalizacion ?? '',
-                'Dias Penalizacion': s.diasPenalizacion || 0,
-                'Valor Mensual': parseFloat(s.amount || 0),
-                'Valor a Penalizar': parseFloat(s.valorAPenalizar || 0),
-                'Valor Ahorrado': parseFloat(s.valorAhorrado || 0),
-                'Mes Abonado': s.mesAbonado ?? '',
-                'Año Abonado': s.anioAbonado ?? '',
-                Item_Quantity: s.itemQuantity ?? '',
-                Banco: s.banco ?? '',
-                '# Transaccion': s.numeroTransaccion ?? '',
-                'Desde Cuenta de Ahorros': s.origen ?? '',
-                'Tipo de Ahorro': s.type ?? '',
-                Observaciones: s.observaciones ?? ''
-            };
-        });
-
-        const ws = XLSX.utils.json_to_sheet(dataToExport);
-
-        const columnFormats = {
-            'Valor Mensual': '"$"#,##0',
-            'Valor a Penalizar': '"$"#,##0',
-            'Valor Ahorrado': '"$"#,##0'
-        };
-
-        const range = XLSX.utils.decode_range(ws['!ref']);
-        const headerRow = range.s.r;
-
-        const colIndexes = {};
-        for (let C = range.s.c; C <= range.e.c; ++C) {
-            const headCell = ws[XLSX.utils.encode_cell({ c: C, r: headerRow })];
-            if (headCell && headCell.v) colIndexes[headCell.v] = C;
-        }
-
-        Object.entries(columnFormats).forEach(([headerName, formatCode]) => {
-            const C = colIndexes[headerName];
-            if (C !== undefined) {
-                for (let R = range.s.r + 1; R <= range.e.r; ++R) {
-                    const cellAddress = XLSX.utils.encode_cell({ c: C, r: R });
-                    const cell = ws[cellAddress];
-                    if (cell && cell.t === 'n') {
-                        cell.z = formatCode;
-                    }
-                }
-            }
-        });
-
+        if (filteredSavings.length === 0) { toast.error('No hay datos para exportar.'); return; }
+        const ws = XLSX.utils.json_to_sheet(filteredSavings.map((s) => ({
+            Id_VM: s.externalId ?? '', Customer_id: s.clientCustomerId, Nombre: s.clientName, Apellido: s.clientSurname,
+            Estado: s.status ?? '', 'Fecha Pago': formatDate(s.date), 'Año pago': s.year ?? '', 'Mes pago': s.month ?? '',
+            Penalizacion: s.penalizacion, 'Dias Penalizacion': s.diasPenalizacion,
+            'Valor Mensual': parseFloat(s.amount || 0), 'Valor a Penalizar': parseFloat(s.valorAPenalizar || 0), 'Valor Ahorrado': parseFloat(s.valorAhorrado || 0),
+            'Mes Abonado': s.mesAbonado ?? '', 'Año Abonado': s.anioAbonado ?? '', Item_Quantity: s.itemQuantity ?? '',
+            Banco: s.banco ?? '', '# Transaccion': s.numeroTransaccion ?? '', 'Desde Cuenta de Ahorros': s.origen ?? '',
+            'Tipo de Ahorro': s.type ?? '', Observaciones: s.observaciones ?? '', 'Soporte Adjunto': s.soporte ? 'Sí' : 'No',
+        })));
+        darFormatoPesos(ws, ['Valor Mensual', 'Valor a Penalizar', 'Valor Ahorrado']);
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Reporte');
-        XLSX.writeFile(wb, '1-orders_table_ahorro_mensual.xlsx');
-        toast.success('1-orders_table_ahorro_mensual.xlsx descargado');
+        XLSX.utils.book_append_sheet(wb, ws, 'Ahorros');
+        XLSX.writeFile(wb, 'Ahorros.xlsx');
+        toast.success('Ahorros.xlsx descargado');
     };
 
-    // Columns — explicit text colors to fix "no se ven las letras" issue
-    const columns = [
-        { header: 'ID_VM', accessorKey: 'externalId', className: 'font-bold text-brand-primary w-24' },
-        {
-            header: 'Socio',
-            accessorKey: 'clientId',
-            render: (row) => {
-                const client = clients.find(c => c.id === row.clientId);
-                return <span className="text-gray-800 font-medium">{client ? `${client.name} ${client.surname1}` : '—'}</span>;
-            }
-        },
-        {
-            header: 'Fecha',
-            accessorKey: 'date',
-            render: (row) => <span className="text-gray-700 font-mono text-xs">{row.date || '—'}</span>
-        },
-        {
-            header: 'Monto',
-            accessorKey: 'amount',
-            render: (row) => <span className="font-bold text-gray-800">{pesos(parseFloat(row.amount || 0))}</span>,
-        },
-        {
-            header: 'Ahorrado (neto)',
-            accessorKey: 'valorAhorrado',
-            render: (row) => {
-                const n = netoDeAhorro(row);
-                return <span className={`font-bold tabular-nums ${n < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{pesos(n)}</span>;
-            },
-        },
-        {
-            header: 'Estado',
-            accessorKey: 'status',
-            render: (row) => (
-                <span className={`px-2 py-1 rounded-full text-xs font-bold ${row.status === 'Abono' ? 'bg-green-100 text-green-800' : netoDeAhorro(row) < 0 ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800'}`}>
-                    {row.status || '—'}
-                </span>
-            )
-        },
-        {
-            // Año y mes de la CUOTA (lo mismo que filtran Año y Mes), no el día en que se pagó.
-            header: 'Cuota',
-            accessorKey: 'anioAbonado',
-            render: (row) => {
-                const { anio, mes } = periodoDeAhorro(row);
-                return <span className="text-gray-700">{mes ? `${MESES_NOMBRE[mes - 1]} ${anio}` : (anio || '—')}</span>;
-            }
-        },
-        {
-            header: 'Soporte',
-            accessorKey: 'soporte',
-            render: (row) => {
-                if (!row.soporte) return <span className="text-gray-400 text-xs">—</span>;
-                return (
-                    <Button 
-                        variant="ghost" 
-                        size="sm" 
-                        className="text-brand-primary h-8 w-8 p-0"
-                        title={`Descargar: ${row.soporte.name}`}
-                        onClick={() => {
-                            const link = document.createElement('a');
-                            link.href = `${api.defaults.baseURL}/admin/savings/${row.id}/soporte`;
-                            link.setAttribute('download', row.soporte.name);
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
-                        }}
-                    >
-                        <FileDown className="h-4 w-4" />
-                    </Button>
-                );
-            }
+    const descargarSoporte = async (fila) => {
+        try {
+            const res = await api.get(`/admin/savings/${fila.id}/soporte`, { responseType: 'blob' });
+            const url = window.URL.createObjectURL(new Blob([res.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', fila.soporte.name);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            toast.error('Error al descargar el archivo de soporte');
+            console.error('Download error:', err);
         }
-    ];
+    };
 
     // ——— Error state ———
     if (error && !loading && savings.length === 0) {
         return (
             <div className="space-y-6">
-                <div>
-                    <h1 className="text-2xl font-bold text-brand-primary">Gestión de Ahorros</h1>
-                    <p className="text-gray-500">Administre los aportes mensuales y ahorros de los socios.</p>
-                </div>
                 <Card><CardContent className="p-12 text-center">
                     <p className="text-red-600 font-medium mb-4">{error}</p>
-                    <Button onClick={fetchData}><RefreshCw className="h-4 w-4 mr-2" />Reintentar</Button>
+                    <Button onClick={recargar}><RefreshCw className="h-4 w-4 mr-2" />Reintentar</Button>
                 </CardContent></Card>
             </div>
         );
     }
 
     return (
-        <div className="space-y-6">
-            {/* ——— Header ——— */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-brand-primary">Gestión de Ahorros</h1>
-                    <p className="text-gray-600 text-sm mt-0.5">
-                        {filteredSavings.length} de {savings.length} registros
-                        {savings.length > 0 && <span className="text-gray-400 ml-1">• Ordenados por fecha más reciente</span>}
-                    </p>
-                </div>
-                <div className="flex gap-2">
-                    <Button onClick={() => handleOpenModal()}>
-                        <Plus className="mr-2 h-4 w-4" /> Nuevo Ahorro
-                    </Button>
-                </div>
+        <div className="space-y-4">
+            {/* El nombre de la página ya lo dice el encabezado de la ruta. */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <SubmenuPagina sub={submenu} />
+                <Button onClick={() => handleOpenModal()} className="h-11">
+                    <Plus className="mr-2 h-4 w-4" /> Nuevo Ahorro
+                </Button>
             </div>
-
-            <SubmenuPagina sub={submenu} />
 
             {/* ——— Filtros: arriba, mandan sobre las tarjetas y la tabla ——— */}
             <BarraFiltros
@@ -357,7 +302,7 @@ const SavingsPage = () => {
                 onLimpiar={limpiarFiltros}
                 nota={`${filteredSavings.length} de ${savings.length} registros · los gráficos también filtran`}
                 acciones={<>
-                    <Button variant="ghost" size="sm" onClick={fetchData} title="Recargar desde servidor" className="h-9">
+                    <Button variant="ghost" size="sm" onClick={recargar} title="Recargar desde servidor" className="h-9">
                         <RefreshCw className="h-4 w-4" />
                     </Button>
                     <Button variant="secondary" onClick={exportToExcel} className="h-9">
@@ -378,12 +323,16 @@ const SavingsPage = () => {
                 <MultiSelect label="Estado" icon={Activity} selected={filterStatus}
                     onChange={(v) => setFilterStatus([...v].map(String))}
                     options={availableStatuses.map((e) => ({ value: e, label: e }))} />
+                <MultiSelect label="Estatus del socio" icon={UserCheck} selected={filterEstatus} onChange={setFilterEstatus}
+                    options={ESTATUS_SOCIO.map((e) => ({ value: e, label: e }))} />
+                <MultiSelect label="Recargo" icon={AlertCircle} selected={filterRecargo} onChange={setFilterRecargo}
+                    options={[{ value: 'SI', label: 'Con recargo por mora' }, { value: 'NO', label: 'Sin recargo' }]} />
                 <MultiSelect label="Tipo" icon={Tag} selected={filterTipo}
                     onChange={(v) => setFilterTipo([...v].map(String))}
-                    options={[{ value: TIPO_MENSUAL, label: 'Cuota mensual' }, { value: TIPO_APORTE, label: 'Aporte inicial' }]} />
+                    options={[{ value: TIPO_MENSUAL, label: 'Cuota mensual' }, { value: TIPO_APORTE, label: 'Aporte (de ingreso o anual)' }]} />
             </BarraFiltros>
 
-            <PanelTema sub={submenu} id="registros">
+            <PanelTema sub={submenu} id="registros" className="space-y-4">
             {/* ── Tarjetas: las mismas filas que la tabla, con TODOS los filtros. El período es el de la cuota y el
                 dinero es el neto (monto − penalización). Las que representan un filtro lo aplican al tocarlas. ── */}
             {!loading && savings.length > 0 && (
@@ -406,6 +355,40 @@ const SavingsPage = () => {
                         active={filterTipo.length === 1 && filterTipo[0] === TIPO_APORTE} accion="Toca para ver solo aportes" />
                     <KpiCard title="Promedio por socio" numero={resumen.promedioPorSocio} formato={pesos} value={pesos(resumen.promedioPorSocio)}
                         description={`Cuotas mensuales · ${resumen.sociosMensual} socio(s) que ahorraron`} icon={UserCheck} color="text-emerald-600" />
+                    <KpiCard title="Recargos por mora" numero={recargos.valor} formato={pesos} value={pesos(recargos.valor)}
+                        description={recargos.valor > 0 || recargos.dias > 0
+                            ? `${recargos.detalle.length} registro(s) · ${recargos.dias} días de retraso`
+                            : 'Sin recargos por pagar tarde'}
+                        icon={AlertCircle} color={recargos.valor > 0 ? 'text-red-600' : 'text-gray-400'}
+                        onClick={recargos.detalle.length ? () => setVentana('recargos') : undefined} accion="Toca para ver el detalle" />
+                    <KpiCard title={`Cartera en mora ${anioEnCurso}`} numero={mora ? mora.total : NaN} formato={pesos} value="—"
+                        description={!mora ? 'Calculando…' : `${mora.deudores.length} socio(s) sin su ahorro${moraIgnoraFiltros ? ' · solo sigue Año, Socio y Estatus' : ''}`}
+                        icon={AlertTriangle} color={mora?.deudores.length ? 'text-red-600' : 'text-gray-400'} textColor={mora?.deudores.length ? 'text-red-600' : undefined}
+                        onClick={mora?.deudores.length ? () => setVentana('mora') : undefined} accion="Toca para ver quién debe" />
+                </div>
+            )}
+
+            {/* ——— Registros ——— */}
+            {loading ? (
+                <div className="space-y-2" aria-label="Cargando ahorros">{[...Array(6)].map((_, i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-gray-100" />)}</div>
+            ) : filteredSavings.length === 0 ? (
+                <Card><CardContent className="p-10 text-center text-sm text-gray-500">
+                    No hay ahorros que coincidan con los filtros.
+                    {filtrosActivos > 0 && <div className="mt-3"><Button variant="ghost" onClick={limpiarFiltros} className="text-brand-primary">Limpiar filtros</Button></div>}
+                </CardContent></Card>
+            ) : (
+                <TablaAhorros
+                    filas={filteredSavings} total={savings.length} filtroClave={JSON.stringify(filtros)}
+                    onEditar={handleOpenModal} onEliminar={handleDelete} onDescargar={descargarSoporte}
+                />
+            )}
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="graficos">
+            {/* ── Gráficos: sincronizados con los filtros y que filtran al tocarlos ── */}
+            {!loading && savings.length > 0 && (
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+                    <div className="xl:col-span-3">
                     <KpiCard
                         title={`Crecimiento ${crecimiento.anio} vs ${crecimiento.anioPrevio}`}
                         value={crecimiento.prematuro ? 'Muy pronto' : crecimiento.pct === null ? 'Sin base' : `${crecimiento.pct >= 0 ? '+' : ''}${crecimiento.pct.toFixed(1)} %`}
@@ -416,35 +399,7 @@ const SavingsPage = () => {
                             : `Mismo tramo: ${crecimiento.tramo} · ${pesos(crecimiento.actual)} frente a ${pesos(crecimiento.previo)}`}
                         icon={crecimiento.pct !== null && crecimiento.pct < 0 ? TrendingDown : TrendingUp}
                         color={crecimiento.pct !== null && crecimiento.pct < 0 ? 'text-red-600' : 'text-emerald-600'} />
-                    <KpiCard title="Penalidades" numero={resumen.penalidades} formato={pesos} value={pesos(resumen.penalidades)}
-                        description={resumen.penalidades > 0
-                            ? `${resumen.sociosConPenalidad} socio(s) · ${resumen.diasPenalizacion} días de retraso`
-                            : 'Sin recargos por pagar tarde'}
-                        icon={AlertTriangle} color={resumen.penalidades > 0 ? 'text-red-600' : 'text-gray-400'} />
-                </div>
-            )}
-
-            {/* ——— Table ——— */}
-            <Card>
-                <CardContent className="p-0">
-                    <DataTable
-                        columns={columns}
-                        data={filteredSavings}
-                        isLoading={loading}
-                        searchable={false}
-                        actions={{
-                            onEdit: handleOpenModal,
-                            onDelete: handleDelete
-                        }}
-                    />
-                </CardContent>
-            </Card>
-            </PanelTema>
-
-            <PanelTema sub={submenu} id="graficos">
-            {/* ── Gráficos: sincronizados con los filtros y que filtran al tocarlos ── */}
-            {!loading && savings.length > 0 && (
-                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+                    </div>
                     <div className="xl:col-span-2">
                         <AhorroPorPeriodo serie={serie} onBarra={alTocarPeriodo} />
                     </div>
@@ -456,6 +411,17 @@ const SavingsPage = () => {
             )}
             </PanelTema>
 
+            {ventana === 'mora' && <MoraModal details={mora?.deudores} onClose={() => setVentana(null)} />}
+            {ventana === 'recargos' && (
+                <PenaltyModal
+                    nota={filtrosActivos ? 'Registros con recargo, según los filtros' : 'Todos los registros con recargo'}
+                    details={recargos.detalle.map(({ fila: s, valor }) => ({
+                        id: s.id, nombre: nombreDe(s), cedula: s.clientCedula, dias: s.diasPenalizacion, valor, fecha: s.date, mes: s.cuota,
+                    }))}
+                    onClose={() => setVentana(null)}
+                />
+            )}
+
             {/* ——— Modal (Nuevo Ahorro / Editar Ahorro) ——— */}
             <SavingFormModal
                 isOpen={isModalOpen}
@@ -464,7 +430,7 @@ const SavingsPage = () => {
                 initialSaving={editingSaving}
                 clients={clients}
                 savings={savings}
-                onSaved={() => { fetchData(); notifyUpdate('savings'); }}
+                onSaved={() => { recargar(); notifyUpdate('savings'); }}
             />
         </div>
     );

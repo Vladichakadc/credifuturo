@@ -17,12 +17,8 @@ import { Check, ChevronDown } from 'lucide-react';
  * y lo monta el layout. Este componente solo sabe pintarlo.
  */
 /**
- * En el teléfono, "Lo que encontrarás aquí" viene plegado.
- *
- * El encabezado ocupaba ~600px de los 844 de una pantalla de móvil: una
- * presentación a pantalla completa delante del contenido, en cada navegación y
- * en cada visita. La primera vez orienta; a partir de la segunda es un peaje.
- * En pantalla ancha no estorba, así que allí sigue desplegado.
+ * Bajo a propósito (pedido de Vladi, 2 ene 2027): nombre y frase en una franja, y «Qué hay aquí» plegado en TODAS las
+ * pantallas. La primera vez orienta; desde la segunda es un peaje antes de las cifras. Lo que cada uno elige se recuerda.
  */
 const CLAVE_HERO = 'credifuturo.hero.desplegado';
 
@@ -40,59 +36,46 @@ const PageHero = ({ icono: Icono, titulo, descripcion, encontraras = [] }) => {
 
     return (
         <section
-            className="relative rounded-3xl overflow-hidden shadow-lg bg-gradient-to-br from-brand-dark via-brand-primary to-brand-dark text-white p-5 sm:p-7 mb-5"
+            className="relative mb-4 overflow-hidden rounded-2xl bg-gradient-to-r from-brand-dark to-brand-primary px-4 py-3 text-white shadow-sm"
             aria-labelledby="page-hero-titulo"
         >
-            {/* Halos de marca. `pointer-events-none` para que no intercepten el
-                clic de nada que quede encima. */}
-            <div className="absolute -top-16 -right-16 w-56 h-56 bg-white/10 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-12 -left-12 w-48 h-48 bg-brand-gold/10 rounded-full blur-3xl pointer-events-none" />
-
-            <div className="relative flex items-start gap-3.5 sm:gap-4">
+            <div className="flex items-center gap-3">
                 {Icono && (
-                    <div className="w-11 h-11 sm:w-14 sm:h-14 bg-white/15 backdrop-blur rounded-2xl flex items-center justify-center shadow-lg ring-1 ring-white/20 flex-shrink-0">
-                        <Icono className="h-5 w-5 sm:h-7 sm:w-7 text-white" />
+                    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
+                        <Icono className="h-5 w-5 text-white" aria-hidden="true" />
                     </div>
                 )}
-
-                <div className="min-w-0">
-                    <h1 id="page-hero-titulo" className="text-xl sm:text-2xl font-black tracking-tight leading-tight text-white">
-                        {titulo}
-                    </h1>
+                <div className="min-w-0 flex-1">
+                    <h1 id="page-hero-titulo" className="text-lg font-black leading-tight tracking-tight text-white">{titulo}</h1>
                     {descripcion && (
-                        <p className="text-white/80 text-[13px] sm:text-sm mt-1 leading-relaxed max-w-3xl">
-                            {descripcion}
-                        </p>
-                    )}
-
-                    {encontraras.length > 0 && (
-                        <>
-                            {/* En móvil es un botón que despliega; desde `sm` es
-                                un rótulo y la lista va siempre visible. */}
-                            <button
-                                type="button"
-                                onClick={alternar}
-                                aria-expanded={abierto}
-                                className="mt-4 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-white/45 transition-colors hover:text-white/70 sm:pointer-events-none sm:mt-4"
-                            >
-                                Lo que encontrarás aquí
-                                <ChevronDown className={`h-3.5 w-3.5 transition-transform sm:hidden ${abierto ? 'rotate-180' : ''}`} />
-                            </button>
-                            {/* Dos columnas desde `sm` para que tres viñetas no
-                                estiren el encabezado más que el contenido que
-                                presenta; en móvil, una sola. */}
-                            <ul className={`mt-2 gap-1.5 sm:grid sm:grid-cols-2 sm:gap-x-6 ${abierto ? 'grid' : 'hidden'}`}>
-                                {encontraras.map((punto, i) => (
-                                    <li key={i} className="flex items-start gap-2 text-[12px] sm:text-[13px] text-white/85 leading-snug">
-                                        <Check className="h-3.5 w-3.5 mt-0.5 flex-shrink-0 text-brand-gold" />
-                                        <span>{punto}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </>
+                        // En el teléfono una sola línea; completa al abrir «Qué hay aquí».
+                        <p className={`text-[13px] leading-snug text-white/80 ${abierto ? '' : 'truncate sm:whitespace-normal'}`}>{descripcion}</p>
                     )}
                 </div>
+                {encontraras.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={alternar}
+                        aria-expanded={abierto}
+                        aria-controls="page-hero-lista"
+                        aria-label="Qué hay aquí"
+                        className="inline-flex h-10 min-w-10 flex-shrink-0 items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold text-white/85 transition-colors hover:bg-white/10 print:hidden"
+                    >
+                        <span className="hidden sm:inline">Qué hay aquí</span>
+                        <ChevronDown className={`h-4 w-4 transition-transform ${abierto ? 'rotate-180' : ''}`} aria-hidden="true" />
+                    </button>
+                )}
             </div>
+            {encontraras.length > 0 && abierto && (
+                <ul id="page-hero-lista" className="mt-3 grid gap-1.5 sm:grid-cols-2 sm:gap-x-6">
+                    {encontraras.map((punto, i) => (
+                        <li key={i} className="flex items-start gap-2 text-[13px] leading-snug text-white/85">
+                            <Check className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-brand-gold" aria-hidden="true" />
+                            <span>{punto}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
         </section>
     );
 };

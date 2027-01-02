@@ -72,6 +72,7 @@ import api from '../../config/api';
 import * as XLSX from 'xlsx';
 import { Download, RefreshCw, Search, X, AlertTriangle, Inbox, DollarSign, PieChart, CheckCircle, BarChart3, Activity, Clock, ChevronLeft, ChevronRight, ChevronDown, Users, Calendar, Plus, Trash2, Edit, FileDown, UserCircle2, Landmark, CalendarDays, Wallet, FileText, Columns3, Check } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import ListaMovil, { AccionMovil, conDato } from '../../components/ui/ListaMovil';
 import { Card } from '../../components/ui/Card';
 import { Input, Label } from '../../components/ui/Input';
 import { PesosInput } from '../../components/ui/PesosInput';
@@ -422,7 +423,7 @@ const SaldoAFavorModal = ({ isOpen, onClose, items, devueltos, onMarcar, marcand
 const TABLE_COLUMNS = [
     { key: 'externalId', label: 'Id_EP', align: 'center', minWidth: '90px', highlight: true },
     { key: 'idVm', label: 'Id_VM', align: 'center', minWidth: '100px', highlight: true },
-    { key: 'clientCustomerId', label: 'Customer ID', align: 'center', minWidth: '110px', highlight: true },
+    { key: 'clientCustomerId', label: 'ID socio', align: 'center', minWidth: '110px', highlight: true },
     { key: 'clientName', label: 'Socio', align: 'left', minWidth: '180px' },
     { key: 'clientCedula', label: 'Cédula', align: 'left', minWidth: '120px' },
     { key: 'mesDesembolso', label: 'Mes Desembolso', align: 'center', minWidth: '130px' },
@@ -541,6 +542,27 @@ const mensajeDelPago = (abono) => {
         ok: false,
         texto: `No se recalcularon las cuotas siguientes. ${abono.motivo || ''} Queda en la lista «Sin recalcular», arriba de esta tabla.`.trim(),
     };
+};
+
+// Lo que la fila dice de su cuota (pagada, en mora, por vencer): la misma lectura para la tabla y para las tarjetas
+// del teléfono. Cuánto falta o cuánto se lleva de retraso va escrito: solo se avisa de la mora o de lo que vence esta semana.
+const situacionDeFila = (row, hoy, parseFecha) => {
+    const isPago = (row.estado || '').trim().toLowerCase() === 'pago';
+    const fechaMax = parseFecha(row.fechaPagoMax, row.mesPago);
+    const isMora = !isPago && fechaMax && (fechaMax < hoy);
+    let aviso = null;
+    if (!isPago && fechaMax) {
+        if (isMora) {
+            const d = diasDeMora(fechaMax, hoy);
+            aviso = { tipo: 'mora', texto: `${d} ${d === 1 ? 'día' : 'días'} de mora` };
+        } else {
+            const d = diasParaVencer(fechaMax, hoy);
+            if (d <= 7) aviso = { tipo: 'pronto', texto: d === 0 ? 'Vence hoy' : `Vence en ${d} ${d === 1 ? 'día' : 'días'}` };
+        }
+    }
+    // La franja lateral repite lo que dice el tinte de la fila.
+    const franja = isPago ? '#34d399' : isMora ? '#fb7185' : aviso ? '#fbbf24' : 'transparent';
+    return { isPago, isMora, aviso, franja };
 };
 
 const CellRenderer = ({ column, value, row, onDownload, aviso }) => {
@@ -1979,7 +2001,7 @@ const PaymentsListPage = () => {
                                     <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-rose-400" /> En mora</span>
                                     <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Vence en 7 días o menos</span>
                                 </div>
-                                <div role="group" aria-label="Columnas de la tabla" className="inline-flex items-center gap-2">
+                                <div role="group" aria-label="Columnas de la tabla" className="hidden items-center gap-2 md:inline-flex">
                                     <Columns3 className="h-4 w-4 text-gray-400" aria-hidden="true" />
                                     <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs font-semibold">
                                         {[['esencial', 'Esenciales'], ['completa', `Todas (${TABLE_COLUMNS.length})`]].map(([k, t]) => (
@@ -1996,7 +2018,47 @@ const PaymentsListPage = () => {
                                     </div>
                                 </div>
                             </div>
-                            <div className="table-container max-h-[70vh] overflow-y-auto">
+                            <div className="p-2 md:hidden">
+                                <ListaMovil
+                                    etiqueta="Cuotas"
+                                    filas={paginatedPayments}
+                                    orden={{ opciones: TABLE_COLUMNS.filter((c) => !c.isSoporteButton), config: paymentsSort, alOrdenar: handlePaymentsSort }}
+                                    aTarjeta={(row) => {
+                                        const { aviso, franja } = situacionDeFila(row, todayThreshold, safeParseDate);
+                                        const celda = (c) => <CellRenderer column={c} row={row} onDownload={handleDownloadSoporte} value={row[c.key]} aviso={null} />;
+                                        const col = (k) => TABLE_COLUMNS.find((c) => c.key === k);
+                                        return {
+                                            franja,
+                                            titulo: row.clientName || 'Sin socio',
+                                            subtitulo: `${row.idVm || '—'} · cuota ${row.itemQuantity || '—'}${row.cuotasPrestamo ? ` de ${row.cuotasPrestamo}` : ''}${row.externalId ? ` · ${row.externalId}` : ''}`,
+                                            valor: formatCurrency(row.valorCuotaVariable),
+                                            nota: `vence ${displayFecha(row.fechaPagoMax, row.mesPago)}`,
+                                            insignia: <>
+                                                <EstadoBadge value={row.estado} />
+                                                {aviso && (
+                                                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${aviso.tipo === 'mora' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
+                                                        {aviso.tipo === 'mora' && <AlertTriangle className="h-3 w-3" />}{aviso.texto}
+                                                    </span>
+                                                )}
+                                            </>,
+                                            datos: [
+                                                { etiqueta: 'Pagado', valor: celda(col('valorCuotaPago')) },
+                                                { etiqueta: 'Saldo final', valor: celda(col('saldoFinal')) },
+                                            ],
+                                            mas: TABLE_COLUMNS
+                                                .filter((c) => !['externalId', 'idVm', 'clientName', 'itemQuantity', 'fechaPagoMax', 'valorCuotaVariable', 'valorCuotaPago', 'saldoFinal', 'estado', 'soporte'].includes(c.key) && conDato(row[c.key]))
+                                                .map((c) => ({ etiqueta: c.label, valor: celda(c), ancho: c.key === 'observaciones' })),
+                                            acciones: <>
+                                                {row.soporte && <AccionMovil icon={Download} label={`Descargar ${row.soporte.name}`} onClick={() => handleDownloadSoporte(row.id, row.soporte.name)} />}
+                                                <ToggleSwitch active={row.estado === 'Pago'} onToggle={() => handleToggle(row)} disabled={togglingId === row.id} />
+                                                <AccionMovil icon={Edit} label={`Editar la cuota ${row.externalId}`} onClick={() => handleOpenModal(row)} className="text-blue-600" />
+                                                <AccionMovil icon={Trash2} label={`Eliminar la cuota ${row.externalId}`} onClick={() => handleDelete(row)} disabled={deletingId === row.id} className="text-red-600" />
+                                            </>,
+                                        };
+                                    }}
+                                />
+                            </div>
+                            <div className="table-container hidden max-h-[70vh] overflow-y-auto md:block print:block">
                                 <table className="premium-table" id="payments-list-table">
                                     <thead>
                                         <tr className="bg-brand-primary text-white">
@@ -2028,28 +2090,11 @@ const PaymentsListPage = () => {
                                     </thead>
                                     <tbody>
                                         {paginatedPayments.map((row, rowIdx) => {
-                                            const isPago = (row.estado || '').trim().toLowerCase() === 'pago';
-                                            const fechaMax = safeParseDate(row.fechaPagoMax, row.mesPago);
-                                            const isMora = !isPago && fechaMax && (fechaMax < todayThreshold);
+                                            const { isPago, isMora, aviso, franja } = situacionDeFila(row, todayThreshold, safeParseDate);
 
                                             let rowClass = rowIdx % 2 === 0 ? 'hover:bg-emerald-50' : 'bg-gray-50/30 hover:bg-emerald-50';
                                             if (isPago) rowClass = 'bg-emerald-50/70 hover:bg-emerald-100/80';
                                             else if (isMora) rowClass = 'bg-rose-50/80 hover:bg-rose-100/90';
-
-                                            // Cuánto falta o cuánto se lleva de retraso, escrito: solo se
-                                            // avisa de lo que importa (mora, o vence esta semana).
-                                            let aviso = null;
-                                            if (!isPago && fechaMax) {
-                                                if (isMora) {
-                                                    const d = diasDeMora(fechaMax, todayThreshold);
-                                                    aviso = { tipo: 'mora', texto: `${d} ${d === 1 ? 'día' : 'días'} de mora` };
-                                                } else {
-                                                    const d = diasParaVencer(fechaMax, todayThreshold);
-                                                    if (d <= 7) aviso = { tipo: 'pronto', texto: d === 0 ? 'Vence hoy' : `Vence en ${d} ${d === 1 ? 'día' : 'días'}` };
-                                                }
-                                            }
-                                            // La franja lateral repite lo que dice el tinte de la fila.
-                                            const franja = isPago ? '#34d399' : isMora ? '#fb7185' : aviso ? '#fbbf24' : 'transparent';
 
                                             return (
                                                 <tr

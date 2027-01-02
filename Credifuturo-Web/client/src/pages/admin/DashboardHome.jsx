@@ -1381,7 +1381,7 @@ const DashboardHome = () => {
                         icon={AlertCircle}
                         color={COLOR_CONCEPTO.mora.texto}
                         textColor={stats?.totalPenaltyDays > 0 ? COLOR_CONCEPTO.mora.texto : 'text-gray-900'}
-                        onClick={() => handleCardClick('/admin/savings/list', { status: 'Penalizacion' })}
+                        onClick={() => handleCardClick('/admin/savings', { penalty: 'SI' })}
                     />
                 </div>
                 <RiskReturnIndicators

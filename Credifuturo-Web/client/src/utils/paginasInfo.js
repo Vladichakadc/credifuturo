@@ -268,13 +268,15 @@ export const PAGINAS_INFO = {
         descripcion: 'Créditos cuyas cuotas no encuentran un préstamo asociado, para revisarlos y corregirlos.',
         encontraras: ['Las inconsistencias detectadas entre cuotas y préstamos'],
     },
-    '/admin/savings/list': {
+    '/admin/savings': {
         icono: PiggyBank,
-        titulo: 'Ahorros',
-        descripcion: 'El registro de ahorros de todos los socios, mes a mes.',
+        titulo: 'Gestión de Ahorros',
+        descripcion: 'Todos los ahorros y aportes de los socios: registrar, corregir, revisar quién debe y ver cómo va el año.',
         encontraras: [
-            'Cada abono con el mes que cubre y el recargo aplicado',
-            'Filtros por socio, período y estado',
+            'Registros: las tarjetas y la lista, con el soporte de cada pago',
+            'Análisis de ahorros: gráficos por período, estado y socio',
+            'Tocar una tarjeta o una barra aplica ese filtro',
+            'Quién debe su ahorro y qué recargos se cobraron',
         ],
     },
     '/admin/resumen-socios': {

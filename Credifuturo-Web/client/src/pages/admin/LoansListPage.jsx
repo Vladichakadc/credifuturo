@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../../config/api';
 import { Search, RefreshCw, CreditCard, AlertTriangle, Inbox, Download, DollarSign, Hash, Layers, TrendingUp, TrendingDown, ShieldCheck, Wallet, ChevronLeft, ChevronRight, Users, CheckCircle, Plus, Edit, Trash2, X, Save, Calendar, User, Loader2, Calculator, ChevronDown } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
+import ListaMovil, { AccionMovil, conDato } from '../../components/ui/ListaMovil';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Input, FormField } from '../../components/ui/Input';
 import { useUi, useConfirmar } from '../../context/UiContext';
@@ -38,7 +39,7 @@ const monthNames = [
 //   - 'idVm'        → Consecutivo de préstamo (SOL##) — identificador funcional del préstamo
 const TABLE_COLUMNS = [
     { key: 'idVm', label: 'ID Préstamo', align: 'center', minWidth: '100px', highlight: true },
-    { key: 'clientCustomerId', label: 'Customer ID', align: 'center', minWidth: '100px', highlight: true },
+    { key: 'clientCustomerId', label: 'ID socio', align: 'center', minWidth: '100px', highlight: true },
     { key: 'clientName', label: 'Socio', align: 'left', minWidth: '160px' },
     { key: 'clientCedula', label: 'Cédula', align: 'left', minWidth: '120px' },
     { key: 'estado', label: 'Estado', align: 'center', minWidth: '110px', isBadge: true },
@@ -49,7 +50,7 @@ const TABLE_COLUMNS = [
     { key: 'cuotas', label: '# Cuotas', align: 'center', minWidth: '90px', isNumber: true },
     { key: 'interesMensual', label: 'Interés Mensual', align: 'right', minWidth: '120px', isPercent: true },
     { key: 'diasPagoMax', label: 'Días Pago Max', align: 'center', minWidth: '110px', isNumber: true },
-    { key: 'itemQuantity', label: 'Item Qty', align: 'center', minWidth: '80px', isNumber: true },
+    { key: 'itemQuantity', label: 'Cantidad', align: 'center', minWidth: '80px', isNumber: true },
     { key: 'banco', label: 'Banco', align: 'left', minWidth: '130px' },
     { key: 'numeroTransaccion', label: '# Transacción', align: 'left', minWidth: '130px' },
     { key: 'cuentaAhorros', label: 'Cuenta Ahorros', align: 'left', minWidth: '130px' },
@@ -1303,7 +1304,26 @@ const LoansListPage = () => {
                 </CardContent></Card>
             ) : (
                 <>
-                    <Card className="overflow-hidden border-none shadow-none bg-transparent">
+                    <ListaMovil
+                        etiqueta="Préstamos"
+                        filas={paginatedLoans}
+                        orden={{ opciones: TABLE_COLUMNS, config: loansSort, alOrdenar: handleLoansSort }}
+                        aTarjeta={(loan) => ({
+                            titulo: loan.clientName || 'Sin socio',
+                            subtitulo: `${loan.idVm || '—'} · ${formatDate(loan.fechaPrestamo)}`,
+                            valor: pesos(parseFloat(loan.valorPrestado) || 0),
+                            nota: `${loan.cuotas || '—'} cuotas`,
+                            insignia: <LoanStatusBadge value={loan.estado} />,
+                            mas: TABLE_COLUMNS
+                                .filter((c) => !['idVm', 'clientName', 'estado', 'fechaPrestamo', 'valorPrestado', 'cuotas'].includes(c.key) && conDato(loan[c.key]))
+                                .map((c) => ({ etiqueta: c.label, valor: <CellValue column={c} value={loan[c.key]} />, ancho: c.key === 'observaciones' })),
+                            acciones: <>
+                                <AccionMovil icon={Edit} label={`Editar el préstamo ${loan.idVm}`} onClick={() => handleOpenDisbursedModal(loan)} className="text-blue-600" />
+                                <AccionMovil icon={Trash2} label={`Eliminar el préstamo ${loan.idVm}`} onClick={() => handleDeleteDisbursed(loan)} className="text-red-600" />
+                            </>,
+                        })}
+                    />
+                    <Card className="hidden overflow-hidden border-none bg-transparent shadow-none md:block print:block">
                         <div className="table-container max-h-[70vh] overflow-y-auto">
                             <table className="premium-table" id="loans-list-table">
                                 <thead>

@@ -801,6 +801,11 @@ Vladi pidió ordenar las páginas por temas con submenús, como ChikidsTV, y que
 
 - **Revisión visual (2 ene 2027):** las tarjetas de pesos van a 3 por fila hasta `2xl` (con 5 o 6 la cifra se cortaba a 1280 px); en enero `crecimientoMismoTramo` no juzga (`prematuro`, pct `null`); `ListHeader` ya no muestra el nombre técnico de la tabla.
 
+- **Listas en el teléfono, encabezado bajo y un solo módulo de ahorros (2 ene 2027):**
+  - `components/ui/ListaMovil.jsx`: por debajo de `md` cada fila es una tarjeta con «Ver todo» y «Ordenar por»; recibe LAS MISMAS filas paginadas que la tabla (`hidden md:block print:block`). La usan Ahorros, Préstamos, Pagos y las cuotas del socio (`EstadoPrestamosSection`). Una tabla ancha nueva debe usarla.
+  - `PageHero` es una franja baja y «Qué hay aquí» viene plegado también en el computador.
+  - **«Lista de Ahorros» ya no existe:** se unió a Gestión de Ahorros (`SavingsPage`, `/admin/savings`), con `TablaAhorros` y `ModalesAhorros`. `/admin/savings/list` redirige con `?tipo=Mensual` y conserva `?status=` y `?penalty=`; «Activo»/«Desactivado» en `?status=` filtran el estatus del socio. La **ruta de la API** `GET /admin/savings/list` sigue igual. Los recargos salen de `recargosDe` (cuota + descuento de utilidades). Lo que este archivo dice de `SavingsListPage` vale ahora para `SavingsPage`.
+
 ### Filter bars (`components/ui/BarraFiltros.jsx`)
 
 Every list, matrix and panel page puts its filters at the top in one `BarraFiltros`: a header with the count of active filters and a **Limpiar** button, then a grid whose cells are all the same width (`minmax(13rem, 1fr)`). Inside the bar, `MultiSelect`, `YearMultiSelect` and `StatusMultiSelect` drop their own `width` and take `w-full h-11`; use `CampoBusqueda` and `FiltroSelect` for text and single-choice fields so heights match. Count active filters with `contarFiltros(...)` (empty arrays, empty strings and `'Todos'` don't count). Rules the pages follow (manager's request, 12 Dec 2026):

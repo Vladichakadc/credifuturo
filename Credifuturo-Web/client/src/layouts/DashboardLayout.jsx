@@ -41,7 +41,7 @@ const ADMIN_BOTTOM_NAV = [
     { icon: LayoutDashboard, label: 'Inicio', path: '/admin', exact: true },
     { icon: Users, label: 'Socios', path: '/admin/clients/list' },
     { icon: DollarSign, label: 'Préstamos', path: '/admin/loans/list' },
-    { icon: PiggyBank, label: 'Ahorros', path: '/admin/savings/list' },
+    { icon: PiggyBank, label: 'Ahorros', path: '/admin/savings' },
     { icon: Menu, label: 'Menú', action: 'menu' },
 ];
 
@@ -217,7 +217,7 @@ const DashboardLayout = ({ user, onLogout }) => {
             icon: PiggyBank,
             label: 'Ahorros y Aportes',
             children: [
-                { icon: List, label: 'Lista de Ahorros', path: '/admin/savings/list' },
+                { icon: List, label: 'Gestión de Ahorros', path: '/admin/savings' },
                 { icon: Grid3x3, label: 'Matriz de Ahorros', path: '/admin/savings/matriz' },
                 { icon: PlusCircle, label: 'Nuevo Ahorro', path: '/admin/savings?action=new' },
                 // «Evolución Ahorros» salió de este menú (pedido de Vladi, 15 dic 2026): se abre y se
