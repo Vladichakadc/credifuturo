@@ -808,6 +808,9 @@ Vladi pidió ordenar las páginas por temas con submenús, como ChikidsTV, y que
 
 - **Fechas y nombres (2 ene 2027):** en pantalla toda fecha va con `fechaCorta(valor, mesPago)` de `utils/fechas.js` («10 feb 2027»; no corre el día, lleva los instantes a Colombia y corrige `AAAA-DD-MM`). `formatDate` (dd-mm-aaaa) queda solo para Excel. En pantalla se dice «ID», «Préstamo», «ID socio», «Vence», «Recargo»: nunca `Id_VM`, `Id_EP` ni `Customer_id`; los encabezados de Excel conservan los suyos. Aportes, Devoluciones y «Mis aportes» también usan `ListaMovil`. Un soporte se descarga siempre con `api.get(..., { responseType: 'blob' })`: un `<a href>` directo llega sin sesión.
 
+### Todo cambio vale para computador y celular (Vladi, 2 ene 2027)
+Lo que se agregue o corrija en una versión debe existir y funcionar en la otra (misma cifra, mismas acciones), aunque se dibuje distinto: tabla en computador, tarjetas en celular. Revisar siempre a 1280 y 390 px antes de publicar.
+
 ### Tablas en el celular (tercera tanda, 2 ene 2027)
 Ninguna tabla de datos obliga a arrastrar de lado en 390 px: por debajo de `md` se pinta `ListaMovil` con las mismas filas (Socios, Resumen Total Socio, préstamos de la ficha, Registros de acceso, Repartos registrados y `PrestamosVigentesMovil`, que comparten el Analizador y la capacidad). `alAbrir` en una tarjeta hace del título un botón que abre la ficha. Siguen siendo tabla a propósito las tablas gemelas de los gráficos («Ver como tabla») y la «Tabla dinámica» de Socios.
 
