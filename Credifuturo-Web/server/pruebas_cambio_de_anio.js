@@ -61,6 +61,7 @@ const f2 = (n) => String(n).padStart(2, '0');
     await prestamo('SOL2', socios[3], 2026, 12000000, 24, 13, 'Vigente');
     await AppSetting.create({ key: 'rentabilidadCajaNU', value: '2049026' });
     await AppSetting.create({ key: 'metaGananciaAnual', value: '2448052' });
+    await AppSetting.create({ key: 'reparto.retencion', value: JSON.stringify({ tipo: 'valor', valor: 20000, alcance: 'porSocio', destino: 'Reserva' }) });
 
     require('./server.js');
     await new Promise((r) => setTimeout(r, 4500));
@@ -108,12 +109,16 @@ const f2 = (n) => String(n).padStart(2, '0');
     comprobar('febrero de 2027 sin pagar es mora aunque febrero de 2026 esté pagado', (await get('/dashboard-stats')).moraCarteraEP > 0);
     irA(ENERO); await entrar();
 
+    const retener = (cuerpo) => fetch(`${BASE}/admin/reparto/retenciones`, { method: 'POST', headers: H, body: JSON.stringify({ anio: 2027, monto: 84000, ...cuerpo }) }).then((x) => x.json());
+    const sola = await retener({ auto: true });
+    comprobar('abrir Reparto en 2027 no retiene con la regla que se guardó en 2026', sola.ok && sola.creada === false && (await get('/dashboard-stats')).retenidoReparto === 0, sola);
     if (process.env.SERVIR) { console.log(`\nSERVIDOR EN 2027: puerto ${process.env.PORT} · ${ok} ✓ ${fallos} ✗`); return; }
 
     console.log('\n══ EL PRIMER NU DE 2027 GUARDA EL CIERRE DE 2026 ══');
     await fetch(`${BASE}/admin/settings/rentabilidadCajaNU`, { method: 'PUT', headers: H, body: JSON.stringify({ value: 50000 }) });
     const t = await get('/dashboard-stats');
     comprobar('2027 dice $50.000, 2026 conserva $2.049.026 y la cuenta suma los dos', t.rentabilidadCajaNU === 50000 && t.baselines.nu === 2049026 && t.rendimientoNUEnCuenta === 2099026, { nu: t.rentabilidadCajaNU, b: t.baselines.nu, c: t.rendimientoNUEnCuenta });
+    comprobar('«Guardar reparto» sí la registra, y desde ahí abrir la página la mantiene al día', (await retener({})).creada === true && (await retener({ auto: true, monto: 90000 })).creada === true);
     comprobar('el cierre quedó guardado', (await AppSetting.findOne({ where: { key: 'rentabilidadCajaNUCierre2026' } }))?.value === '2049026');
 
     console.log(`\n${ok} bien, ${fallos} mal`);

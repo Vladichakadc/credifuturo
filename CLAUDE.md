@@ -637,6 +637,9 @@ Lo que se rompió al pasar a 2027 y la regla que quedó:
 - La meta (`metaGananciaAnual`) no cambia sola con el año: la fija el gerente.
 - **La nota del disponible separa NU por año** (`utils/disponible.js:notaDisponible`, 2 ene 2027): «NU de 2026, que sigue en la cuenta» y «NU de 2027». Decir «rendimiento NU $2.049.026» en enero se leía como ganado en 2027.
 - **«Dónde está el dinero del fondo» cuadra con «Patrimonio de socios»** (`utils/cuadreFondo.js`, tarjeta en `CarteraFondo`): caja + NU + capital prestado = ahorro de los socios (`totalAhorradoGeneral`) + retenido del reparto + ganancia sin repartir − recargos por mora del ahorro (el ahorro bruto ya los trae y también son ganancia). Los componentes salen de `dashboard-stats.cuadre`. Lo que no se explique aparece como «Por aclarar»; no lo escondas ni lo repartas entre los demás renglones.
+- **La regla de retención es de un año.** Abrir «Reparto de Utilidades» registra sola la retención (`auto: true`); si la regla se guardó en otro año y aún no hay fila del actual, el servidor no registra nada. Con «Guardar reparto» se registra como siempre.
+- **«Patrimonio del Fondo» vs cierre anterior** compara `patrimonioHoy` (ahorros + aportes) con `baselines.patrimonio`, que es lo mismo. No uses `total` (disponible + cuotas por cobrar con intereses): daba +4,7 % el 2 de enero.
+- **Pendiente de decisión (2 ene 2027):** un «Abono Saldo a Favor» suma a la caja una plata que ya había entrado como cuota pagada de más ($14.064 de SOL26); el cuadre lo muestra con nombre.
 - **El % de «Patrimonio de socios» compara patrimonio con patrimonio** (`savings-evolution.patrimonio`: ahorros + aportes de activos por fecha de pago, `haceUnAnio` a la misma fecha). Antes comparaba solo el ahorro mensual por período acreditado y daba +307,9 %.
 
 ### One figure, one definition (Panel de Inteligencia Financiera)

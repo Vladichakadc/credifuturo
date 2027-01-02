@@ -58,6 +58,9 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
     const prestadoVigente = stats.carteraDia || 0;
 
     const total = disponible + prestadoVigente;
+    // El cierre del año anterior es ahorro + aportes de los socios, así que se compara con eso mismo hoy y no con `total`
+    // (disponible + cuotas por cobrar con sus intereses), que mide otra cosa y el 2 ene 2027 daba un +4,7 % inventado.
+    const patrimonioHoy = patrimonioBase(stats);
 
     // (Se eliminaron aquí el array `data` y el componente `CustomTooltip`: restos de
     // un PieChart retirado hace tiempo, sin ninguna referencia en el render. Además
@@ -235,7 +238,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
         const mensualPct = Math.round((ahorroFilaActual.mensual / ahorroFilaActual.total) * 100);
         const aportesPct = 100 - mensualPct;
         return aportesPct > 0
-            ? `${mensualPct}% es ahorro mensual recurrente y ${aportesPct}% son aportes iniciales de socios nuevos.`
+            ? `${mensualPct}% es ahorro mensual recurrente y ${aportesPct}% son aportes.`
             : 'El 100% proviene del ahorro mensual recurrente de los socios — la señal más sana de disciplina de ahorro.';
     })();
     // ── Años siguientes (2027, 2028…): lo que YA existe, como referencia extra de cada tarjeta ──────────────────
@@ -388,16 +391,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     <p className="text-[22px] font-black text-gray-900 font-mono leading-none">
                         {pesos(total)}
                     </p>
-                    {/* Aquí SÍ es válido comparar contra el año completo: el capital es un
-                        saldo a una fecha (un stock), no un acumulado del período. Contrastar
-                        el saldo de hoy con el saldo de cierre del año anterior compara dos
-                        fotos equivalentes. Solo se corrige el año fijo en el texto. */}
-                    {(() => {
-                        const ref = baselinePatrimonio;
-                        const pct = ((total / ref) * 100 - 100).toFixed(1);
-                        const up = total >= ref;
-                        return <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full self-start ${up ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{up ? '▲' : '▼'} {Math.abs(pct)}% vs cierre {baselineAnio}</span>;
-                    })()}
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full self-start bg-gray-100 text-gray-600">Disponible + cuotas por cobrar</span>
                     <div>
                         <div className="flex h-1.5 rounded-full overflow-hidden gap-px">
                             <div className="bg-lime-500 rounded-l-full" style={{ width: `${total > 0 ? (disponible / total) * 100 : 0}%` }} />
@@ -1152,7 +1146,7 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                     const items = [
                         { clave: 'ahorro', corto: 'Ahorro', totalPrev: ahorroPrevTotal, actual: ahorroActualTotal },
                         { clave: 'prestamos', corto: 'Préstamos', totalPrev: baselinePrestamos, actual: colocacionActualYtd },
-                        { clave: 'patrimonio', corto: 'Patrimonio', totalPrev: baselinePatrimonio, actual: total, tipo: 'saldo' },
+                        { clave: 'patrimonio', corto: 'Patrimonio', totalPrev: baselinePatrimonio, actual: patrimonioHoy, tipo: 'saldo' },
                         { clave: 'intereses', corto: 'Intereses', totalPrev: baselineIntereses, actual: interesesActualYtd },
                         { clave: 'nu', corto: 'Cuenta NU', totalPrev: baselineNU, actual: stats.rentabilidadCajaNU || 0 },
                         { clave: 'mora', corto: 'Recargos por mora', totalPrev: baselineMora, actual: moraActualYtd, masEsMejor: false },
@@ -1231,12 +1225,12 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                         destacada={focoResultado === 'patrimonio'}
                         atenuada={focoResultado !== null && focoResultado !== 'patrimonio'}
                         title="Patrimonio del Fondo"
-                        subtitle="Cuánto vale el fondo hoy"
+                        subtitle="Ahorros y aportes de los socios, hoy"
                         tipo="saldo"
                         anioPrev={baselineAnio}
                         anioActual={baselineAnio + 1}
                         totalPrev={baselinePatrimonio}
-                        actual={total}
+                        actual={patrimonioHoy}
                         fraccionAnio={fraccionAnio}
                         onExpand={() => setExpandComp('patrimonio')}
                     />}
@@ -1300,8 +1294,8 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'patrimonio'} onClose={() => setExpandComp(null)}
                     title={`Patrimonio del Fondo — Análisis vs ${baselineAnio}`}
-                    analysisResult={analyzeComparativeChart({ title: 'Patrimonio del Fondo', historic: baselinePatrimonio, current: total, projectedYearEnd: baselinePatrimonio + proyeccionTotal, progressPct: Math.min((total / (baselinePatrimonio || 1)) * 100, 150) })}>
-                    <YearProgressCard compact title="Patrimonio del Fondo" subtitle="Cuánto vale el fondo hoy" tipo="saldo" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselinePatrimonio} actual={total} fraccionAnio={fraccionAnio} />
+                    analysisResult={analyzeComparativeChart({ title: 'Patrimonio del Fondo', historic: baselinePatrimonio, current: patrimonioHoy, projectedYearEnd: baselinePatrimonio + proyeccionTotal, progressPct: Math.min((patrimonioHoy / (baselinePatrimonio || 1)) * 100, 150) })}>
+                    <YearProgressCard compact title="Patrimonio del Fondo" subtitle="Ahorros y aportes de los socios, hoy" tipo="saldo" anioPrev={baselineAnio} anioActual={baselineAnio + 1} totalPrev={baselinePatrimonio} actual={patrimonioHoy} fraccionAnio={fraccionAnio} />
                 </ChartExpandModal>
                 <ChartExpandModal isOpen={expandComp === 'intereses'} onClose={() => setExpandComp(null)}
                     title={`Ganancias por Intereses — Análisis vs ${baselineAnio}`}

@@ -210,7 +210,9 @@ const YearComparisonChart = ({ data, error = false }) => {
                 // justo la comparación entre períodos equivalentes que este
                 // gráfico existe para hacer.
                 if (metrica === 'intereses' && serie.esAnioEnCurso && mes === mesCorte) {
-                    suma += serie.interesesCobrados?.fueraDeCorte || 0;
+                    // El total del año y no «+ fueraDeCorte»: los meses ya traen completo el mes en curso, y el corte es por
+                    // día, así que una cuota de este mes que vence después de hoy se sumaba dos veces.
+                    suma = serie.interesesCobrados?.total ?? suma;
                 }
                 fila[String(serie.anio)] = suma;
             });

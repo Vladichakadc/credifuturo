@@ -16,7 +16,7 @@ const RUTA = path.join(__dirname, '..', '..', 'client', 'src', 'utils', 'fondoIn
 const cargar = () => import(pathToFileURL(RUTA).href);
 
 const statsBase = (extra = {}) => ({
-    saldoEnBanco: 700,
+    totalAhorradoGeneral: 1000, saldoEnBanco: 700,
     rentabilidadCajaNU: 0,
     carteraDia: 300,
     moraCarteraEP: 20,

@@ -1281,7 +1281,7 @@ const DashboardHome = () => {
                         description={`Aportes iniciales · ${textoPct(pct(aportesBase(stats), patrimonioBase(stats)), 0)} del patrimonio · todos los años`}
                         icon={Database}
                         color={COLOR_CONCEPTO.aporte.texto}
-                        onClick={abrirTarjeta('aportes', 'Base Patrimonial por socio', 'Aportes iniciales de cada socio, todos los años', Database, '/admin/contributions/initial-list')}
+                        onClick={abrirTarjeta('aportes', 'Base Patrimonial por socio', 'Aportes iniciales de cada socio, todos los años', Database, '/admin/initial-contributions/list')}
                     />
                     <StatCard
                         title={`Al día con el ahorro de ${MES_ACTUAL}`}
@@ -1332,7 +1332,7 @@ const DashboardHome = () => {
                         description={`${stats?.totalPrestamosCount || 0} préstamos entregados · años marcados`}
                         icon={DollarSign}
                         color={COLOR_CONCEPTO.prestamo.texto}
-                        onClick={abrirTarjeta('desembolsado', 'Capital Desembolsado por socio', 'Préstamos entregados en los años marcados', DollarSign, '/admin/disbursed-loans/list')}
+                        onClick={abrirTarjeta('desembolsado', 'Capital Desembolsado por socio', 'Préstamos entregados en los años marcados', DollarSign, '/admin/loans/list')}
                     />
                     <StatCard
                         title="Cartera Activa"

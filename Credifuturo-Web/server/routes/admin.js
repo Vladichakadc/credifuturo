@@ -6,7 +6,7 @@ const { Client, Saving, Soporte, Loan, DisbursedLoan, LoanPayment } = require('.
 const bcrypt = require('bcryptjs');
 const { verifyToken, requireRole, requireFreshPassword } = require('../middleware/authMiddleware');
 const { validatePassword, generateTempPassword } = require('../services/passwordPolicy');
-const { hoyISOFondo, anioFondo, ahoraFondo } = require('../services/fechaFondo');
+const { aISOFondo, hoyISOFondo, anioFondo, ahoraFondo } = require('../services/fechaFondo');
 
 // El año de una cuota, de su fecha máxima (también en las importadas YYYY-DD-MM el año va primero). Forma parte de la
 // clave con que se reconoce «la misma cuota»: `mesPago` no trae año, y en un préstamo de más de 12 meses enero de 2026 y
@@ -2431,6 +2431,15 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
         const foto = fotoDeRetencion(resultado, retencion);
 
         const vigente = await RetencionReparto.findOne({ where: { anio, vigente: true }, order: [['id', 'DESC']] });
+        // `auto`: la pantalla lo registra sola al abrirse. La regla de un año es una decisión de la asamblea de ESE año: si
+        // nadie la ha guardado en el año en curso, abrir la página no puede retener con la del anterior (2 ene 2027: habría
+        // retenido toda la ganancia de 2027 y bajado el Disponible total). Con «Guardar reparto» se registra como siempre.
+        if (req.body?.auto === true && !vigente) {
+            const regla = await AppSetting.findOne({ where: { key: 'reparto.retencion' } });
+            if (!regla || Number(aISOFondo(regla.updatedAt).slice(0, 4)) < anio) {
+                return res.json({ ok: true, creada: false, retencion: null, reglaDeOtroAnio: true });
+            }
+        }
         if (esLaMisma(foto, vigente ? filaRetencionJson(vigente) : null)) {
             return res.json({ ok: true, creada: false, retencion: filaRetencionJson(vigente) });
         }
@@ -7071,6 +7080,11 @@ router.get('/dashboard-stats', async (req, res) => {
             console.error('[DASHBOARD] No se pudieron medir los ajustes de ganancias:', err.message);
         }
 
+        // Saldos a favor que se pasaron al ahorro: esa plata ya había entrado como cuota pagada de más.
+        const saldosAFavorEnAhorro = Number(await Saving.sum('amount', {
+            where: { status: ahorros.ESTADO_SALDO_A_FAVOR },
+            include: [{ model: Client, where: effectiveClientWhere, required: true }],
+        })) || 0;
         // Recargos por mora del ahorro cobrados desde ANIO_INICIO_CAJA: el socio los pagó dentro de su consignación, así que
         // `amount` (y el patrimonio) los trae, y además son ganancia del fondo. El cuadre del patrimonio los necesita aparte.
         const recargosAhorroCaja = Number(await Saving.sum('valorAPenalizar', {
@@ -7649,6 +7663,7 @@ router.get('/dashboard-stats', async (req, res) => {
                 intereses: interesesCaja,
                 recargosCuota: recargosCaja,
                 recargosAhorro: recargosAhorroCaja,
+                saldosAFavor: saldosAFavorEnAhorro,
                 repartido: distribucionesNoEfectivo + penalizacionNeta + aporteAnualDeUtilidades,
             },
             distribucionesNoEfectivo: Math.round(distribucionesNoEfectivo),

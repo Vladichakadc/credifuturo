@@ -49,6 +49,8 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
     const mora = stats.moraCarteraEP || 0;
     const prestadoVigente = stats.carteraDia || 0;
     const total = disponible + prestadoVigente;
+    // Lo comparable con el cierre anterior (ahorro + aportes), no `total`, que trae intereses por cobrar.
+    const patrimonioHoy = patrimonioBase(stats);
     const riskIndex = total > 0 ? (mora / total) * 100 : 0;
     const liquidity = total > 0 ? (disponible / total) * 100 : 0;
     // Cartera en riesgo (PAR): cuotas vencidas sobre TODO lo que se le debe al fondo (al día + vencido). Es como
@@ -146,7 +148,7 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
         const mensualPct = Math.round((ahorroFilaActual.mensual / ahorroFilaActual.total) * 100);
         const aportesPct = 100 - mensualPct;
         return aportesPct > 0
-            ? `${mensualPct}% es ahorro mensual recurrente y ${aportesPct}% son aportes iniciales de socios nuevos.`
+            ? `${mensualPct}% es ahorro mensual recurrente y ${aportesPct}% son aportes.`
             : 'El 100% proviene del ahorro mensual recurrente de los socios — la señal más sana de disciplina de ahorro.';
     })();
 
@@ -200,7 +202,7 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
         ahorroSano,
         parPct <= 5,
         liquidezEnBanda,
-        baselinePatrimonio > 0 ? total >= baselinePatrimonio * 0.85 : true,
+        baselinePatrimonio > 0 ? patrimonioHoy >= baselinePatrimonio * 0.85 : true,
         metaAlDia,
     ];
     const puntaje = senales.filter(Boolean).length;
@@ -246,7 +248,7 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
             clave: 'patrimonio',
             titulo: 'Capital del fondo',
             ok: senales[3],
-            actual: total,
+            actual: patrimonioHoy,
             referencia: baselinePatrimonio,
             tipo: 'pesos',
             regla: baselinePatrimonio > 0
@@ -279,7 +281,7 @@ export function computeFondoIndicadores({ stats, execStats, yearCmp }) {
         aportado, rentabilidadAportes, rentabilidadAportesAnual, rentabilidadAportesPrev,
         tasaPrestamoAnual, rendimientoCajaAnual, diferencialPuntos,
         // baselines
-        baselineAnio, baselinePrestamos, baselinePatrimonio, baselineIntereses,
+        patrimonioHoy, baselineAnio, baselinePrestamos, baselinePatrimonio, baselineIntereses,
         baselineNU, baselineMora, gananciaAnioPrev,
         // año en curso
         anioActual, gananciaYtd, proyeccion,

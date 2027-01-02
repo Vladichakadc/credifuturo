@@ -27,6 +27,8 @@ export function cuadreFondo(stats, capitalPrestado) {
         { clave: 'retenido', etiqueta: 'Retenido del reparto', valor: Math.round(retenido) },
         { clave: 'sinRepartir', etiqueta: 'Ganancia que aún no se reparte', valor: Math.round(sinRepartir) },
         { clave: 'recargos', etiqueta: 'Recargos por mora que ya están dentro del ahorro', valor: -Math.round(recargosAhorro) },
+        // Entró una vez, como cuota pagada de más, y la caja la suma otra vez al pasarla al ahorro del socio.
+        { clave: 'saldosAFavor', etiqueta: 'Saldos a favor pasados al ahorro (la caja los cuenta dos veces)', valor: Math.round(num(c.saldosAFavor)) },
     ].filter((f) => f.valor !== 0);
     const diferencia = total - patrimonio;
     const resto = diferencia - filas.reduce((t, f) => t + f.valor, 0);

@@ -14,13 +14,13 @@ test('la nota del disponible dice de qué año es lo de NU y suma lo que muestra
     assert.equal(notaDisponible({ saldoEnBanco: 10, rentabilidadCajaNU: 5 }, 2026), 'Caja $10 + NU de 2026 $5');
 });
 
-test('el cuadre pone nombre a cada peso entre el dinero del fondo y el ahorro de los socios', async () => {
+test('el cuadre pone nombre a cada peso entre el dinero del fondo y el ahorro de los socios (producción, 2 ene 2027)', async () => {
     const { cuadreFondo } = await cargar('cuadreFondo.js');
-    const c = cuadreFondo({ ...STATS, cuadre: { intereses: 4200077, recargosCuota: 0, recargosAhorro: 141000, repartido: 5820715 } }, 36127682);
+    const c = cuadreFondo({ ...STATS, cuadre: { intereses: 4185647.22, recargosCuota: 0, recargosAhorro: 141000, saldosAFavor: 14063.59, repartido: 5820715 } }, 36127682);
     assert.equal(c.total, 69389048);
     assert.equal(c.diferencia, 428388);
-    assert.deepEqual(c.filas.map((f) => f.valor), [480000, 89388, -141000]);
-    assert.equal(c.porAclarar, 0);
+    assert.deepEqual(c.filas.map((f) => [f.clave, f.valor]), [['retenido', 480000], ['sinRepartir', 74958], ['recargos', -141000], ['saldosAFavor', 14064]]);
+    assert.equal(c.porAclarar, 366); // SOL19 $200 y SOL17 $167: pagos de más que siguen sin asignar
     assert.equal(cuadreFondo(STATS, 1), null, 'servidor sin el desglose: no se inventa');
 });
 
