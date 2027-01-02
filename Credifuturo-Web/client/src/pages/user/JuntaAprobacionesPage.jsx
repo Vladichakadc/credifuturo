@@ -157,7 +157,7 @@ const JuntaAprobacionesPage = () => {
                                                             {votos.map(v => (
                                                                 <span key={v.id}
                                                                     title={`${v.Voter?.name || ''} ${v.Voter?.surname1 || ''} (${v.Voter?.cargo || ''}): ${v.decision === 'approved' ? 'aprobó' : 'rechazó'}${v.note ? ' — ' + v.note : ''}`}
-                                                                    className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full cursor-help ${
+                                                                    className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full cursor-help ${
                                                                         v.decision === 'approved' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
                                                                     }`}>
                                                                     {(v.Voter?.cargo || v.Voter?.name || '?').slice(0, 2).toUpperCase()}
@@ -231,7 +231,7 @@ const JuntaAprobacionesPage = () => {
                                                 <p className="text-xs text-gray-500 mt-0.5">{fmt(r.amount)} · {r.installments} cuota(s)</p>
                                             </div>
                                             {r.requiresVote && (
-                                                <span className="flex-shrink-0 text-[9px] font-black uppercase bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full flex items-center gap-1">
+                                                <span className="flex-shrink-0 text-[10px] font-black uppercase bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full flex items-center gap-1">
                                                     <Vote className="h-2.5 w-2.5" /> Votación
                                                 </span>
                                             )}
@@ -240,7 +240,7 @@ const JuntaAprobacionesPage = () => {
                                             <p className="text-[10px] text-gray-400 flex items-center gap-1">
                                                 <Calendar className="h-2.5 w-2.5" /> {fmtFecha(r.createdAt)}
                                             </p>
-                                            <span className="text-[9px] font-bold text-gray-400">
+                                            <span className="text-[10px] font-bold text-gray-400">
                                                 {(r.BoardVotes || []).length}/3 votaron
                                             </span>
                                         </div>

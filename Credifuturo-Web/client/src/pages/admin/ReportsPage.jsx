@@ -4,10 +4,11 @@ import { Download, FileText, TrendingUp, Users, DollarSign, AlertTriangle, Piggy
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { exportToExcel, formatDate } from '../../utils/excelUtils';
-import { useUi } from '../../context/UiContext';
+import { useUi, useConfirmar } from '../../context/UiContext';
 
 const ReportsPage = () => {
     const { toast } = useUi();
+    const confirmar = useConfirmar();
     const [loading, setLoading] = useState(true);
     const [backingUp, setBackingUp] = useState(false);
     const [backingUpFull, setBackingUpFull] = useState(false);
@@ -136,7 +137,12 @@ const ReportsPage = () => {
             return;
         }
         
-        if (!window.confirm('¡CUIDADO! Esto sobrescribirá la base de datos actual y reiniciará el servidor. Asegúrate de que el archivo es correcto. ¿Continuar?')) {
+        if (!(await confirmar({
+            title: 'Restaurar la base de datos',
+            message: '¡CUIDADO! Esto sobrescribirá la base de datos actual y reiniciará el servidor. Asegúrate de que el archivo es correcto. ¿Continuar?',
+            confirmLabel: 'Restaurar',
+            variant: 'danger',
+        }))) {
             return;
         }
 
@@ -569,7 +575,7 @@ const ReportsPage = () => {
                                         {/* Date circle */}
                                         <div className={`shrink-0 w-14 h-14 rounded-xl flex flex-col items-center justify-center ${isLatest ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                                             <span className="text-lg font-bold leading-none">{dayNum}</span>
-                                            <span className="text-[9px] font-bold uppercase tracking-wider mt-0.5">{monthName}</span>
+                                            <span className="text-[10px] font-bold uppercase tracking-wider mt-0.5">{monthName}</span>
                                         </div>
                                         {/* Info */}
                                         <div className="flex-1 min-w-0">
@@ -578,7 +584,7 @@ const ReportsPage = () => {
                                                     {dayName.charAt(0).toUpperCase() + dayName.slice(1)}, {bk.date}
                                                 </p>
                                                 {isLatest && (
-                                                    <span className="text-[9px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-md">Más reciente</span>
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-md">Más reciente</span>
                                                 )}
                                             </div>
                                             <div className="flex items-center gap-3 mt-1">

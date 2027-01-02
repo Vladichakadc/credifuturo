@@ -37,7 +37,7 @@ export default function TablaPesos({ porMes = [], total = 0, movimientos = null 
 
     return (
         <div className="mt-3 rounded-xl border border-gray-200 overflow-hidden bg-white">
-            <div className={`grid ${cols} bg-gray-50 px-3 py-1.5 text-[9px] font-black uppercase tracking-wider text-gray-400 border-b border-gray-100`}>
+            <div className={`grid ${cols} bg-gray-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-gray-400 border-b border-gray-100`}>
                 <div>Mes</div>
                 <div className="text-right">Ahorro</div>
                 {hayFondo && <div className="text-right" title="Devoluciones, descuentos y distribuciones: los mueve el fondo, no el socio">Mov. del fondo</div>}
@@ -56,7 +56,7 @@ export default function TablaPesos({ porMes = [], total = 0, movimientos = null 
                                 className={`grid ${cols} px-3 py-1.5 text-[10px] ${f.mes === 0 ? 'bg-amber-50/50' : ''} ${sePuedeAbrir ? 'cursor-pointer hover:bg-gray-50' : ''} ${estaAbierto ? 'bg-gray-50' : ''}`}>
                                 <div className="font-bold text-gray-600 flex items-center gap-1">
                                     {f.mes === 0 ? 'De años anteriores' : NOMBRE_MES[f.mes]}
-                                    {sePuedeAbrir && f.n > 1 && <span className="text-[9px] font-normal text-gray-400">({f.n} mov.)</span>}
+                                    {sePuedeAbrir && f.n > 1 && <span className="text-[10px] font-normal text-gray-400">({f.n} mov.)</span>}
                                 </div>
                                 <div className="text-right tabular-nums text-gray-700">{f.ahorro ? fmt(f.ahorro) : '—'}</div>
                                 {hayFondo && (
@@ -78,7 +78,7 @@ export default function TablaPesos({ porMes = [], total = 0, movimientos = null 
                                                     {m.esConcepto ? (m.status || 'movimiento del fondo') : (m.esAporteInicial ? 'aporte inicial' : 'ahorro del socio')}
                                                 </span>
                                                 {m.noCuenta && (
-                                                    <span className="ml-2 text-[9px] font-bold text-amber-700 bg-amber-100 rounded px-1 py-0.5"
+                                                    <span className="ml-2 text-[10px] font-bold text-amber-700 bg-amber-100 rounded px-1 py-0.5"
                                                         title="El socio retiró ahorros durante el año, así que esta distribución no cuenta como capital suyo">
                                                         no cuenta
                                                     </span>

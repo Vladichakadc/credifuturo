@@ -344,7 +344,7 @@ const EstadoPrestamosSection = ({
                                     >
                                         <span className="inline-flex items-center gap-1">
                                             {col.label}
-                                            <span className="text-[9px] leading-none">
+                                            <span className="text-[10px] leading-none">
                                                 {paymentSortConfig.key === col.key
                                                     ? (paymentSortConfig.dir === 'asc' ? '▲' : '▼')
                                                     : <span className="text-gray-300">⇅</span>}

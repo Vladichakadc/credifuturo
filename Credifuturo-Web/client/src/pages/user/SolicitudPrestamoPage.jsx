@@ -309,14 +309,14 @@ const SolicitudPrestamoPage = () => {
                     {evolucion.length > 0 && (
                         <div className="w-full mt-4 pt-3 border-t border-gray-50">
                             <p className="text-[11px] font-semibold text-gray-500 mb-2 text-center">Evolución mensual</p>
-                            <div className="flex items-end justify-center gap-1.5 h-14">
+                            <div className="flex items-end justify-center gap-1 h-14">
                                 {evolucion.map((p, i) => (
                                     <div key={`${p.anio}-${p.mes}`} className="flex flex-col items-center gap-1" title={`${MESES_ABR[p.mes - 1]} ${p.anio}: ${p.score} pts`}>
                                         <div
                                             className={`w-4 rounded-t transition-all ${i === evolucion.length - 1 ? 'bg-emerald-500' : 'bg-emerald-200'}`}
                                             style={{ height: `${Math.max(6, (p.score / 100) * 44)}px` }}
                                         />
-                                        <span className="text-[8px] font-bold text-gray-400">{MESES_ABR[p.mes - 1]}</span>
+                                        <span className="text-[10px] font-bold text-gray-400">{MESES_ABR[p.mes - 1]}</span>
                                     </div>
                                 ))}
                             </div>

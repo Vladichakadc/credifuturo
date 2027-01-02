@@ -37,7 +37,7 @@ const StatusMultiSelect = ({ options, selectedValues, onChange, labelPrefix, ico
                 onClick={() => setOpen(o => !o)}
                 className={enBarra
                     ? `flex w-full items-center gap-2 rounded-xl border px-3 h-11 text-left transition-colors ${selectedValues.length ? 'border-brand-primary/40 bg-brand-primary/10' : 'border-emerald-200 bg-emerald-50'}`
-                    : 'inline-flex items-center gap-2 bg-gradient-to-r from-emerald-50 to-green-50 px-6 py-3 rounded-xl border-2 border-emerald-200/80 shadow-sm transition-all hover:shadow-lg hover:border-emerald-300 h-11'}
+                    : 'inline-flex items-center gap-2 bg-gradient-to-r from-emerald-50 to-green-50 px-6 py-3 rounded-xl border-2 border-emerald-200/80 shadow-sm transition-[box-shadow,border-color] hover:shadow-lg hover:border-emerald-300 h-11'}
             >
                 {Icon && <Icon className="h-4 w-4 text-emerald-600 flex-shrink-0" />}
                 <span className={enBarra ? 'flex-1 min-w-0 truncate text-sm font-semibold text-gray-700' : 'text-sm font-bold text-emerald-900 whitespace-nowrap'}>{label}</span>

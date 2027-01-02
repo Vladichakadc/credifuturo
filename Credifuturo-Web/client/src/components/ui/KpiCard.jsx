@@ -62,7 +62,7 @@ const KpiCard = ({
     return (
         <Card
             className={cn(
-                'relative overflow-hidden transition-all duration-200',
+                'relative overflow-hidden transition-[transform,box-shadow] duration-200',
                 clicable && 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40',
                 active && 'ring-2 ring-brand-primary shadow-md',
                 className
@@ -93,7 +93,7 @@ const KpiCard = ({
                         aria-valuenow={Math.round(Math.max(0, Math.min(1, progress)) * 100)}
                     >
                         <div
-                            className={cn('h-full rounded-full transition-all duration-500', progressColor)}
+                            className={cn('h-full rounded-full transition-[width] duration-500', progressColor)}
                             style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }}
                         />
                     </div>

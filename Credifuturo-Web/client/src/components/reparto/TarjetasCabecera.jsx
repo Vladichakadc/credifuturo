@@ -228,7 +228,7 @@ export default function TarjetasCabecera({ cab, cabFondo, reparto, filas, period
                         <button key={k.id} type="button" title={k.ayuda}
                             aria-expanded={abiertaEsta} aria-controls={idDetalle(k.id)}
                             onClick={() => setAbierta(abiertaEsta ? null : k.id)}
-                            className={`group rounded-xl border px-3 py-2.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/15 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${abiertaEsta
+                            className={`group rounded-xl border px-3 py-2.5 text-left transition-[transform,box-shadow,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:bg-white/15 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold ${abiertaEsta
                                 ? 'border-brand-gold bg-white/15 shadow-lg'
                                 : 'border-white/10 bg-white/10'}`}>
                             <span className="flex items-center justify-between gap-1.5 text-white/70">

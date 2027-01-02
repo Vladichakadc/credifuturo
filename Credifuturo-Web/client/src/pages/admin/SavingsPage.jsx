@@ -8,7 +8,7 @@ import { Card, CardContent } from '../../components/ui/Card';
 import DataTable from '../../components/ui/DataTable';
 import SavingFormModal from '../../components/admin/SavingFormModal';
 import * as XLSX from 'xlsx';
-import { useUi } from '../../context/UiContext';
+import { useUi, useConfirmar } from '../../context/UiContext';
 import { pesos } from '../../utils/pesos';
 import MultiSelect from '../../components/ui/MultiSelect';
 import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
@@ -22,6 +22,7 @@ import { AhorroPorPeriodo, AhorroPorEstadoChart, TopSociosChart } from '../../co
 
 const SavingsPage = () => {
     const { toast } = useUi();
+    const confirmar = useConfirmar();
     const [searchParams, setSearchParams] = useSearchParams();
 
     // Data States
@@ -102,7 +103,7 @@ const SavingsPage = () => {
     };
 
     const handleDelete = async (row) => {
-        if (window.confirm('¿Estás seguro de eliminar este registro de ahorro?')) {
+        if (await confirmar({ title: 'Eliminar ahorro', message: '¿Estás seguro de eliminar este registro de ahorro?', confirmLabel: 'Eliminar', variant: 'danger' })) {
             try {
                 await api.delete(`/admin/savings/${row.id}`);
                 toast.success('Registro eliminado');

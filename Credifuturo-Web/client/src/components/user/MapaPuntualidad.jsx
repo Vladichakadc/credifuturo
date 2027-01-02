@@ -81,7 +81,7 @@ export default function MapaPuntualidad({ mapa, racha = 0 }) {
             <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-gray-600">
                 {EN_LEYENDA.map((k) => (
                     <li key={k} className="flex items-center gap-1.5">
-                        <span className={`h-4 w-4 rounded-[3px] flex items-center justify-center text-[9px] font-black ${ESTADOS_MES[k].clase}`}>{ESTADOS_MES[k].simbolo}</span>
+                        <span className={`h-4 w-4 rounded-[3px] flex items-center justify-center text-[10px] font-black ${ESTADOS_MES[k].clase}`}>{ESTADOS_MES[k].simbolo}</span>
                         {ESTADOS_MES[k].etiqueta}
                         {conteo[k] !== undefined && <span className="text-gray-400 tabular-nums">({conteo[k]})</span>}
                     </li>

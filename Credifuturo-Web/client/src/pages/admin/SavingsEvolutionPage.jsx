@@ -263,7 +263,7 @@ const SavingsEvolutionPage = ({ user }) => {
                                         </PieChart>
                                     </ResponsiveContainer>
                                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                        <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Patrimonio</span>
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Patrimonio</span>
                                         <span className="text-sm font-black text-gray-800 tabular-nums">{fmtCorto(derived.patrimonio)}</span>
                                     </div>
                                 </div>

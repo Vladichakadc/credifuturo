@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../config/api';
+import { useConfirmar } from '../../context/UiContext';
 import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
 import {
     Lightbulb, Plus, Heart, ChevronDown, ChevronUp, Filter,
@@ -93,7 +94,7 @@ const PropuestaCard = ({ propuesta, isAdmin, puedeEditar, onVote, onEstadoChange
                 {/* Respuesta del admin */}
                 {propuesta.respuestaAdmin && (
                     <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3 mb-3 text-xs">
-                        <div className="text-[9px] font-black uppercase tracking-wider text-emerald-600 mb-1 flex items-center gap-1">
+                        <div className="text-[10px] font-black uppercase tracking-wider text-emerald-600 mb-1 flex items-center gap-1">
                             <MessageSquare className="w-3 h-3" /> Respuesta del Comité
                         </div>
                         <p className="text-emerald-800">{propuesta.respuestaAdmin}</p>
@@ -108,7 +109,7 @@ const PropuestaCard = ({ propuesta, isAdmin, puedeEditar, onVote, onEstadoChange
                         </div>
                         <div className="min-w-0">
                             <div className="text-[10px] font-bold text-gray-700 truncate">{propuesta.autorNombre}</div>
-                            <div className="text-[9px] text-gray-400">
+                            <div className="text-[10px] text-gray-400">
                                 {new Date(propuesta.createdAt).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' })}
                                 {new Date(propuesta.updatedAt).getTime() - new Date(propuesta.createdAt).getTime() > 1000 && (
                                     <span className="italic"> · editada</span>
@@ -157,7 +158,7 @@ const PropuestaCard = ({ propuesta, isAdmin, puedeEditar, onVote, onEstadoChange
                 {/* Panel expandido (solo admin): cambiar estado + respuesta */}
                 {isExpanded && isAdmin && (
                     <div className="mt-4 pt-4 border-t border-gray-100 space-y-3" style={{ animation: 'fadeSlideIn 0.15s ease both' }}>
-                        <div className="text-[9px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-2">
+                        <div className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-2">
                             <div className="w-1 h-3 bg-gradient-to-b from-brand-primary to-brand-dark rounded-full" />
                             Gestionar Propuesta
                         </div>
@@ -380,6 +381,7 @@ const FormularioPropuesta = ({ onSaved, onCancel, propuestaEditar = null }) => {
 
 // ── Componente principal: PropuestasPage ─────────────────────────────────
 const PropuestasPage = () => {
+    const confirmar = useConfirmar();
     const [propuestas, setPropuestas] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
@@ -462,7 +464,7 @@ const PropuestasPage = () => {
     };
 
     const handleDelete = async (id) => {
-        if (!window.confirm('¿Eliminar esta propuesta?')) return;
+        if (!(await confirmar({ title: 'Eliminar propuesta', message: '¿Eliminar esta propuesta?', confirmLabel: 'Eliminar', variant: 'danger' }))) return;
         try {
             await api.delete(`/admin/propuestas/${id}`);
             setPropuestas(prev => prev.filter(p => p.id !== id));

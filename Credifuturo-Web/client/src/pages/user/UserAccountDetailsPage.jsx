@@ -495,8 +495,8 @@ const AccountSummaryChart = ({ stats }) => {
                         {pieData.map((d, i) => (
                             <div key={i} className="flex items-center gap-1.5">
                                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: d.color }} />
-                                <span className="text-[9px] text-gray-500 font-semibold">{d.name}</span>
-                                <span className="text-[9px] text-gray-800 font-bold tabular-nums">{Math.round((d.value / (stats?.totalAhorradoGeneral || 1)) * 100)}%</span>
+                                <span className="text-[10px] text-gray-500 font-semibold">{d.name}</span>
+                                <span className="text-[10px] text-gray-800 font-bold tabular-nums">{Math.round((d.value / (stats?.totalAhorradoGeneral || 1)) * 100)}%</span>
                             </div>
                         ))}
                     </div>

@@ -4,6 +4,8 @@ export default {
         "./index.html",
         "./src/**/*.{js,ts,jsx,tsx}",
     ],
+    // En pantallas táctiles el hover se quedaba pegado después de tocar.
+    future: { hoverOnlyWhenSupported: true },
     theme: {
         extend: {
             colors: {

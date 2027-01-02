@@ -199,7 +199,7 @@ const VistaPreviaPago = ({ idVm, cuotaId, valorCuotaPago, fechaPagoMax, politica
             <span className="flex items-center gap-1.5">
                 <span className="text-sm font-bold text-amber-900">{titulo}</span>
                 {datos.decision === valor && (
-                    <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                    <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                         lo que haría el sistema
                     </span>
                 )}

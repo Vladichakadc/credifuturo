@@ -20,7 +20,7 @@ function Tarjeta({ titulo, valor, lectura, estado, icono: Icono, tono = 'verde',
     const Raiz = onClick ? 'button' : 'div';
     return (
         <Raiz type={onClick ? 'button' : undefined} onClick={onClick} aria-pressed={onClick ? !!activa : undefined}
-            className={`flex w-full flex-col gap-1.5 rounded-2xl border-2 bg-white p-3 text-left sm:p-4 transition-all print:break-inside-avoid
+            className={`flex w-full flex-col gap-1.5 rounded-2xl border-2 bg-white p-3 text-left sm:p-4 transition-[box-shadow,border-color,background-color] print:break-inside-avoid
                 ${activa ? 'border-brand-primary bg-brand-primary/5 shadow-md shadow-brand-primary/10' : `${t.borde} ${destacada ? 'bg-brand-primary/[0.04]' : ''}`} ${onClick ? 'hover:shadow-sm' : ''}`}>
             <span className="flex items-center gap-2.5">
                 <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${t.icono}`}><Icono className="h-[18px] w-[18px]" aria-hidden="true" /></span>

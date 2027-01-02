@@ -74,7 +74,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Input, Label } from '../../components/ui/Input';
 import { PesosInput } from '../../components/ui/PesosInput';
-import { useUi } from '../../context/UiContext';
+import { useUi, useConfirmar } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
@@ -647,6 +647,7 @@ const ITEMS_PER_PAGE = 20;
 // ════════════════════════════════════════════════════════════════════════════
 const PaymentsListPage = () => {
     const { toast } = useUi();
+    const confirmar = useConfirmar();
     const [searchParams, setSearchParams] = useSearchParams();
     const [payments, setPayments] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -775,7 +776,11 @@ const PaymentsListPage = () => {
     }, []);
 
     const handleMarcarDevuelto = useCallback(async (item) => {
-        if (!window.confirm(`¿Marcar como devuelto el saldo a favor de ${formatCurrency(item.valor)} de ${item.socio} (${item.idVm})?\n\nSe registra como un ahorro del socio con la fecha de hoy y el saldo a favor queda en cero.`)) return;
+        if (!(await confirmar({
+            title: 'Saldo a favor devuelto',
+            message: `¿Marcar como devuelto el saldo a favor de ${formatCurrency(item.valor)} de ${item.socio} (${item.idVm})?\n\nSe registra como un ahorro del socio con la fecha de hoy y el saldo a favor queda en cero.`,
+            confirmLabel: 'Marcar devuelto',
+        }))) return;
         setMarcandoSaldo(item.registroId);
         try {
             const { data } = await api.post('/admin/payments/saldo-a-favor/devuelto', { idVm: item.idVm, registroId: item.registroId });
@@ -788,7 +793,7 @@ const PaymentsListPage = () => {
         } finally {
             setMarcandoSaldo(null);
         }
-    }, [fetchAbonos, toast]);
+    }, [fetchAbonos, toast, confirmar]);
 
     // Anota un saldo a favor que el motor no calculó. Devuelve true si quedó anotado.
     const handleAnotarSaldo = useCallback(async ({ idVm, valor, motivo }) => {
@@ -899,11 +904,14 @@ const PaymentsListPage = () => {
     // que el socio pagó no se toca; el excedente queda otra vez sin aplicar y
     // el barrido nocturno ya no lo reaplica solo.
     const handleRevertirAbono = useCallback(async (registro) => {
-        if (!window.confirm(
-            `¿Revertir el abono de ${formatCurrency(registro.excedente)} de ${registro.idVm}?\n\n`
-            + 'Las cuotas vuelven a como estaban antes del reajuste. El pago del socio no se modifica.\n\n'
-            + 'Al socio se le avisa por la campana y, si ese abono tenía informe, se retira de sus informes.'
-        )) return;
+        if (!(await confirmar({
+            title: 'Revertir abono a capital',
+            message: `¿Revertir el abono de ${formatCurrency(registro.excedente)} de ${registro.idVm}?\n\n`
+                + 'Las cuotas vuelven a como estaban antes del reajuste. El pago del socio no se modifica.\n\n'
+                + 'Al socio se le avisa por la campana y, si ese abono tenía informe, se retira de sus informes.',
+            confirmLabel: 'Revertir',
+            variant: 'danger',
+        }))) return;
         setRevirtiendoId(registro.id);
         try {
             const res = await api.post(`/admin/payments/abonos/${registro.id}/revertir`);
@@ -919,7 +927,7 @@ const PaymentsListPage = () => {
         } finally {
             setRevirtiendoId(null);
         }
-    }, [fetchPayments, fetchAbonos, toast]);
+    }, [fetchPayments, fetchAbonos, toast, confirmar]);
 
     useEffect(() => { fetchPayments(); }, [fetchPayments]);
     useEffect(() => { fetchAbonos(); }, [fetchAbonos]);
@@ -1188,8 +1196,9 @@ const PaymentsListPage = () => {
 
             const sigueConExcedente = payload.estado === 'Pago'
                 && (parseFloat(payload.valorCuotaPago) || 0) - (parseFloat(payload.valorCuotaVariable) || 0) > 1;
-            const confirmado = window.confirm(
-                `La cuota ${cuota || ''} de ${idVm || 'este préstamo'} tiene un abono a capital aplicado`
+            const confirmado = await confirmar({
+                title: 'Esta cuota tiene un abono aplicado',
+                message: `La cuota ${cuota || ''} de ${idVm || 'este préstamo'} tiene un abono a capital aplicado`
                 + `${d.excedenteCuota > 0 ? ` (${formatCurrency(d.excedenteCuota)})` : ''}.\n\n`
                 + 'Para guardar este cambio hay que revertir ese reajuste: las cuotas siguientes '
                 + 'vuelven al valor que tenían antes del abono.\n\n'
@@ -1197,8 +1206,10 @@ const PaymentsListPage = () => {
                     ? 'Como el pago sigue por encima de la cuota, el abono se vuelve a aplicar con el valor nuevo.\n\n'
                     : '')
                 + 'Al socio se le avisa por la campana y, si ese abono tenía informe, se retira de sus informes.\n\n'
-                + '¿Revertir el abono y guardar?'
-            );
+                + '¿Revertir el abono y guardar?',
+                confirmLabel: 'Revertir y guardar',
+                variant: 'danger',
+            });
             if (!confirmado) {
                 const cancelado = new Error('Cambio cancelado');
                 cancelado.cancelado = true;
@@ -1342,7 +1353,7 @@ const PaymentsListPage = () => {
 
     // ── Eliminar registro ────────────────────────────────────────────────────
     const handleDelete = async (payment) => {
-        if (!window.confirm(`¿Eliminar el registro ${payment.externalId}?`)) return;
+        if (!(await confirmar({ title: 'Eliminar registro', message: `¿Eliminar el registro ${payment.externalId}?`, confirmLabel: 'Eliminar', variant: 'danger' }))) return;
         setDeletingId(payment.id);
         try {
             await api.delete(`/admin/payments/${payment.id}`);
@@ -1358,7 +1369,7 @@ const PaymentsListPage = () => {
 
     // ── Eliminar soporte ──────────────────────────────────────────────────────
     const handleDeleteSoporte = async (paymentId) => {
-        if (!window.confirm('¿Eliminar el soporte adjunto? Esta acción no se puede deshacer.')) return;
+        if (!(await confirmar({ title: 'Eliminar soporte', message: '¿Eliminar el soporte adjunto? Esta acción no se puede deshacer.', confirmLabel: 'Eliminar', variant: 'danger' }))) return;
         try {
             await api.delete(`/admin/payments/${paymentId}/soporte`);
             // soportesInfo se deriva de `payments` — parchar la fila localmente para que
@@ -2918,7 +2929,7 @@ const PaymentsListPage = () => {
                                                                                         <span className="flex items-center gap-1.5">
                                                                                             <span className="text-sm font-bold text-amber-900">{titulo}</span>
                                                                                             {esDefecto && (
-                                                                                                <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                                                                                                <span className="rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                                                                                                     por defecto
                                                                                                 </span>
                                                                                             )}

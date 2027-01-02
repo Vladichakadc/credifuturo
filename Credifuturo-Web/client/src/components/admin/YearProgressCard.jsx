@@ -222,7 +222,7 @@ const YearProgressCard = ({
     if (compact) return chart;
 
     return (
-        <div className={`bg-white rounded-2xl border shadow-sm p-5 flex flex-col gap-4 transition-all duration-300 ${destacada ? 'border-brand-primary ring-2 ring-brand-primary/30' : 'border-gray-200'} ${atenuada ? 'opacity-50 hover:opacity-100' : ''}`}>
+        <div className={`bg-white rounded-2xl border shadow-sm p-5 flex flex-col gap-4 transition-[opacity,border-color,box-shadow] duration-300 ${destacada ? 'border-brand-primary ring-2 ring-brand-primary/30' : 'border-gray-200'} ${atenuada ? 'opacity-50 hover:opacity-100' : ''}`}>
             <div className="flex items-start justify-between gap-3">
                 <div>
                     <h4 className="text-sm font-black text-gray-900 uppercase tracking-wide leading-tight">{title}</h4>
@@ -306,7 +306,7 @@ const YearProgressCard = ({
                         <span className="text-sm font-black text-gray-800">{m.avancePct.toFixed(0)}%</span>
                     </div>
                     <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
-                        <div className="h-full rounded-full transition-all duration-700"
+                        <div className="h-full rounded-full transition-[width] duration-700"
                             style={{ width: `${Math.min(m.avancePct, 100)}%`, backgroundColor: colores.actual }} />
                     </div>
                 </div>

@@ -18,7 +18,7 @@ const Tarjeta = ({ activa, icono: Icono, titulo, detalle, onClick }) => (
     <button
         type="button"
         onClick={onClick}
-        className={`text-left rounded-xl border p-4 flex items-center gap-3 transition-all duration-200 hover:shadow-md active:scale-[0.98] ${
+        className={`text-left rounded-xl border p-4 flex items-center gap-3 transition-[transform,box-shadow,border-color] duration-200 hover:shadow-md active:scale-[0.98] ${
             activa ? 'bg-amber-50 border-amber-200 hover:border-amber-300' : 'bg-white border-gray-200 hover:border-brand-primary/20'
         }`}
     >

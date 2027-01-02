@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../../config/api';
+import { scrollSuave } from '../../utils/movimiento';
 import {
     Printer, RefreshCw, LayoutGrid, BarChart3, CalendarDays, ArrowUpDown,
     TrendingUp, TrendingDown, Scale, Trophy, X, Compass, Filter,
@@ -468,7 +469,7 @@ const FinancialIntelligencePage = () => {
 
     // Los atajos «Ir a»: solo a los temas en pantalla.
     const atajos = TEMAS.filter((o) => verTema(o.value));
-    const irA = (clave) => document.getElementById(`tema-${clave}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const irA = (clave) => document.getElementById(`tema-${clave}`)?.scrollIntoView({ behavior: scrollSuave(), block: 'start' });
 
     // Los filtros puestos, como chips que se quitan de a uno.
     const etiqueta = (opciones, v) => opciones.find((o) => String(o.value) === String(v))?.label ?? String(v);
@@ -494,7 +495,7 @@ const FinancialIntelligencePage = () => {
         if (!location.hash || loading) return;
         const id = decodeURIComponent(location.hash.slice(1));
         const timer = setTimeout(() => {
-            document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.getElementById(id)?.scrollIntoView({ behavior: scrollSuave(), block: 'start' });
         }, 300);
         return () => clearTimeout(timer);
     }, [location.hash, loading]);
