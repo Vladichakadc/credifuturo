@@ -1,5 +1,5 @@
 import ListaMovil, { conDato } from '../../components/ui/ListaMovil';
-import { fechaCorta } from '../../utils/fechas';
+import { fechaCorta, hoyISO } from '../../utils/fechas';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../../config/api';
@@ -148,13 +148,11 @@ const UserContributionsListPage = () => {
         const ticketPromedio = data.length > 0 ? totalAmount / data.length : 0;
 
         // Fechas: primer aporte, último aporte, frecuencia
-        const fechas = data
-            .map(s => s.date ? new Date(s.date) : null)
-            .filter(d => d && !isNaN(d.getTime()))
-            .sort((a, b) => a - b);
+        // Los días se comparan como texto: un «2026-12-20» pasado por Date se corre al 19 en Colombia.
+        const fechas = data.map(s => String(s.date || '').slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
         const primerAporte = fechas[0] || null;
         const ultimoAporte = fechas[fechas.length - 1] || null;
-        const diasDesdeUltimo = ultimoAporte ? Math.floor((Date.now() - ultimoAporte.getTime()) / (1000 * 60 * 60 * 24)) : null;
+        const diasDesdeUltimo = ultimoAporte ? Math.max(0, Math.round((Date.parse(hoyISO()) - Date.parse(ultimoAporte)) / 86400000)) : null;
         const aporteMaximo = data.reduce((m, s) => Math.max(m, parseFloat(s.amount || 0)), 0);
 
         return {
@@ -285,7 +283,7 @@ const UserContributionsListPage = () => {
                                 etiqueta="Mis aportes"
                                 filas={paginated}
                                 aTarjeta={(item) => ({
-                                    titulo: `Aporte ${item.month || ''} ${item.year || ''}`.trim(),
+                                    titulo: `Aporte ${item.year || ''}`.trim(),
                                     subtitulo: item.externalId || '—',
                                     valor: pesos(parseFloat(item.amount || 0)),
                                     nota: `pagado ${fechaCorta(item.date)}`,
