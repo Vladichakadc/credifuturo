@@ -116,5 +116,10 @@ test('el script de Google existe y comprueba la clave antes de enviar', () => {
     const gs = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'correoAppsScript.gs'), 'utf8');
     assert.match(gs, /function doPost\(e\)/);
     assert.ok(gs.indexOf('datos.secret !== SECRETO') < gs.indexOf('MailApp.sendEmail'), 'la clave se revisa antes de enviar');
-    assert.match(gs, /SECRETO === 'CAMBIA-ESTA-CLAVE'/);
+    // El texto de ejemplo aparece una sola vez: «reemplazar todo» no puede dañar la comprobación.
+    assert.equal(gs.split('CAMBIA-ESTA-CLAVE').length - 1, 1);
+    const lista = (clave) => new Function(`${gs.replace('CAMBIA-ESTA-CLAVE', clave)}; return claveLista();`)();
+    assert.equal(lista('CAMBIA-ESTA-CLAVE'), false);
+    assert.equal(lista('corta'), false);
+    assert.equal(lista('unaClaveLargaDe30LetrasYNumeros'), true);
 });
