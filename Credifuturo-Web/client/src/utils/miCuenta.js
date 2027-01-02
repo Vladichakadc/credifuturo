@@ -12,6 +12,7 @@
 // Las fechas son fechas-día ('YYYY-MM-DD'): año y mes se leen del texto, no de un Date, porque un Date que pasa por
 // una zona horaria se corre de día (y un 1 de enero se vuelve 31 de diciembre).
 
+import { esEstadoAporteAnual } from './datosAporte.js';
 export const MESES_ABR = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MESES_NOMBRE = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -100,7 +101,7 @@ export function construirMovimientos(savings = [], aportes = []) {
         const clasif = clasificarMovimiento(a.status, v < 0);
         rows.push({
             id: `a-${a.id}`, fecha: isoDia(a.date), tipo: clasif ? clasif.tipo : 'aporte',
-            concepto: clasif ? clasif.concepto : 'Aporte inicial', bruto: v, recargo: 0, dias: 0, neto: v,
+            concepto: clasif ? clasif.concepto : (esEstadoAporteAnual(a.status) ? `Aporte anual ${a.year || ''}`.trim() : 'Aporte inicial'), bruto: v, recargo: 0, dias: 0, neto: v,
             mensual: false, mesAbonado: null, anioAbonado: null,
             externalId: a.externalId || '', estado: a.status || '',
             banco: a.banco || '', observaciones: a.observaciones || '', periodo: '',

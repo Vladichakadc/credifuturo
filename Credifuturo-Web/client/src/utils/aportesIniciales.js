@@ -17,14 +17,19 @@
 // valores, entre filtros se cruzan.
 
 import { netoDeAhorro } from './gestionAhorros.js';
-import { validarAporte, anioSugerido } from './datosAporte.js';
+import { validarAporte, anioSugerido, conceptoSugerido, esEstadoAporteAnual, valorDelAporte } from './datosAporte.js';
 import { leerPesos } from './pesos.js';
 
 export const ACTIVO = 'Activo';
 export const DESACTIVADO = 'Desactivado';
 export const MESES_NOMBRE = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-const ACTIVOS = ['activo', 'active', 'pagado', 'vigente'];
+// «Aporte Anual» es un aporte vigente: su concepto va en otra columna.
+const ACTIVOS = ['activo', 'active', 'pagado', 'vigente', 'aporte anual'];
+
+export const CONCEPTOS_APORTE = { anual: 'Aporte anual', ingreso: 'Ingreso al fondo' };
+/** El aporte anual que se tomó de las utilidades (Ajustes de ganancias), no de un pago del socio. */
+export const ORIGEN_UTILIDADES = 'AjusteGanancias';
 const DESACTIVADOS = ['desactivado', 'inactivo', 'inactive', 'anulado', 'retirado', 'cancelado'];
 
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
@@ -74,9 +79,10 @@ export function filaAporte(s, { hoy = null } = {}) {
     const estado = estadoAporte(s?.status);
     const socio = [texto(s?.clientName), texto(s?.clientSurname)].filter(Boolean).join(' ') || 'Socio sin nombre';
 
+    const deUtilidades = texto(s?.origen) === ORIGEN_UTILIDADES;
     const errores = validarAporte({
         clientId: s?.clientId, status: estado, date: fecha, year: anio ?? '', amount: valor,
-        banco: s?.banco ?? '', numeroTransaccion: s?.numeroTransaccion ?? '', origen: s?.origen ?? '',
+        banco: s?.banco ?? '', numeroTransaccion: s?.numeroTransaccion ?? '', origen: deUtilidades ? '' : (s?.origen ?? ''),
     }, { hoy, parcial: true });
     const motivos = {};
     for (const [campo, mensaje] of Object.entries(errores)) {
@@ -102,7 +108,9 @@ export function filaAporte(s, { hoy = null } = {}) {
         recargo,
         banco: texto(s?.banco) && !/^n\/?a$/i.test(texto(s?.banco)) ? texto(s?.banco) : '',
         transaccion: texto(s?.numeroTransaccion),
-        origen: texto(s?.origen),
+        origen: deUtilidades ? '' : texto(s?.origen),
+        deUtilidades,
+        concepto: esEstadoAporteAnual(s?.status) ? 'anual' : 'ingreso',
         motivos,
         revisar: REVISIONES.map((r) => r.value).filter((k) => motivos[k]),
         original: s,
@@ -112,15 +120,25 @@ export function filaAporte(s, { hoy = null } = {}) {
 /** Todas las filas, con los aportes repetidos marcados (mismo socio, mismo año, dos o más activos). */
 export function filasAportes(lista, { hoy = null } = {}) {
     const filas = (lista || []).map((s) => filaAporte(s, { hoy }));
+    // Los aportes anuales de antes se guardaron como «Activo»: el concepto lo dice la historia del socio (ya tenía uno
+    // de un año anterior).
+    const primero = new Map();
+    for (const f of filas) if (f.clientId && f.anio) primero.set(f.clientId, Math.min(f.anio, primero.get(f.clientId) ?? f.anio));
+    for (const f of filas) {
+        if (f.concepto === 'ingreso' && f.clientId && f.anio) f.concepto = conceptoSugerido({ tieneAportePrevio: primero.get(f.clientId) < f.anio, anio: f.anio });
+    }
     const grupos = new Map();
     for (const f of filas) {
         if (f.estado !== ACTIVO || !f.clientId || !f.anio) continue;
         const k = `${f.clientId}|${f.anio}`;
-        grupos.set(k, (grupos.get(k) || 0) + 1);
+        const g = grupos.get(k) || { n: 0, total: 0, esperado: valorDelAporte(f.concepto, f.anio), deUtilidades: false };
+        grupos.set(k, { ...g, n: g.n + 1, total: g.total + f.valor, deUtilidades: g.deUtilidades || f.deUtilidades });
     }
     for (const f of filas) {
-        const n = grupos.get(`${f.clientId}|${f.anio}`) || 0;
-        if (f.estado === ACTIVO && n > 1) {
+        const { n = 0, total = 0, esperado = 0, deUtilidades = false } = grupos.get(`${f.clientId}|${f.anio}`) || {};
+        // Parte de la utilidad + parte en dinero, sin pasar del valor del aporte, es un solo aporte pagado en dos.
+        const completado = deUtilidades && total <= esperado;
+        if (f.estado === ACTIVO && n > 1 && !completado) {
             f.motivos.repetido = `El socio tiene ${n} aportes activos para ${f.anio}.`;
             f.revisar = REVISIONES.map((r) => r.value).filter((k) => f.motivos[k]);
         }
@@ -129,7 +147,7 @@ export function filasAportes(lista, { hoy = null } = {}) {
 }
 
 export const filtrosVacios = () => ({
-    busqueda: '', socios: [], estados: [], estatusSocio: [], anios: [], bancos: [], meses: [], revisar: [],
+    busqueda: '', socios: [], conceptos: [], estados: [], estatusSocio: [], anios: [], bancos: [], meses: [], revisar: [],
     desde: '', hasta: '', valorMin: '', valorMax: '',
 });
 
@@ -137,7 +155,7 @@ export const filtrosVacios = () => ({
 export function cuantosFiltros(f) {
     let n = 0;
     if (texto(f.busqueda)) n += 1;
-    for (const k of ['socios', 'estados', 'estatusSocio', 'anios', 'bancos', 'meses', 'revisar']) if (f[k]?.length) n += 1;
+    for (const k of ['socios', 'conceptos', 'estados', 'estatusSocio', 'anios', 'bancos', 'meses', 'revisar']) if (f[k]?.length) n += 1;
     if (f.desde || f.hasta) n += 1;
     if (texto(f.valorMin) || texto(f.valorMax)) n += 1;
     return n;
@@ -158,6 +176,7 @@ export function filtrarAportes(filas, f = filtrosVacios(), { omitir = [] } = {})
     const max = leerMonto(f.valorMax);
     return (filas || []).filter((r) => {
         if (usa('socios') && !pasa(f.socios, r.clientId)) return false;
+        if (usa('conceptos') && !pasa(f.conceptos, r.concepto)) return false;
         if (usa('estados') && !pasa(f.estados, r.estado)) return false;
         if (usa('estatusSocio') && !pasa(f.estatusSocio, r.estatusSocio)) return false;
         if (usa('anios') && !pasa(f.anios, r.anio ?? 'sin')) return false;
@@ -208,6 +227,7 @@ export function opcionesFiltros(filas, f = filtrosVacios()) {
         socios: armar('socios', [...socios.keys()], (r) => r.clientId,
             (v) => { const r = socios.get(v); return r ? `${r.socio}${r.cedula ? ` · ${r.cedula}` : ''}` : `Socio ${v}`; },
             (a, b) => (socios.get(a)?.socio || '').localeCompare(socios.get(b)?.socio || '', 'es')),
+        conceptos: armar('conceptos', Object.keys(CONCEPTOS_APORTE), (r) => r.concepto, (v) => CONCEPTOS_APORTE[v] || v),
         estados: armar('estados', filas.map((r) => r.estado), (r) => r.estado, (v) => v,
             (a, b) => rangoEstado(a) - rangoEstado(b) || a.localeCompare(b, 'es')),
         estatusSocio: armar('estatusSocio', filas.map((r) => r.estatusSocio), (r) => r.estatusSocio, (v) => v, (a, b) => a.localeCompare(b, 'es')),
@@ -226,7 +246,8 @@ export const anioEnCurso = (hoy) => anioSugerido(hoy) ?? new Date().getFullYear(
 
 /**
  * Socios activos que deben tener aporte de `anio`: estatus Activo e ingreso hasta ese año. `socios` es la lista de
- * /admin/clients/list. Devuelve quiénes ya tienen un aporte ACTIVO de ese año y quiénes no.
+ * /admin/clients/list. Devuelve quiénes ya tienen un aporte ACTIVO de ese año y quiénes no; desde 2026 también cuánto
+ * le falta a cada uno (aporte anual, o el valor de ingreso si es nuevo), incluidos los que pagaron solo una parte.
  */
 export function coberturaDelAnio(filas, socios, anio) {
     const conAporte = new Set(filas.filter((r) => r.estado === ACTIVO && r.anio === anio).map((r) => String(r.clientId)));
@@ -237,10 +258,17 @@ export function coberturaDelAnio(filas, socios, anio) {
     });
     const nombre = (c) => [c.name, c.surname1, c.surname2].map(texto).filter(Boolean).join(' ') || 'Socio sin nombre';
     const pagaron = obligados.filter((c) => conAporte.has(String(c.id)));
-    const pendientes = obligados.filter((c) => !conAporte.has(String(c.id)))
-        .map((c) => ({ id: c.id, nombre: nombre(c), cedula: texto(c.cedula) }))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-    return { anio, obligados: obligados.length, pagaron: pagaron.length, pendientes };
+    const cuenta = (c) => {
+        const suyas = filas.filter((r) => r.estado === ACTIVO && String(r.clientId) === String(c.id));
+        const concepto = conceptoSugerido({ tieneAportePrevio: suyas.some((r) => r.anio && r.anio < anio), fechaIngreso: c.fechaIngreso, anio });
+        const pagado = suyas.filter((r) => r.anio === anio).reduce((t, r) => t + r.valor, 0);
+        const falta = anio >= 2026 ? Math.max(0, valorDelAporte(concepto, anio) - pagado) : null;
+        return { id: c.id, nombre: nombre(c), cedula: texto(c.cedula), concepto, pagado, falta };
+    };
+    const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
+    const pendientes = obligados.filter((c) => !conAporte.has(String(c.id))).map(cuenta).sort(porNombre);
+    const incompletos = pagaron.map(cuenta).filter((c) => c.falta > 0).sort(porNombre);
+    return { anio, obligados: obligados.length, pagaron: pagaron.length, pendientes, incompletos, totalFalta: [...pendientes, ...incompletos].reduce((t, c) => t + (c.falta || 0), 0) };
 }
 
 /** Cifras de las tarjetas, siempre de las filas ya filtradas. Activo + desactivado + otros = total. */
@@ -286,6 +314,7 @@ export function filaExcel(f) {
         'Socio': f.socio,
         'Cédula': f.cedula,
         'Estatus del socio': f.estatusSocio,
+        'Concepto': CONCEPTOS_APORTE[f.concepto] + (f.deUtilidades ? ' (de sus utilidades)' : ''),
         'Estado del aporte': f.estado,
         'Año del aporte': f.anio ?? '',
         'Fecha de pago': f.fecha,

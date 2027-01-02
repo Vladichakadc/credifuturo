@@ -3375,11 +3375,13 @@ router.post('/savings', async (req, res) => {
         await createNotification({
             clientId: saving.clientId,
             type: 'saving_registered',
-            title: sale ? 'Se descontó un valor de tu ahorro' : 'Se registró un nuevo ahorro',
+            title: sale ? 'Se descontó un valor de tu ahorro' : esAporte ? 'Se registró tu aporte' : 'Se registró un nuevo ahorro',
             message: sale
                 ? `Se descontaron ${pesos(saving.amount)} de tu ahorro (${saving.status}).`
                     + (saldoDescuento ? ` Tu ahorro quedó en ${pesos(saldoDescuento.despues)}.` : '')
-                : `Se registró un ahorro de ${pesos(saving.amount)} a tu cuenta.`,
+                : esAporte
+                    ? `Se registró tu ${datosAporte.esEstadoAporteAnual(saving.status) ? `aporte anual ${saving.year}` : 'aporte'} de ${pesos(saving.amount)}. Es dinero tuyo: se suma a lo que tienes en el fondo.`
+                    : `Se registró un ahorro de ${pesos(saving.amount)} a tu cuenta.`,
             link: '/dashboard/cuenta'
         });
 

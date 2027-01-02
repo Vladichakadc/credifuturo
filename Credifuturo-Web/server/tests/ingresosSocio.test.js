@@ -75,15 +75,16 @@ test('el reparto de la utilidad se rearma con sus líneas aunque estén acredita
     assert.ok(Math.abs(r[0].pctAporte - 0.24) < 1e-9);
 });
 
-test('sin número de transacción: la distribución va a su año y el aporte anual al año anterior a su período', async () => {
+test('sin marca del ajuste, el aporte anual lo pagó el socio: no es parte de la utilidad', async () => {
     const { repartosDelSocio } = await cargar();
     const r = repartosDelSocio([
         neto(80000, { status: 'Distribucion Intereses Ahorros Mensuales', anioAbonado: 2025 }),
-        neto(20000, { type: 'Aporte Inicial', status: 'Aporte Anual', anioAbonado: 2026 }),
+        neto(100000, { type: 'Aporte Inicial', status: 'Aporte Anual', anioAbonado: 2026, numeroTransaccion: '52F88' }),
     ]);
     assert.equal(r.length, 1);
     assert.equal(r[0].anio, 2025);
-    assert.equal(r[0].utilidad, 100000);
+    assert.equal(r[0].utilidad, 80000);
+    assert.equal(r[0].aporteAnual, 0);
 });
 
 test('un socio sin reparto no inventa uno', async () => {

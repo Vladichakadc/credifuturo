@@ -449,7 +449,7 @@ export default function SavingsMatrixPage({ mio = false }) {
                     </div>
                     <p className="mt-1.5 max-w-2xl text-sm text-gray-600">
                         {modoAportes
-                            ? `${mio ? 'Tu aporte inicial' : 'El aporte inicial de cada socio'}, en el mes en que se registró. Se paga una sola vez al entrar al fondo, así que los meses en blanco no son faltas.`
+                            ? `${mio ? 'Tus aportes' : 'Los aportes de cada socio'}, en el mes en que se registraron. Son el de ingreso y el anual, así que los meses en blanco no son faltas.`
                             : `${mio ? 'Tu ahorro mes a mes. ' : 'Control mes a mes del ahorro de cada socio. '}En verde lo aportado, en rojo el mes vencido sin aporte, y en gris el que todavía no ha llegado.`}
                     </p>
                 </div>
@@ -544,7 +544,7 @@ export default function SavingsMatrixPage({ mio = false }) {
                             : (mio ? 'Solo tus abonos' : 'Solo abonos de los socios')}
                     />
                     {/* La cobertura y los meses en falta miden una obligación
-                        MENSUAL. El aporte inicial se paga una vez al entrar, así
+                        MENSUAL. El aporte es uno al entrar y uno cada enero, así
                         que ahí las dos tarjetas mentirían: dirían 100% y cero
                         faltas por una regla que no se está aplicando. En su lugar
                         cuentan lo que sí tiene sentido — cuántos aportaron. */}
@@ -828,9 +828,9 @@ export default function SavingsMatrixPage({ mio = false }) {
                         </p>
                     ) : resumen.cuadraAportes ? (
                         <p>
-                            <strong className="font-semibold">Cuadra.</strong> La suma de los aportes iniciales —
+                            <strong className="font-semibold">Cuadra.</strong> La suma de los aportes —
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.totalPeriodo)}</span> — coincide
-                            con todo lo aportado al entrar al fondo. El aporte inicial se paga una sola vez, así que
+                            con todo lo aportado al fondo. Son el de ingreso y uno cada año, así que
                             los meses en blanco no son faltas.
                         </p>
                     ) : resumen.cuadra ? (
@@ -854,8 +854,8 @@ export default function SavingsMatrixPage({ mio = false }) {
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.totalPeriodo)}</span> frente
                             a un total aportado de
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.historico)}</span>.
-                            {' '}El aporte inicial se paga una sola vez al entrar, así que lo normal es ver una única
-                            casilla por socio.
+                            {' '}El aporte se paga al entrar y una vez al comenzar cada año, así que lo normal es ver una
+                            casilla por socio y por año.
                         </p>
                     ) : todosLosAnios ? (
                         <p>

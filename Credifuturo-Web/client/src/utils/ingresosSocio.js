@@ -27,7 +27,7 @@ const sinTildes = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(
 export const CONCEPTOS = [
     { id: 'mensual', etiqueta: 'Ahorro mensual', corto: 'Mensual', sentido: 'entra', color: '#166534', ayuda: 'Cuotas de ahorro de cada mes, netas de recargo.' },
     { id: 'aporteInicial', etiqueta: 'Aporte inicial', corto: 'Aporte inicial', sentido: 'entra', color: '#b45309', ayuda: 'Lo que el socio pagó al ingresar al fondo.' },
-    { id: 'aporteAnual', etiqueta: 'Aporte anual', corto: 'Aporte anual', sentido: 'entra', color: '#0e7490', ayuda: 'Parte de la utilidad que el socio dejó como aporte del año siguiente.' },
+    { id: 'aporteAnual', etiqueta: 'Aporte anual', corto: 'Aporte anual', sentido: 'entra', color: '#0e7490', ayuda: 'El aporte de cada comienzo de año: pagado por el socio o tomado de su utilidad. Es dinero del socio.' },
     { id: 'distribucion', etiqueta: 'Distribución de utilidades', corto: 'Distribución', sentido: 'entra', color: '#4d7c0f', ayuda: 'Utilidad del reparto que quedó en su ahorro (ya sin el aporte anual).' },
     { id: 'saldoAFavor', etiqueta: 'Saldo a favor abonado', corto: 'Saldo a favor', sentido: 'entra', color: '#475569', ayuda: 'Pagos de más en préstamos que el fondo le abonó al ahorro.' },
     { id: 'devolucion', etiqueta: 'Devoluciones de ahorro', corto: 'Devoluciones', sentido: 'sale', color: '#6d28d9', ayuda: 'Ahorro o intereses que el fondo le devolvió al socio.' },
@@ -167,8 +167,8 @@ const NUM_TX = /(REPARTO|AJUSTE|PENALIZACION)-(\d{4})/i;
  *   aporteAnual    — lo que dejó como aporte del año siguiente
  *   utilidad       — la utilidad total del socio = penalización + distribución + aporte anual
  * El reparto se reconoce por el número de transacción (`REPARTO-2026`, `AJUSTE-2026`, `PENALIZACION-2026`); una
- * distribución histórica sin ese número se asigna al año de su período, y un aporte anual sin él, al año anterior al
- * de su período (el aporte de un reparto se acredita al año siguiente). `cuadra` es true si las partes suman la utilidad.
+ * distribución histórica sin ese número se asigna al año de su período. Un aporte anual sin él lo
+ * pagó el socio con su dinero y no es parte de ningún reparto. `cuadra` es true si las partes suman la utilidad.
  */
 export function repartosDelSocio(filas) {
     const mapa = new Map();
@@ -180,8 +180,8 @@ export function repartosDelSocio(filas) {
         const id = conceptoDe(s);
         if (id !== 'distribucion' && id !== 'aporteAnual' && id !== 'penalizacion') continue;
         const m = NUM_TX.exec(String(s?.numeroTransaccion ?? ''));
-        const { anio: periodo } = periodoDeAhorro(s);
-        const anio = m ? Number(m[2]) : (id === 'aporteAnual' && periodo ? periodo - 1 : periodo);
+        if (id === 'aporteAnual' && !m) continue; // lo pagó de su bolsillo: no salió de la utilidad
+        const anio = m ? Number(m[2]) : periodoDeAhorro(s).anio;
         if (!anio) continue;
         const f = dar(anio);
         const n = netoDeAhorro(s);

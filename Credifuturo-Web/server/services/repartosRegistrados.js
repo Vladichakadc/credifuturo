@@ -4,7 +4,7 @@
  * Qué cuenta como reparto registrado, y de qué año es:
  *   · «utilidad»     la línea de distribución que dejó «Repartir» o el ajuste de ganancias, o una distribución histórica
  *                    importada («Distribucion Intereses Ahorros Mensuales», p. ej. la de 2025).
- *   · «aporteAnual»  la parte de la utilidad que el socio llevó al aporte anual (estado «Aporte Anual»).
+ *   · «aporteAnual»  la parte de la utilidad que el socio llevó al aporte anual (estado «Aporte Anual» con marca AJUSTE-<año>; el que paga con su dinero no es reparto).
  *   · «penalizacion» el «Descuento Total Anual Penalizacion» que se saca de la utilidad (importe negativo).
  *   El año es el del reparto: lo dice el número de transacción (REPARTO-/AJUSTE-/PENALIZACION-<año>); en las líneas
  *   importadas, el período que acreditan (anioAbonado, luego year, luego la fecha).
@@ -27,7 +27,8 @@ function tipoDeReparto(fila) {
     if (origen === ajustes.ORIGEN_PENALIZACION) return 'penalizacion';
     if (origen === ajustes.ORIGEN_AJUSTE) return ajustes.esAporteAnual(status) ? 'aporteAnual' : 'utilidad';
     if (origen === ORIGEN_REPARTIR) return 'utilidad';
-    if (ajustes.esAporteAnual(status)) return 'aporteAnual';
+    // Un aporte anual que el socio pagó de su bolsillo NO es reparto: solo cuenta el que lleva la marca del ajuste.
+    if (ajustes.esAporteAnual(status)) return /^AJUSTE-\d{4}$/.test(String(fila?.numeroTransaccion || '')) ? 'aporteAnual' : null;
     if (ahorros.esDistribucionDeUtilidades(status)) return 'utilidad';
     if (norm(status).includes('descuento total anual')) return 'penalizacion';
     return null;

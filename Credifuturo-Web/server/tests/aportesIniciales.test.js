@@ -199,3 +199,35 @@ test('filaExcel: cifras exactas y observaciones en palabras', async () => {
     assert.equal(x['Recargo heredado ($)'], 15000);
     assert.equal(x['Por revisar'], 'Recargo heredado');
 });
+
+test('aporte anual e ingreso: concepto, cuánto falta y quién pagó solo una parte', async () => {
+    const { filasAportes, coberturaDelAnio, resumenAportes, filtrarAportes, filtrosVacios } = await cargar();
+    const hoy = '2027-01-08';
+    const filas = filasAportes([
+        fila({ id: 1, clientId: 1 }),
+        fila({ id: 2, clientId: 1, year: 2026, date: '2025-12-10', amount: 100000, valorAhorrado: 100000 }),
+        fila({ id: 3, clientId: 1, year: 2027, date: '2026-12-30', amount: 60000, valorAhorrado: 60000, status: 'Aporte Anual', origen: 'AjusteGanancias', numeroTransaccion: 'AJUSTE-2026' }),
+        fila({ id: 4, clientId: 2 }),
+        fila({ id: 5, clientId: 3, year: 2027, date: '2027-01-05', amount: 700000, valorAhorrado: 700000 }),
+    ], { hoy });
+    assert.deepEqual(filas.map((f) => f.concepto), ['ingreso', 'anual', 'anual', 'ingreso', 'ingreso']);
+    assert.ok(filas.every((f) => f.estado === 'Activo' && f.revisar.length === 0), 'el aporte tomado de utilidades no sale por revisar');
+    assert.equal(resumenAportes(filtrarAportes(filas, { ...filtrosVacios(), conceptos: ['anual'] })).totalActivo, 160000);
+    const socios = [1, 2, 3, 4].map((id) => ({ id, name: `S${id}`, estatus: 'Activo', fechaIngreso: id < 3 ? '2024-12-01' : '2027-01-02' }));
+    const c = coberturaDelAnio(filas, socios, 2027);
+    assert.equal(c.pagaron, 2);
+    assert.deepEqual(c.pendientes.map((p) => [p.id, p.concepto, p.falta]), [[2, 'anual', 100000], [4, 'ingreso', 700000]]);
+    assert.deepEqual(c.incompletos.map((p) => [p.id, p.falta]), [[1, 40000]]);
+    assert.equal(c.totalFalta, 840000);
+});
+
+test('completar en dinero lo que no salió de la utilidad no es un aporte repetido; pagar de más sí', async () => {
+    const { filasAportes } = await cargar();
+    const parte = (amount) => filasAportes([
+        fila({ id: 1, clientId: 1 }),
+        fila({ id: 2, clientId: 1, year: 2027, date: '2026-12-30', amount: 60000, valorAhorrado: 60000, status: 'Aporte Anual', origen: 'AjusteGanancias', numeroTransaccion: 'AJUSTE-2026' }),
+        fila({ id: 3, clientId: 1, year: 2027, date: '2027-01-05', amount, valorAhorrado: amount, status: 'Aporte Anual' }),
+    ], { hoy: '2027-01-08' })[2].revisar;
+    assert.deepEqual(parte(40000), []);
+    assert.deepEqual(parte(100000), ['repetido']);
+});

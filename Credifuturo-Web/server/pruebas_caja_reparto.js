@@ -109,6 +109,20 @@ const entrar = async (cedula) => {
     comprobar('la caja NO sube', sf.saldoEnBanco === d.saldoEnBanco, `${d.saldoEnBanco} → ${sf.saldoEnBanco}`);
     comprobar('el ahorro del socio SÍ sube 14.064', Math.abs(sf.totalAhorradoGeneral - d.totalAhorradoGeneral - 14063.59) <= 1, `${d.totalAhorradoGeneral} → ${sf.totalAhorradoGeneral}`);
 
+    console.log('\n══ UN APORTE ANUAL PAGADO POR EL SOCIO SÍ ES EFECTIVO Y NO ES REPARTO ══');
+    const resAporte = await fetch(`${BASE}/admin/savings`, { method: 'POST', headers: H, body: JSON.stringify({
+        clientId: ana.id, type: 'Aporte Inicial', status: 'Aporte Anual', date: hoy, year: Number(anioRep), anioAbonado: Number(anioRep),
+        mesAbonado: Number(hoy.slice(5, 7)), amount: 100000, itemQuantity: 1, banco: 'Nubank', numeroTransaccion: '52F88', origen: '9763',
+    }) });
+    const aporteNuevo = await resAporte.json();
+    const ap = await stats();
+    comprobar('se registra con la serie AA y sin recargo', resAporte.status === 201 && aporteNuevo.externalId === 'AA2' && Number(aporteNuevo.valorAPenalizar) === 0, JSON.stringify(aporteNuevo).slice(0, 200));
+    comprobar('la caja sube 100.000', ap.saldoEnBanco === sf.saldoEnBanco + 100000, `${sf.saldoEnBanco} → ${ap.saldoEnBanco}`);
+    comprobar('el patrimonio de los socios sube 100.000 (es dinero del socio)', ap.patrimonioSinUtilidades === sf.patrimonioSinUtilidades + 100000, `${sf.patrimonioSinUtilidades} → ${ap.patrimonioSinUtilidades}`);
+    comprobar('no se cuenta como utilidad repartida', ap.utilidadesRepartidasEnPatrimonio === sf.utilidadesRepartidasEnPatrimonio, `${sf.utilidadesRepartidasEnPatrimonio} → ${ap.utilidadesRepartidasEnPatrimonio}`);
+    const aviso = await require('./models/Notification').findOne({ where: { clientId: ana.id, type: 'saving_registered' }, order: [['id', 'DESC']] });
+    comprobar('el aviso al socio dice que el dinero es suyo', /aporte anual/.test(aviso?.message || '') && /Es dinero tuyo/.test(aviso?.message || ''), aviso?.message);
+
     console.log(`\n${fallos ? '✗' : '✓'} ${ok} comprobaciones correctas · ${fallos} fallidas`);
     try { fs.unlinkSync(RUTA); } catch { /* en uso */ }
     process.exit(fallos ? 1 : 0);

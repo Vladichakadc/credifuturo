@@ -34,3 +34,10 @@ test('detalle por socio de un año', () => {
     const d = repartoDelAnioPorSocio(filas, 2026, new Map([[1, 'Ana']]));
     assert.deepEqual(d, [{ clientId: 1, nombre: 'Ana', utilidad: 100, aporteAnual: 50, penalizacion: -10, neto: 140 }]);
 });
+
+test('un aporte anual pagado con dinero del socio no es reparto (no se resta del patrimonio)', () => {
+    const pagado = { clientId: 1, amount: 100000, status: 'Aporte Anual', origen: '9763', numeroTransaccion: '52F88', year: 2027 };
+    assert.equal(tipoDeReparto(pagado), null);
+    assert.equal(tipoDeReparto({ ...pagado, origen: 'AjusteGanancias', numeroTransaccion: 'AJUSTE-2026' }), 'aporteAnual');
+    assert.equal(resumirRepartos([pagado]).total, 0);
+});

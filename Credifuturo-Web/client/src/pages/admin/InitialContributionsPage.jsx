@@ -17,10 +17,15 @@ import { PesosInput } from '../../components/ui/PesosInput';
 import {
     ESTADOS_APORTE, FECHA_CONSTITUCION, CANTIDAD_MAX, TRANSACCION_MAX, CUENTA_MAX,
     aniosDelAporte, anioSugerido, normalizarAporte, validarAporte,
+    ESTADO_APORTE_ANUAL, valorDeIngreso, valorDelAporte, limiteAporteAnual, esEstadoAporteAnual, conceptoSugerido,
 } from '../../utils/datosAporte';
 
 /**
- * «Ingreso de Aportes Iniciales» y «Editar Aporte Inicial».
+ * «Registrar aporte» y «Editar aporte» (antes «Ingreso de Aportes Iniciales»).
+ *
+ * Dos conceptos (Vladi, 2 ene 2027): el APORTE ANUAL de $100.000 que cada socio abona antes del 10 de enero, y el
+ * INGRESO de un socio nuevo, nivelado con los demás ($700.000 en 2027). Al elegir el socio se propone el que le toca
+ * y su valor; los dos se pueden cambiar. El anual se guarda con estado «Aporte Anual»; el de ingreso, «Activo».
  *
  * Cada campo se valida con las mismas reglas que el servidor (utils/datosAporte.js ↔
  * server/services/datosAporte.js) y el error sale debajo de su campo. Al lado se ve un
@@ -86,10 +91,12 @@ const InitialContributionsPage = () => {
         return {
             externalId: '',
             clientId: '',
+            concepto: 'anual',
             status: 'Activo',
+            estadoGuardado: '',
             date: hoy,
             year: String(anioSugerido(hoy)),
-            amount: '',
+            amount: String(valorDelAporte('anual', anioSugerido(hoy))),
             itemQuantity: '1',
             banco: '',
             numeroTransaccion: '',
@@ -119,12 +126,23 @@ const InitialContributionsPage = () => {
                         navigate('/admin/initial-contributions/list');
                         return;
                     }
+                    if (a.origen === 'AjusteGanancias') {
+                        toast.error('Este aporte salió de las utilidades del socio. Se cambia en Reparto de Utilidades → Ajustes de ganancias.', 9000);
+                        navigate('/admin/initial-contributions/list');
+                        return;
+                    }
+                    const anioA = Number(a.year) || anioSugerido(a.date);
                     // Se carga lo GUARDADO. Antes la fecha se ponía en la de hoy y, con ella, el
                     // año y el mes: abrir un aporte de 2024 y guardarlo lo movía a hoy.
                     setForm({
                         externalId: a.externalId || '',
                         clientId: a.clientId ? String(a.clientId) : '',
-                        status: a.status || 'Activo',
+                        concepto: esEstadoAporteAnual(a.status) ? 'anual' : conceptoSugerido({
+                            tieneAportePrevio: lista.some(s => s.clientId === a.clientId && s.status !== 'Desactivado' && Number(s.year) < anioA), anio: anioA,
+                        }),
+                        status: esEstadoAporteAnual(a.status) ? 'Activo' : (a.status || 'Activo'),
+                        // El estado con que estaba: si no se toca el concepto ni el estado, se guarda igual.
+                        estadoGuardado: a.status || 'Activo',
                         date: a.date || '',
                         year: a.year ? String(a.year) : String(anioSugerido(a.date) || ''),
                         amount: a.amount ?? '',
@@ -145,15 +163,19 @@ const InitialContributionsPage = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id]);
 
+    // --- Lo que se guarda en `status`: «Aporte Anual» es el estado del anual activo ---
+    const estadoFinal = form.estadoGuardado
+        || (form.concepto === 'anual' && form.status === 'Activo' ? ESTADO_APORTE_ANUAL : form.status);
+
     // --- Id que asignará el servidor (sigue la serie del estado elegido) ---
     useEffect(() => {
-        if (isEdit || !form.status) return undefined;
+        if (isEdit || !estadoFinal) return undefined;
         let vigente = true;
-        api.get('/admin/savings/siguiente-id', { params: { status: form.status } })
+        api.get('/admin/savings/siguiente-id', { params: { status: estadoFinal } })
             .then(res => { if (vigente) setIdSiguiente(res.data?.externalId || ''); })
             .catch(() => { if (vigente) setIdSiguiente(''); });
         return () => { vigente = false; };
-    }, [form.status, isEdit]);
+    }, [estadoFinal, isEdit]);
 
     // --- Socio elegido ---
     const socio = useMemo(
@@ -176,6 +198,19 @@ const InitialContributionsPage = () => {
             && String(a.id) !== String(id || '')) || null;
     }, [aportes, form.clientId, form.year, id]);
 
+    // El socio ya venía de antes (le toca el anual) o es nuevo (le toca el de ingreso).
+    const conceptoDelSocio = (clientId, anio) => {
+        const c = clients.find(x => String(x.id) === String(clientId));
+        if (!c || !anio) return null;
+        return conceptoSugerido({
+            tieneAportePrevio: aportes.some(a => String(a.clientId) === String(clientId) && String(a.id) !== String(id || '')
+                && a.status !== 'Desactivado' && Number(a.year) < Number(anio)),
+            fechaIngreso: c.fechaIngreso, anio,
+        });
+    };
+    const leToca = conceptoDelSocio(form.clientId, form.year);
+    const esperado = form.year ? valorDelAporte(form.concepto, form.year) : 0;
+
     const anios = aniosDelAporte(form.date);
     const mesPago = /^\d{4}-\d{2}-\d{2}$/.test(form.date) ? monthNames[Number(form.date.slice(5, 7)) - 1] : '';
     // Un banco guardado con otro nombre («Nubank», «GNB Sudameris») se sigue viendo al editar.
@@ -194,10 +229,17 @@ const InitialContributionsPage = () => {
                 const c = clients.find(x => String(x.id) === String(valor));
                 if (c && ESTADOS_APORTE.includes(c.estatus)) sig.status = c.estatus;
             }
+            if (campo === 'concepto' || campo === 'status') sig.estadoGuardado = '';
             // Si la nueva fecha ya no admite el año elegido, se propone el que corresponde.
             if (campo === 'date' && !aniosDelAporte(valor).includes(Number(prev.year))) {
                 const a = anioSugerido(valor);
                 sig.year = a ? String(a) : '';
+            }
+            // Al registrar, el concepto y el valor siguen al socio y al año, mientras el valor sea el propuesto.
+            if (!isEdit && ['clientId', 'concepto', 'date', 'year'].includes(campo) && sig.year) {
+                const propuesto = !prev.amount || Number(prev.amount) === valorDelAporte(prev.concepto, prev.year);
+                if (campo !== 'concepto' && (campo === 'clientId' || sig.year !== prev.year)) sig.concepto = conceptoDelSocio(sig.clientId, sig.year) || sig.concepto;
+                if (propuesto) sig.amount = String(valorDelAporte(sig.concepto, sig.year));
             }
             return sig;
         });
@@ -215,9 +257,9 @@ const InitialContributionsPage = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        const datos = normalizarAporte(form);
+        const datos = normalizarAporte({ ...form, status: estadoFinal });
         const encontrados = validarAporte(datos, { hoy: hoyISO() });
-        setForm(prev => ({ ...prev, ...datos }));
+        setForm(prev => ({ ...prev, ...datos, status: prev.status }));
         setErrores(encontrados);
         if (Object.keys(encontrados).length) {
             toast.error('Revisa los campos marcados en rojo.');
@@ -277,12 +319,12 @@ const InitialContributionsPage = () => {
                     </span>
                     <div>
                         <h1 className="text-2xl font-bold text-brand-dark">
-                            {isEdit ? 'Editar Aporte Inicial' : 'Ingreso de Aportes Iniciales'}
+                            {isEdit ? 'Editar aporte' : 'Registrar aporte'}
                         </h1>
                         <p className="text-sm text-gray-500">
                             {isEdit
                                 ? `Modificando el aporte ${form.externalId || ''}`
-                                : 'Registra el aporte de entrada de un socio nuevo o el aporte anual.'}
+                                : 'El aporte anual de cada socio o el aporte de ingreso de un socio nuevo.'}
                         </p>
                     </div>
                 </div>
@@ -344,6 +386,37 @@ const InitialContributionsPage = () => {
                                 </span>
                             </div>
                         )}
+                        <fieldset>
+                            <legend className="mb-1.5 text-sm font-medium text-gray-700">Concepto *</legend>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                {[
+                                    ['anual', 'Aporte anual', `Lo abona cada socio antes del 10 de enero.`],
+                                    ['ingreso', 'Ingreso de socio nuevo', 'Lo nivela con lo que ya aportaron los demás.'],
+                                ].map(([valorC, titulo, ayuda]) => (
+                                    <label key={valorC} className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition-colors focus-within:ring-2 focus-within:ring-brand-primary/30 ${form.concepto === valorC ? 'border-brand-primary bg-brand-primary/5' : 'border-gray-200 bg-white hover:border-gray-300'}`}>
+                                        <input type="radio" name="concepto" value={valorC} checked={form.concepto === valorC}
+                                            onChange={() => cambiar('concepto', valorC)} className="mt-1 accent-brand-primary" />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                                                <span className="text-sm font-semibold text-gray-900">{titulo}</span>
+                                                {form.year && <span className="text-sm font-bold tabular-nums text-brand-primary">{pesos(valorDelAporte(valorC, form.year))}</span>}
+                                            </span>
+                                            <span className="block text-xs text-gray-500">{ayuda}</span>
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                        </fieldset>
+                        {leToca && leToca !== form.concepto && (
+                            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                                <span>
+                                    {leToca === 'anual'
+                                        ? 'Este socio ya venía de años anteriores: lo normal es que le corresponda el aporte anual.'
+                                        : `Este socio es nuevo y no tiene aportes de años anteriores: lo normal es el aporte de ingreso, ${pesos(valorDeIngreso(form.year))}.`}
+                                </span>
+                            </div>
+                        )}
                         {repetido && (
                             <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -388,8 +461,11 @@ const InitialContributionsPage = () => {
                             </FormField>
                         </div>
                         <p className="-mt-1 text-xs text-gray-500">
-                            El aporte anual se puede pagar desde diciembre del año anterior: un pago de diciembre de 2025 es el aporte de 2026.
+                            El aporte anual vence el 10 de enero y se puede pagar desde diciembre del año anterior: un pago de diciembre de 2026 es el aporte de 2027.
                         </p>
+                        {form.concepto === 'anual' && form.year && form.date > limiteAporteAnual(form.year) && (
+                            <p className="text-xs font-medium text-amber-700">Este pago es posterior al 10 de enero de {form.year}. No tiene recargo.</p>
+                        )}
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                             <FormField label="Valor del aporte *" error={errores.amount} className="md:col-span-2">
                                 <PesosInput
@@ -417,6 +493,11 @@ const InitialContributionsPage = () => {
                                 />
                             </FormField>
                         </div>
+                        {valor > 0 && esperado > 0 && valor !== esperado && (
+                            <p className="text-xs font-medium text-amber-700">
+                                El {form.concepto === 'anual' ? 'aporte anual' : 'ingreso de un socio nuevo'} {form.year} es de {pesos(esperado)}: {valor < esperado ? `faltan ${pesos(esperado - valor)}` : `hay ${pesos(valor - esperado)} de más`}. Puedes guardarlo así.
+                            </p>
+                        )}
                     </section>
 
                     {/* 3. Comprobante */}
@@ -477,6 +558,7 @@ const InitialContributionsPage = () => {
                                     {isEdit ? form.externalId : (idSiguiente || 'Se asigna al guardar')}
                                 </FilaResumen>
                                 <FilaResumen etiqueta="Socio">{socio ? nombreCompleto(socio) : '—'}</FilaResumen>
+                                <FilaResumen etiqueta="Concepto">{form.concepto === 'anual' ? 'Aporte anual' : 'Ingreso de socio nuevo'}</FilaResumen>
                                 <FilaResumen etiqueta="Aporte del año">{form.year || '—'}</FilaResumen>
                                 <FilaResumen etiqueta="Pagado el">{fechaLarga(form.date)}</FilaResumen>
                                 <FilaResumen etiqueta="Banco">{form.banco || '—'}</FilaResumen>
@@ -488,7 +570,7 @@ const InitialContributionsPage = () => {
                                 </FilaResumen>
                             </dl>
                             <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                                El aporte inicial no lleva recargo por mora: se acredita completo al ahorro del socio.
+                                <strong>Este dinero es del socio, no del fondo.</strong> Se suma completo a lo que tiene ahorrado, sin recargo por mora, y ayuda a fortalecer el fondo mientras sea socio.
                             </div>
                             {hayErrores ? (
                                 <p className="flex items-center gap-1.5 text-xs font-medium text-state-error">

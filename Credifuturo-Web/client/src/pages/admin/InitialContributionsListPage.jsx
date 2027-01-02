@@ -27,9 +27,10 @@ import { pesos } from '../../utils/pesos';
 import { hoyISO } from '../../utils/fechas';
 import { cn } from '../../utils/cn';
 import {
-    ACTIVO, DESACTIVADO, REVISIONES, filasAportes, filtrosVacios, cuantosFiltros, filtrarAportes,
+    ACTIVO, DESACTIVADO, CONCEPTOS_APORTE, REVISIONES, filasAportes, filtrosVacios, cuantosFiltros, filtrarAportes,
     opcionesFiltros, resumenAportes, porAnio, coberturaDelAnio, anioEnCurso, filaExcel,
 } from '../../utils/aportesIniciales';
+import { valorDelAporte } from '../../utils/datosAporte';
 
 // Lista de Aportes Iniciales (pedido de Vladi, 15 dic 2026). Las cuentas viven en utils/aportesIniciales.js, con sus
 // pruebas en server/tests/aportesIniciales.test.js: las tarjetas, el gráfico y la tabla salen de las mismas filas.
@@ -39,7 +40,7 @@ const TAMANOS = [20, 50, 100, 0]; // 0 = todos
 const TODAS_LAS_REVISIONES = REVISIONES.map((r) => r.value);
 
 const ETIQUETA_FILTRO = {
-    socios: 'Socio', estados: 'Estado del aporte', estatusSocio: 'Estatus del socio', anios: 'Año del aporte',
+    socios: 'Socio', conceptos: 'Concepto', estados: 'Estado del aporte', estatusSocio: 'Estatus del socio', anios: 'Año del aporte',
     bancos: 'Banco', meses: 'Mes de pago', revisar: 'Por revisar', fechas: 'Fecha de pago', valor: 'Valor', busqueda: 'Busca',
 };
 
@@ -93,6 +94,14 @@ const COLUMNAS = [
             </div>
         ),
     },
+    {
+        key: 'concepto', label: 'Concepto', align: 'left', minWidth: '130px', render: (f) => (
+            <div>
+                <p className="text-xs font-semibold text-gray-800">{CONCEPTOS_APORTE[f.concepto]}</p>
+                {f.deUtilidades && <p className="text-[11px] text-gray-500">De sus utilidades</p>}
+            </div>
+        ),
+    },
     { key: 'estado', label: 'Estado', align: 'center', minWidth: '120px', render: (f) => <EstadoBadge estado={f.estado} /> },
     { key: 'anio', label: 'Año del aporte', align: 'center', minWidth: '90px', render: (f) => <span className="font-bold tabular-nums text-gray-800">{f.anio ?? '—'}</span> },
     {
@@ -116,7 +125,7 @@ const COLUMNAS = [
 
 /** Dos campos en una celda de la barra de filtros (desde–hasta), con la altura de los demás. */
 const Rango = ({ etiqueta, icono: Icono, activo, children }) => (
-    <fieldset className={cn('flex h-11 w-full items-center gap-1.5 rounded-xl border px-2.5',
+    <fieldset className={cn('flex h-11 w-full min-w-0 items-center gap-1.5 rounded-xl border px-2.5 sm:col-span-2',
         activo ? 'border-brand-primary/40 bg-brand-primary/10' : 'border-emerald-200 bg-emerald-50')}>
         <legend className="sr-only">{etiqueta}</legend>
         <Icono className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
@@ -173,6 +182,7 @@ const InitialContributionsListPage = () => {
     // Aportes del año que se está cobrando (o del único año marcado), contra el padrón de socios activos.
     const anioCobro = filtros.anios.length === 1 && filtros.anios[0] !== 'sin' ? Number(filtros.anios[0]) : anioEnCurso(hoy);
     const cobertura = useMemo(() => (socios ? coberturaDelAnio(filas, socios, anioCobro) : null), [filas, socios, anioCobro]);
+    const porCobrar = cobertura ? [...cobertura.pendientes, ...cobertura.incompletos] : [];
 
     useEffect(() => { setPagina(1); }, [filtros, porPagina]);
 
@@ -186,7 +196,7 @@ const InitialContributionsListPage = () => {
     const chips = useMemo(() => {
         const out = [];
         if (filtros.busqueda.trim()) out.push({ clave: 'busqueda', valor: filtros.busqueda, texto: `«${filtros.busqueda.trim()}»` });
-        for (const k of ['socios', 'estados', 'estatusSocio', 'anios', 'bancos', 'meses', 'revisar']) {
+        for (const k of ['socios', 'conceptos', 'estados', 'estatusSocio', 'anios', 'bancos', 'meses', 'revisar']) {
             for (const v of filtros[k]) out.push({ clave: k, valor: v, texto: opciones[k]?.find((o) => o.value === String(v))?.label || String(v) });
         }
         if (filtros.desde || filtros.hasta) {
@@ -233,7 +243,7 @@ const InitialContributionsListPage = () => {
         const ws = XLSX.utils.json_to_sheet(sortedData.map(filaExcel));
         darFormatoPesos(ws, ['Valor ($)', 'Neto para el socio ($)', 'Recargo heredado ($)']);
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Aportes Iniciales');
+        XLSX.utils.book_append_sheet(wb, ws, 'Aportes');
         XLSX.writeFile(wb, `Aportes_Iniciales_${hoy}.xlsx`);
         toast.success('Exportado correctamente');
     };
@@ -282,6 +292,7 @@ const InitialContributionsListPage = () => {
             >
                 <CampoBusqueda value={filtros.busqueda} onChange={(v) => ponerFiltro('busqueda', v)} placeholder="Socio, cédula, ID, banco, # transacción…" label="Buscar aporte" />
                 <MultiSelect label="Socio" icon={UserRound} options={opciones.socios} selected={filtros.socios.map(String)} onChange={(v) => ponerFiltro('socios', v)} searchable />
+                <MultiSelect label="Concepto" icon={PiggyBank} options={opciones.conceptos} selected={filtros.conceptos} onChange={(v) => ponerFiltro('conceptos', v)} />
                 <MultiSelect label="Estado del aporte" icon={CheckCircle2} options={opciones.estados} selected={filtros.estados} onChange={(v) => ponerFiltro('estados', v)} />
                 <MultiSelect label="Estatus del socio" icon={UserCheck} options={opciones.estatusSocio} selected={filtros.estatusSocio} onChange={(v) => ponerFiltro('estatusSocio', v)} />
                 <MultiSelect label="Año del aporte" icon={CalendarDays} options={opciones.anios} selected={filtros.anios.map(String)} onChange={(v) => ponerFiltro('anios', v)} />
@@ -334,7 +345,9 @@ const InitialContributionsListPage = () => {
                     title={`Aportes ${anioCobro}`} icon={CalendarCheck} color="text-emerald-600"
                     value={cobertura ? `${cobertura.pagaron} de ${cobertura.obligados}` : '—'}
                     description={cobertura
-                        ? (cobertura.pendientes.length ? `${cobertura.pendientes.length} ${cobertura.pendientes.length === 1 ? 'socio activo' : 'socios activos'} sin aporte. Toca para ver${cobertura.pendientes.length === 1 ? 'lo' : 'los'}.` : 'Todos los socios activos ya aportaron.')
+                        ? (porCobrar.length
+                            ? `${cobertura.totalFalta > 0 ? `Faltan ${pesos(cobertura.totalFalta)} de ` : 'Falta el aporte de '}${porCobrar.length} ${porCobrar.length === 1 ? 'socio' : 'socios'}${anioCobro >= 2026 ? '. Vence 10 ene' : ''}.`
+                            : 'Todos los socios activos ya aportaron.')
                         : 'No se pudo leer el padrón de socios.'}
                     progress={cobertura?.obligados ? cobertura.pagaron / cobertura.obligados : undefined}
                     onClick={cobertura ? () => setVerPendientes((v) => !v) : undefined} active={verPendientes}
@@ -360,19 +373,23 @@ const InitialContributionsListPage = () => {
                 <section aria-label={`Socios activos sin aporte ${anioCobro}`} className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h3 className="font-bold text-gray-900">Socios activos sin aporte {anioCobro}</h3>
+                            <h3 className="font-bold text-gray-900">Aportes {anioCobro} por recibir</h3>
                             <p className="text-xs text-gray-500">Del padrón de socios activos que ingresaron hasta {anioCobro}. No sigue los demás filtros.</p>
+                            {anioCobro >= 2026 && <p className="text-xs text-gray-500">Aporte anual: {pesos(valorDelAporte('anual', anioCobro))}. Socio nuevo: {pesos(valorDelAporte('ingreso', anioCobro))}. Este dinero es de cada socio.</p>}
                         </div>
                         <button type="button" onClick={() => setVerPendientes(false)} aria-label="Cerrar lista"
                             className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-4 w-4" /></button>
                     </div>
-                    {cobertura.pendientes.length ? (
+                    {porCobrar.length ? (
                         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                            {cobertura.pendientes.map((p) => (
+                            {porCobrar.map((p) => (
                                 <li key={p.id} className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-sm">
                                     <HelpCircle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-                                    <span className="font-semibold text-gray-800">{p.nombre}</span>
-                                    {p.cedula && <span className="text-xs text-gray-500">C.C. {p.cedula}</span>}
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block font-semibold text-gray-800">{p.nombre}</span>
+                                        <span className="block text-xs text-gray-500">{[p.concepto === 'ingreso' && p.falta != null && 'Socio nuevo', p.pagado > 0 && `Pagó ${pesos(p.pagado)}`, p.cedula && `C.C. ${p.cedula}`].filter(Boolean).join(' · ')}</span>
+                                    </span>
+                                    {p.falta > 0 && <span className="shrink-0 font-bold tabular-nums text-gray-900">{pesos(p.falta)}</span>}
                                 </li>
                             ))}
                         </ul>
@@ -495,9 +512,9 @@ const InitialContributionsListPage = () => {
                             </tbody>
                             <tfoot>
                                 <tr className="border-t-2 border-gray-200 bg-amber-50/60 text-sm">
-                                    <td colSpan={5} className="px-3 py-2.5 text-right font-semibold text-gray-600">Total activo de lo filtrado</td>
+                                    <td colSpan={6} className="px-3 py-2.5 text-right font-semibold text-gray-600">Total activo de lo filtrado</td>
                                     <td className="px-3 py-2.5 text-right font-black tabular-nums text-gray-900">{pesos(r.totalActivo)}</td>
-                                    <td colSpan={COLUMNAS.length - 5} />
+                                    <td colSpan={COLUMNAS.length - 6} />
                                 </tr>
                             </tfoot>
                         </table>

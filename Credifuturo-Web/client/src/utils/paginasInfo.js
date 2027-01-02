@@ -89,7 +89,7 @@ export const PAGINAS_INFO = {
     '/dashboard/contributions': {
         icono: HandCoins,
         titulo: 'Mis Aportes',
-        descripcion: 'Los aportes iniciales con los que entraste al fondo, separados del ahorro mensual.',
+        descripcion: 'El aporte con el que entraste y los aportes anuales ($100.000 antes del 10 de enero). Este dinero es tuyo, no del fondo: se suma a tu ahorro.',
         encontraras: [
             'Cada aporte con su fecha y su valor',
             'El total aportado y su peso dentro de tu patrimonio',
@@ -318,8 +318,8 @@ export const PAGINAS_INFO = {
     },
     '/admin/initial-contributions/list': {
         icono: HandCoins,
-        titulo: 'Aportes Iniciales',
-        descripcion: 'Los aportes con los que cada socio entró al fondo, separados del ahorro mensual.',
+        titulo: 'Aportes de los socios',
+        descripcion: 'El aporte de ingreso y el aporte anual de cada socio, separados del ahorro mensual. Este dinero es de cada socio.',
         encontraras: ['Cada aporte con su fecha y su socio', 'El registro de nuevos aportes'],
     },
     '/admin/payments/list': {
