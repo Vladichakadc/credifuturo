@@ -357,7 +357,7 @@ const InitialContributionsListPage = () => {
                             : 'Todos los socios activos ya aportaron.')
                         : 'No se pudo leer el padrón de socios.'}
                     progress={cobertura?.obligados ? cobertura.pagaron / cobertura.obligados : undefined}
-                    onClick={cobertura ? () => submenu.cambiar('pendientes') : undefined}
+                    onClick={cobertura ? () => submenu.cambiar('pendientes') : undefined} accion="Toca para ver quién falta"
                 />
                 <KpiCard
                     className="lg:col-span-3 2xl:col-span-1"

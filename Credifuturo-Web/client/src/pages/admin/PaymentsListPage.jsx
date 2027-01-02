@@ -1777,7 +1777,6 @@ const PaymentsListPage = () => {
             <div className="flex items-start justify-between gap-4 flex-wrap">
                 <ListHeader
                     title="Lista Estado Préstamos"
-                    source="1-orders_table_estado_prestamos"
                     totalCount={payments.length}
                     filteredCount={filteredPayments.length}
                     loading={loading}

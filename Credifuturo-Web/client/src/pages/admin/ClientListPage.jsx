@@ -540,7 +540,7 @@ const ClientListPage = () => {
                     <div className="hidden h-10 w-10 items-center justify-center rounded-lg bg-brand-primary/10 sm:flex">
                         <Users className="h-5 w-5 text-brand-primary" />
                     </div>
-                    <ListHeader source="Tabla_Clientes" totalCount={clients.length} filteredCount={visibles.length} loading={loading} className="mb-0" />
+                    <ListHeader totalCount={clients.length} filteredCount={visibles.length} loading={loading} className="mb-0" />
                 </div>
             </div>
 

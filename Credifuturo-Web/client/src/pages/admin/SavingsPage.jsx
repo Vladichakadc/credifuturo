@@ -387,7 +387,7 @@ const SavingsPage = () => {
             {/* ── Tarjetas: las mismas filas que la tabla, con TODOS los filtros. El período es el de la cuota y el
                 dinero es el neto (monto − penalización). Las que representan un filtro lo aplican al tocarlas. ── */}
             {!loading && savings.length > 0 && (
-                <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
                     <KpiCard title="Ahorro neto" numero={resumen.neto} formato={pesos} value={pesos(resumen.neto)}
                         description={resumen.devoluciones > 0
                             ? `${textoPeriodo} · ya descontadas ${pesos(resumen.devoluciones)} de devoluciones`
@@ -399,8 +399,8 @@ const SavingsPage = () => {
                         progress={resumen.abonos > 0 ? resumen.mensual / resumen.abonos : null}
                         onClick={() => setFilterTipo((t) => (t.length === 1 && t[0] === TIPO_MENSUAL ? [] : [TIPO_MENSUAL]))}
                         active={filterTipo.length === 1 && filterTipo[0] === TIPO_MENSUAL} accion="Toca para ver solo cuotas mensuales" />
-                    <KpiCard title="Aportes iniciales" numero={resumen.aportes} formato={pesos} value={pesos(resumen.aportes)}
-                        description="Entran una vez, al afiliarse" icon={Tag} color="text-amber-600"
+                    <KpiCard title="Aportes" numero={resumen.aportes} formato={pesos} value={pesos(resumen.aportes)}
+                        description="De ingreso y anuales" icon={Tag} color="text-amber-600"
                         progress={resumen.abonos > 0 ? resumen.aportes / resumen.abonos : null} progressColor="bg-amber-500"
                         onClick={() => setFilterTipo((t) => (t.length === 1 && t[0] === TIPO_APORTE ? [] : [TIPO_APORTE]))}
                         active={filterTipo.length === 1 && filterTipo[0] === TIPO_APORTE} accion="Toca para ver solo aportes" />
@@ -408,8 +408,10 @@ const SavingsPage = () => {
                         description={`Cuotas mensuales · ${resumen.sociosMensual} socio(s) que ahorraron`} icon={UserCheck} color="text-emerald-600" />
                     <KpiCard
                         title={`Crecimiento ${crecimiento.anio} vs ${crecimiento.anioPrevio}`}
-                        value={crecimiento.pct === null ? 'Sin base' : `${crecimiento.pct >= 0 ? '+' : ''}${crecimiento.pct.toFixed(1)} %`}
-                        description={crecimiento.pct === null
+                        value={crecimiento.prematuro ? 'Muy pronto' : crecimiento.pct === null ? 'Sin base' : `${crecimiento.pct >= 0 ? '+' : ''}${crecimiento.pct.toFixed(1)} %`}
+                        description={crecimiento.prematuro
+                            ? `${crecimiento.anio} apenas empieza: se compara desde febrero`
+                            : crecimiento.pct === null
                             ? `Sin cuotas en ${crecimiento.anioPrevio} (${crecimiento.tramo})`
                             : `Mismo tramo: ${crecimiento.tramo} · ${pesos(crecimiento.actual)} frente a ${pesos(crecimiento.previo)}`}
                         icon={crecimiento.pct !== null && crecimiento.pct < 0 ? TrendingDown : TrendingUp}

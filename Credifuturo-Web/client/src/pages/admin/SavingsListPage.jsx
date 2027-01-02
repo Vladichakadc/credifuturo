@@ -641,7 +641,6 @@ const SavingsListPage = () => {
                     <PiggyBank className="h-5 w-5 text-brand-primary" />
                 </div>
                 <ListHeader
-                    source="1-orders_table_ahorro_mensual"
                     totalCount={savings.length}
                     filteredCount={filteredSavings.length}
                     loading={loading}
@@ -677,7 +676,7 @@ const SavingsListPage = () => {
             </BarraFiltros>
 
             {/* Tarjetas: todas salen de los registros filtrados (la de mora, del detalle del servidor recortado igual) */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
                 <StatCard
                     title="Cartera en Mora"
                     value={pesos(moraFiltrada ? moraFiltrada.total : (dashboardStats?.carteraMora || 0))}

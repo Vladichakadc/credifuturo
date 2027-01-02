@@ -400,11 +400,6 @@ const ReportsPage = () => {
 
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-bold text-brand-primary">Generar Backups de las Tablas de Credifuturo</h1>
-                <p className="text-gray-500">Descarga los datos de cada tabla en formato Excel.</p>
-            </div>
-
             <SubmenuPagina sub={submenu} />
 
             <PanelTema sub={submenu} id="descargas">

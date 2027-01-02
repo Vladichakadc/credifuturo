@@ -132,7 +132,10 @@ export function crecimientoMismoTramo(filas, hoy, anio = null) {
     return {
         anio: y, anioPrevio: y - 1, hastaMes, actual, previo,
         tramo: hastaMes === 12 ? 'año completo' : `enero a ${MESES_NOMBRE[hastaMes - 1].toLowerCase()}`,
-        pct: previo > 0 ? ((actual - previo) / previo) * 100 : null,
+        // En enero no se juzga: las cuotas del mes se pagan hasta el 10 y un solo mes a medias daba «−100 %»
+        // (misma regla que FRACCION_MINIMA en los indicadores del fondo).
+        prematuro: y === anioHoy && hastaMes === 1,
+        pct: previo > 0 && !(y === anioHoy && hastaMes === 1) ? ((actual - previo) / previo) * 100 : null,
     };
 }
 
