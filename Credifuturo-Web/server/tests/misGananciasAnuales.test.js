@@ -30,7 +30,7 @@ test('misGananciasPorAnio: lo recibido en 2025 y lo estimado de 2026, en orden',
     assert.ok(cerca(filas[1].total, 150_000));
     assert.equal(filas[0].variacion, null);
     assert.equal(filas[1].previo, 2025);
-    assert.ok(cerca(filas[1].variacion, 25));
+    assert.equal(filas[1].variacion, null, 'un año que no ha cerrado no se compara con doce meses');
 });
 
 test('misGananciasPorAnio: el desglose sigue la mezcla del fondo y suma lo del socio', async () => {
@@ -67,8 +67,7 @@ test('misGananciasPorAnio: si ya se acreditó la distribución del año, manda l
 test('misGananciasPorAnio: apagar una fuente recalcula totales y variación', async () => {
     const { misGananciasPorAnio } = await cargar();
     const filas = misGananciasPorAnio({
-        recibidos: [{ anio: 2025, total: 100_000 }],
-        estimado: { anio: 2026, valor: 110_000 },
+        recibidos: [{ anio: 2025, total: 100_000 }, { anio: 2026, total: 110_000 }],
         mezclas: { 2025: MEZCLA_2025, 2026: MEZCLA_2026 },
         activas: ['intereses'],
     });

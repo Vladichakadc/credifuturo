@@ -148,7 +148,7 @@ const MisGananciasPorAnio = ({ savings = [], aportes = [], baselines = null, est
     const { ticks, tope } = ticksBonitos(Math.max(0, ...datos.map((f) => (lineaAcumulado ? f.acumulado : f.total))));
     const elegido = datos.find((f) => f.anio === fijado) || datos[datos.length - 1] || null;
     const primero = datos[0];
-    const crecimientoTotal = elegido && primero && elegido !== primero && primero.total > 0
+    const crecimientoTotal = elegido && elegido.tipo !== 'estimado' && primero && elegido !== primero && primero.total > 0
         ? ((elegido.total - primero.total) / primero.total) * 100 : null;
     const aniosTodos = todas.map((f) => f.anio);
 
@@ -272,7 +272,7 @@ const MisGananciasPorAnio = ({ savings = [], aportes = [], baselines = null, est
                             {crecimientoTotal != null && elegido.previo !== primero.anio && (
                                 <p>Desde {primero.anio}, tus ganancias van {crecimientoTotal >= 0 ? 'arriba' : 'abajo'} un <b className="text-gray-900">{textoVariacion(crecimientoTotal).replace(/^[+−]/, '')}</b>.</p>
                             )}
-                            {elegido.tipo === 'estimado' && <p className="text-gray-500">El año aún no cierra: es lo que te correspondería hoy del reparto, no un pago. La cifra final la decide la asamblea.</p>}
+                            {elegido.tipo === 'estimado' && <p className="text-gray-500">El año aún no cierra: es lo que te correspondería hoy del reparto, no un pago. La cifra final la decide la asamblea. Se comparará con los años anteriores cuando termine el año.</p>}
                             {elegido.tipo === 'recibido' && <p className="text-gray-500">Es lo que el fondo te acreditó en intereses ese año.</p>}
                         </div>
                     )}
