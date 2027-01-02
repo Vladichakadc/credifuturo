@@ -112,12 +112,19 @@ const f2 = (n) => String(n).padStart(2, '0');
     const retener = (cuerpo) => fetch(`${BASE}/admin/reparto/retenciones`, { method: 'POST', headers: H, body: JSON.stringify({ anio: 2027, monto: 84000, ...cuerpo }) }).then((x) => x.json());
     const sola = await retener({ auto: true });
     comprobar('abrir Reparto en 2027 no retiene con la regla que se guardó en 2026', sola.ok && sola.creada === false && (await get('/dashboard-stats')).retenidoReparto === 0, sola);
+    const rk = await get('/savings/ranking');
+    comprobar('la reserva de 2026 no descuenta en 2027: queda prevista para el final del año', rk.parametros?.retencion?.valor === 0 && rk.parametros?.reservaPrevista?.valor === 20000, rk.parametros);
+    comprobar('sin decidir la reserva no se puede registrar ni repartir', (await retener({})).creada === false
+        && (await fetch(`${BASE}/admin/reparto/repartir`, { method: 'POST', headers: H, body: JSON.stringify({ anio: 2027, monto: 84000, clientIds: [1] }) })).status === 409);
     if (process.env.SERVIR) { console.log(`\nSERVIDOR EN 2027: puerto ${process.env.PORT} · ${ok} ✓ ${fallos} ✗`); return; }
 
     console.log('\n══ EL PRIMER NU DE 2027 GUARDA EL CIERRE DE 2026 ══');
     await fetch(`${BASE}/admin/settings/rentabilidadCajaNU`, { method: 'PUT', headers: H, body: JSON.stringify({ value: 50000 }) });
     const t = await get('/dashboard-stats');
     comprobar('2027 dice $50.000, 2026 conserva $2.049.026 y la cuenta suma los dos', t.rentabilidadCajaNU === 50000 && t.baselines.nu === 2049026 && t.rendimientoNUEnCuenta === 2099026, { nu: t.rentabilidadCajaNU, b: t.baselines.nu, c: t.rendimientoNUEnCuenta });
+    await fetch(`${BASE}/admin/settings/reparto.retencion`, { method: 'PUT', headers: H, body: JSON.stringify({ value: JSON.stringify({ tipo: 'valor', valor: 20000, alcance: 'porSocio', destino: 'Reserva' }) }) });
+    const rk2 = await get('/savings/ranking');
+    comprobar('al aplicarla en 2027 rige y deja de estar pendiente', rk2.parametros?.retencion?.valor === 20000 && rk2.parametros?.reservaPrevista === null, rk2.parametros);
     comprobar('«Guardar reparto» sí la registra, y desde ahí abrir la página la mantiene al día', (await retener({})).creada === true && (await retener({ auto: true, monto: 90000 })).creada === true);
     comprobar('el cierre quedó guardado', (await AppSetting.findOne({ where: { key: 'rentabilidadCajaNUCierre2026' } }))?.value === '2049026');
 

@@ -1,3 +1,4 @@
+import { pesos } from './pesos.js';
 /**
  * Reparto de utilidades — la parte que la pantalla necesita recalcular sola.
  *
@@ -251,4 +252,11 @@ export function construirReparto(socios = [], { factorPermanencia = 1, monto = 0
         // más que una promesa.
         cuadra: totalRepartido + retenido + totalDescuentos === ganancia,
     };
+}
+
+/** «$20.000 por socio para «Fondo…»»: la reserva del fondo en palabras. */
+export function textoReserva(r) {
+    const cuanto = r?.tipo === 'porcentaje' ? `${Number(r.valor)} %` : pesos(r?.valor);
+    const de = esPorSocio(r) ? (r.tipo === 'porcentaje' ? ' de la parte de cada socio' : ' por socio') : ' de la ganancia';
+    return `${cuanto}${de}${r?.destino ? ` para «${r.destino}»` : ''}`;
 }

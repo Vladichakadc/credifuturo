@@ -1,3 +1,4 @@
+import { textoReserva } from '../../utils/reparto';
 import React from 'react';
 import { PiggyBank, Percent, DollarSign, Layers, Users } from 'lucide-react';
 import { pesos, leerPesos } from '../../utils/pesos';
@@ -26,7 +27,7 @@ const fmt = pesos;
  * El destino es un campo de texto y no un adorno: una retención sin destino
  * escrito es dinero que se dejó de repartir sin que conste por qué.
  */
-export default function Retencion({ retencion, onCambio, ganancia = 0, retenido = 0, aRepartir = 0, editable = true, reparto = null }) {
+export default function Retencion({ retencion, onCambio, ganancia = 0, retenido = 0, aRepartir = 0, editable = true, reparto = null, prevista = null }) {
     const r = retencion || { tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' };
     const porSocio = r.alcance === 'porSocio';
     const set = (cambios) => onCambio?.({ ...r, ...cambios });
@@ -43,6 +44,24 @@ export default function Retencion({ retencion, onCambio, ganancia = 0, retenido 
                     </p>
                 </div>
             </div>
+
+            {/* Se aplica al final del año, como en 2026: hasta entonces se ve, pero no descuenta. */}
+            {prevista && (
+                <div className="mb-3 rounded-xl border border-amber-300 bg-white px-3 py-2.5 text-xs text-amber-900" role="status">
+                    <p>
+                        <strong>Prevista para el final del año: {textoReserva(prevista)}.</strong> Todavía no se descuenta de
+                        lo que se ve. Aplícala antes de repartir y pulsa «Guardar reparto».
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button" disabled={!editable}
+                            onClick={() => onCambio?.({ tipo: prevista.tipo, valor: prevista.valor, alcance: prevista.alcance, destino: prevista.destino })}
+                            className="rounded-lg bg-amber-500 px-3 py-1.5 font-bold text-white hover:bg-amber-600 disabled:opacity-60">Aplicar la reserva</button>
+                        <button type="button" disabled={!editable}
+                            onClick={() => onCambio?.({ tipo: 'porcentaje', valor: 0, alcance: 'general', destino: '' })}
+                            className="rounded-lg border border-amber-300 px-3 py-1.5 font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-60">Este año no habrá reserva</button>
+                    </div>
+                </div>
+            )}
 
             {/* El alcance va ARRIBA de todo porque cambia el significado de lo
                 que se teclea debajo: el mismo "50.000" es una tajada del total o

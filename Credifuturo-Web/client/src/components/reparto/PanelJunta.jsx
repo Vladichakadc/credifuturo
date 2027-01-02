@@ -23,7 +23,7 @@ const fmt = pesos;
  * quiera —eso no toca nada— pero el valor que rige el reparto lo escribe una sola
  * persona, que es como estaba antes y no algo que corresponda ampliar de paso.
  */
-export default function PanelJunta({ socios, guardado, monto, penalizacion = 0, puedeGuardar, onGuardado, onRetencionRegistrada, periodo, diagnostico, anomalias, origenMonto, retencion, descuentos, reparto, onCambioReparto, irAAjustes, versionReparto }) {
+export default function PanelJunta({ socios, guardado, monto, penalizacion = 0, puedeGuardar, onGuardado, onRetencionRegistrada, periodo, diagnostico, anomalias, origenMonto, retencion, reservaPrevista = null, descuentos, reparto, onCambioReparto, irAAjustes, versionReparto }) {
     const { toast } = useUi();
     const factorGuardado = guardado.factorPermanencia ?? 1;
     const [factor, setFactor] = useState(factorGuardado);
@@ -61,7 +61,8 @@ export default function PanelJunta({ socios, guardado, monto, penalizacion = 0, 
         try {
             await Promise.all([
                 api.put('/admin/settings/reparto.factorPermanencia', { value: factor }),
-                api.put('/admin/settings/reparto.retencion', { value: JSON.stringify(retencion || {}) }),
+                // Con la reserva del año aún sin decidir no se escribe: borraría la prevista para fin de año.
+                ...(reservaPrevista ? [] : [api.put('/admin/settings/reparto.retencion', { value: JSON.stringify(retencion || {}) })]),
                 api.put('/admin/settings/reparto.descuentos', { value: JSON.stringify(descuentos || {}) }),
             ]);
             toast.success('Reparto guardado. Lo que ven los socios ya usa estos valores.', 7000);
@@ -85,7 +86,7 @@ export default function PanelJunta({ socios, guardado, monto, penalizacion = 0, 
             setGuardando(false);
             // Al final, porque cambiar `guardado` vuelve a montar este panel (su
             // key es el factor) y el registro de arriba tiene que haber salido antes.
-            onGuardado?.({ ...guardado, factorPermanencia: factor, retencion, descuentos });
+            onGuardado?.({ ...guardado, factorPermanencia: factor, retencion, reservaPrevista, descuentos });
         }
     };
 

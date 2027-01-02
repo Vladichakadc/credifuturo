@@ -30,7 +30,7 @@ const reglaEnTexto = (f) => {
  * `refrescar` cambia cuando PanelJunta acaba de registrar una retención, para
  * volver a leer la tabla sin recargar la página.
  */
-export default function RetenidoCard({ anio, retenidoEnVivo = 0, gananciaEnVivo = null, refrescar = 0, esAnioActual = true }) {
+export default function RetenidoCard({ anio, retenidoEnVivo = 0, gananciaEnVivo = null, refrescar = 0, esAnioActual = true, prevista = false }) {
     const [datos, setDatos] = useState(null);
     const [error, setError] = useState('');
 
@@ -122,7 +122,7 @@ export default function RetenidoCard({ anio, retenidoEnVivo = 0, gananciaEnVivo 
                             <span className="text-gray-400"> · {reglaEnTexto(delAnio)} · registrado el {fechaCorta(delAnio.fechaRegistro)}</span>
                         </p>
                     ) : (
-                        <p className="text-[11px] text-gray-500 mt-2">Cifras de hoy. Aún no hay reserva registrada para {anio}: se registra sola cuando el gerente abre esta pantalla.</p>
+                        <p className="text-[11px] text-gray-500 mt-2">{prevista ? `La reserva de ${anio} se aplica al final del año: hoy no se descuenta nada.` : `Cifras de hoy. Aún no hay reserva registrada para ${anio}: se registra sola cuando el gerente abre esta pantalla.`}</p>
                     )}
                     {difiere && (
                         <p className="text-[11px] text-slate-600 bg-slate-100 rounded-lg px-2 py-1 mt-2">

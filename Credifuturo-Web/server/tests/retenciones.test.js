@@ -119,3 +119,16 @@ test('porDestino: una tarjeta por destino, con su total y sus años', () => {
 test('porDestino: sin retenciones no hay tarjetas', () => {
     assert.deepEqual(porDestino([]), { totalRetenido: 0, destinos: [] });
 });
+
+test('la reserva rige solo en el año en que se guardó; la del anterior queda prevista', () => {
+    const { reservaDelAnio } = require('../services/retenciones');
+    const regla = { tipo: 'valor', valor: 20000, alcance: 'porSocio', destino: 'Fondo' };
+    assert.equal(reservaDelAnio(regla, 2026, 2026).retencion.valor, 20000);
+    const enero = reservaDelAnio(regla, 2026, 2027);
+    assert.equal(enero.retencion.valor, 0);
+    assert.equal(enero.prevista.valor, 20000);
+    // El año escrito en la regla manda sobre la fecha de actualización de la fila.
+    assert.equal(reservaDelAnio({ ...regla, anio: 2026 }, 2027, 2027).prevista.valor, 20000);
+    assert.equal(reservaDelAnio({ ...regla, valor: 0 }, 2026, 2027).prevista, null);
+    assert.equal(reservaDelAnio(null, null, 2027).prevista, null);
+});
