@@ -65,7 +65,7 @@ export default function TiraMeses({
                 <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-gray-900">{titulo}</p>
                     {subtitulo && (
-                        <p className="mt-0.5 truncate font-mono text-[11px] tabular-nums text-gray-500">{subtitulo}</p>
+                        <p className="mt-0.5 break-words font-mono text-[11px] tabular-nums text-gray-500">{subtitulo}</p>
                     )}
                     {insignia}
                 </div>

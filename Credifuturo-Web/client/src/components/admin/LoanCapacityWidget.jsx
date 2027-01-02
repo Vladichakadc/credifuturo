@@ -1,3 +1,4 @@
+import PrestamosVigentesMovil from './PrestamosVigentesMovil';
 import React from 'react';
 import { Scale, CheckCircle, XCircle, AlertCircle, AlertTriangle, PiggyBank, CreditCard, Award, TrendingUp, Lock, FileText, Gauge, Clock, History } from 'lucide-react';
 import { calcVerdict, colorMap, kpiDescriptions } from '../../utils/loanCapacity';
@@ -236,7 +237,9 @@ const LoanCapacityWidget = ({ analysis, loading }) => {
                     <div className="mt-4">
                         <p className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Detalle de Préstamos con Cuotas Pendientes</p>
                         <div className="overflow-hidden rounded-xl border border-gray-100">
-                            <table className="w-full text-xs">
+                            <PrestamosVigentesMovil filas={sortedVigentes} analysis={analysis}
+                                orden={{ opciones: [{ key: 'idVm', label: 'Préstamo' }, { key: 'saldoPendiente', label: 'Saldo pendiente' }, { key: 'valorPrestado', label: 'Prestado' }, { key: 'valorCuotasPendientes', label: 'Cuotas pendientes' }], config: vigentesSort, alOrdenar: handleVigentesSort }} />
+                            <table className="hidden w-full text-xs md:table print:table">
                                 <thead>
                                     <tr className="bg-gray-100 text-gray-700 uppercase text-xs font-bold">
                                         {[

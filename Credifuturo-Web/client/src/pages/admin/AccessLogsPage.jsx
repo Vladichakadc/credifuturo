@@ -1,3 +1,4 @@
+import ListaMovil, { conDato } from '../../components/ui/ListaMovil';
 import { fechaCorta } from '../../utils/fechas';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import MultiSelect from '../../components/ui/MultiSelect';
@@ -273,7 +274,32 @@ const AccessLogsPage = () => {
                                 No hay registros que coincidan con el filtro.
                             </div>
                         ) : (
-                            <div className="overflow-x-auto">
+                            <>
+                            <div className="p-2 md:hidden print:hidden">
+                                <ListaMovil
+                                    etiqueta="Registros"
+                                    filas={filtered}
+                                    aTarjeta={(l) => {
+                                        const meta = EVENT_META[l.event] || { label: l.event, variant: 'secondary', icon: History };
+                                        const Icon = meta.icon;
+                                        return {
+                                            titulo: l.nombre || l.cedula || 'Sin identificar',
+                                            subtitulo: l.cedula ? `C.C. ${l.cedula}` : null,
+                                            valor: <span className="text-sm">{formatFecha(l.ts)}</span>,
+                                            nota: formatHora(l.ts),
+                                            insignia: <>
+                                                <Badge variant={meta.variant} className="flex w-fit items-center gap-1"><Icon className="h-3 w-3" />{meta.label}</Badge>
+                                                {l.event === 'LOGIN_SUCCESS' && l.sessionDurationMin !== null && (
+                                                    <Badge variant={l.online ? 'success' : 'secondary'} className="flex w-fit items-center gap-1"><Clock className="h-3 w-3" />{l.online ? 'En línea · ' : ''}{formatDuracion(l.sessionDurationMin)}</Badge>
+                                                )}
+                                            </>,
+                                            mas: [['IP', l.ip], ['ID socio', l.customerId], ['Detalle', detalleTexto(l)]]
+                                                .filter(([, v]) => conDato(v) && v !== '—').map(([etiqueta, valor]) => ({ etiqueta, valor, ancho: etiqueta === 'Detalle' })),
+                                        };
+                                    }}
+                                />
+                            </div>
+                            <div className="hidden overflow-x-auto md:block print:block">
                                 <table className="w-full text-xs">
                                     <thead className="bg-gray-100 text-gray-500 uppercase text-[10px] font-bold">
                                         <tr>
@@ -328,6 +354,7 @@ const AccessLogsPage = () => {
                                     </tbody>
                                 </table>
                             </div>
+                            </>
                         )}
                     </div>
             </PanelTema>
@@ -392,7 +419,30 @@ const AccessLogsPage = () => {
                                 No hay eventos de seguridad que coincidan con el filtro.
                             </div>
                         ) : (
-                            <div className="overflow-x-auto">
+                            <>
+                            <div className="p-2 md:hidden print:hidden">
+                                <ListaMovil
+                                    etiqueta="Registros"
+                                    filas={attackFiltered}
+                                    aTarjeta={(l) => {
+                                        const meta = EVENT_META[l.event] || { label: l.event, variant: 'secondary', icon: History };
+                                        const Icon = meta.icon;
+                                        return {
+                                            titulo: l.nombre || l.cedula || 'Sin identificar',
+                                            subtitulo: l.cedula ? `C.C. ${l.cedula}` : null,
+                                            valor: <span className="text-sm">{formatFecha(l.ts)}</span>,
+                                            nota: formatHora(l.ts),
+                                            insignia: <>
+                                                <Badge variant={meta.variant} className="flex w-fit items-center gap-1"><Icon className="h-3 w-3" />{meta.label}</Badge>
+                                                <Badge variant={(SEVERITY_META[l.severity] || SEVERITY_META.media).variant} className="w-fit">{(SEVERITY_META[l.severity] || SEVERITY_META.media).label}</Badge>
+                                            </>,
+                                            mas: [['IP', l.ip], ['Detalle', detalleTexto(l)]]
+                                                .filter(([, v]) => conDato(v) && v !== '—').map(([etiqueta, valor]) => ({ etiqueta, valor, ancho: etiqueta === 'Detalle' })),
+                                        };
+                                    }}
+                                />
+                            </div>
+                            <div className="hidden overflow-x-auto md:block print:block">
                                 <table className="w-full text-xs">
                                     <thead className="bg-gray-100 text-gray-500 uppercase text-[10px] font-bold">
                                         <tr>
@@ -436,6 +486,7 @@ const AccessLogsPage = () => {
                                     </tbody>
                                 </table>
                             </div>
+                            </>
                         )}
                     </div>
             </PanelTema>

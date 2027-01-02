@@ -1,3 +1,4 @@
+import ListaMovil from '../../components/ui/ListaMovil';
 import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -310,7 +311,30 @@ export default function ResumenSociosPage() {
                 ) : visibles.length === 0 ? (
                     <div className="text-center py-14 text-sm text-gray-500">Ningún socio cumple los filtros.</div>
                 ) : (
-                    <div className="overflow-auto max-h-[640px] border-t border-gray-100">
+                    <>
+                    <div className="border-t border-gray-100 p-2 md:hidden print:hidden">
+                        <ListaMovil
+                            etiqueta="Estado de cada socio"
+                            filas={visibles}
+                            aTarjeta={(f) => ({
+                                alAbrir: () => setParams({ socio: String(f.id) }),
+                                titulo: f.nombre,
+                                subtitulo: `C.C. ${f.cedula || '—'}${f.activo ? '' : ` · ${f.estatus}`}`,
+                                valor: pesos(f.saldo),
+                                nota: 'saldo total',
+                                insignia: <><EstadoAhorro fila={f} /><EstadoCredito fila={f} /></>,
+                                datos: [
+                                    { etiqueta: `Ahorro ${textoAnios}`, valor: pesos(f.ahorroPeriodo) },
+                                    { etiqueta: `Por cobrar ${textoAnios}`, valor: f.porCobrarPeriodo ? pesos(f.porCobrarPeriodo) : '—' },
+                                ],
+                                mas: [
+                                    { etiqueta: 'Meses con abono', valor: <MesesPorAnio fila={f} anios={marcados} /> },
+                                    { etiqueta: 'Próxima cuota', valor: f.proximaCuota ? `${fechaCorta(f.proximaCuota.fecha)} · ${pesos(f.proximaCuota.valor)}` : '—' },
+                                ],
+                            })}
+                        />
+                    </div>
+                    <div className="hidden overflow-auto max-h-[640px] border-t border-gray-100 md:block print:block">
                         <table className="w-full text-xs">
                             <thead className="sticky top-0 z-10 bg-gray-50 text-left text-[10px] font-bold uppercase tracking-wide text-gray-500">
                                 <tr>
@@ -358,6 +382,7 @@ export default function ResumenSociosPage() {
                             </tbody>
                         </table>
                     </div>
+                    </>
                 )}
                 {t.estimado && <p className="px-5 py-2 text-[10px] text-gray-500 border-t border-gray-100">* Deuda estimada: el préstamo no tiene cuotas cargadas y se cuenta por lo prestado.</p>}
             </div>

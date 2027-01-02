@@ -1,3 +1,4 @@
+import ListaMovil from '../ui/ListaMovil';
 import React, { useEffect, useState } from 'react';
 import { Loader2, Archive } from 'lucide-react';
 import api from '../../config/api';
@@ -36,7 +37,23 @@ export default function RepartosRegistrados() {
                         <p className="text-xs text-gray-500">Total registrado: <b>{pesos(datos.total)}</b>. Ya cuenta como ganancia del fondo, por eso no se suma otra vez al patrimonio que muestran los paneles.</p>
                     </div>
                 </div>
-                <div className="overflow-x-auto">
+                <ListaMovil
+                    etiqueta="Repartos por año"
+                    filas={datos.porAnio.map((a) => ({ ...a, id: a.anio }))}
+                    aTarjeta={(x) => ({
+                        alAbrir: () => setAnio(x.anio),
+                        franja: x.anio === datos.anio ? '#166534' : 'transparent',
+                        titulo: `${x.anio} · ${x.socios} socio(s)`,
+                        valor: pesos(x.neto),
+                        nota: 'total',
+                        datos: [
+                            { etiqueta: 'Utilidad', valor: pesos(x.utilidad) },
+                            { etiqueta: 'Aporte anual', valor: pesos(x.aporteAnual) },
+                            { etiqueta: 'Penalización', valor: pesos(x.penalizacion) },
+                        ],
+                    })}
+                />
+                <div className="hidden overflow-x-auto md:block print:block">
                     <table className="w-full text-sm">
                         <thead><tr className="text-left text-[11px] uppercase tracking-wide text-gray-500 border-b border-gray-100">
                             <th scope="col" className="py-2 pr-3">Año</th>
@@ -67,8 +84,22 @@ export default function RepartosRegistrados() {
 
             <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
                 <h3 className="text-sm font-black text-gray-800 mb-1">Reparto {datos.anio} por socio</h3>
-                <p className="text-xs text-gray-500 mb-3">Toca otro año en la tabla de arriba para ver su detalle.</p>
-                <div className="overflow-x-auto">
+                <p className="text-xs text-gray-500 mb-3">Toca otro año arriba para ver su detalle.</p>
+                <ListaMovil
+                    etiqueta="Reparto por socio"
+                    filas={datos.socios.map((x) => ({ ...x, id: x.clientId }))}
+                    aTarjeta={(x) => ({
+                        titulo: x.nombre,
+                        valor: pesos(x.neto),
+                        nota: 'total',
+                        datos: [
+                            { etiqueta: 'Utilidad', valor: pesos(x.utilidad) },
+                            { etiqueta: 'Aporte anual', valor: pesos(x.aporteAnual) },
+                            { etiqueta: 'Penalización', valor: pesos(x.penalizacion) },
+                        ],
+                    })}
+                />
+                <div className="hidden overflow-x-auto md:block print:block">
                     <table className="w-full text-sm">
                         <thead><tr className="text-left text-[11px] uppercase tracking-wide text-gray-500 border-b border-gray-100">
                             <th scope="col" className="py-2 pr-3">Socio</th>

@@ -60,14 +60,14 @@ const KpiCard = ({ icon: Icon, label, value, tone = 'brand', hint }) => {
     };
     return (
         <Card>
-            <CardContent className="p-5">
-                <div className="flex items-center gap-3">
-                    <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${tones[tone]}`}>
+            <CardContent className="p-4">
+                <div className="flex items-center gap-2.5">
+                    <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tones[tone]}`}>
                         <Icon className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
                         <p className="text-xs font-medium text-gray-500 leading-tight">{label}</p>
-                        <p className="text-lg font-bold text-gray-900 tabular-nums truncate">{value}</p>
+                        <p className="text-base 2xl:text-lg font-bold text-gray-900 tabular-nums break-words">{value}</p>
                     </div>
                 </div>
                 {hint && <p className="mt-2 text-[11px] text-gray-400">{hint}</p>}

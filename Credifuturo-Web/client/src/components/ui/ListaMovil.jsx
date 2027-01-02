@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
 /**
@@ -9,6 +9,7 @@ import { cn } from '../../utils/cn';
  *
  *   · `aTarjeta(fila)` devuelve { titulo, subtitulo, valor, nota, insignia, franja, datos, mas, acciones }.
  *     `datos` se ven siempre; `mas` son los demás campos, tras «Ver todo». Ambos: [{ etiqueta, valor }].
+ *     `alAbrir` (opcional) hace del título un botón que abre la ficha de la fila.
  *   · `orden` da en el teléfono lo que en la tabla hacen los encabezados: { opciones: [{key,label}], config, alOrdenar }.
  */
 export default function ListaMovil({ filas, aTarjeta, orden, etiqueta = 'Registros', desde = 'md' }) {
@@ -61,7 +62,7 @@ const Datos = ({ datos }) => (
     </dl>
 );
 
-function Tarjeta({ titulo, subtitulo, valor, nota, insignia, franja, datos = [], mas = [], acciones }) {
+function Tarjeta({ titulo, subtitulo, valor, nota, insignia, franja, datos = [], mas = [], acciones, alAbrir }) {
     const [abierta, setAbierta] = useState(false);
     return (
         <li
@@ -70,7 +71,11 @@ function Tarjeta({ titulo, subtitulo, valor, nota, insignia, franja, datos = [],
         >
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <p className="break-words text-sm font-bold text-gray-900">{titulo}</p>
+                    {alAbrir ? (
+                        <button type="button" onClick={alAbrir} className="-my-2 inline-flex min-h-10 items-center gap-0.5 text-left text-sm font-bold text-brand-primary">
+                            <span className="break-words">{titulo}</span><ChevronRight className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+                        </button>
+                    ) : <p className="break-words text-sm font-bold text-gray-900">{titulo}</p>}
                     {subtitulo && <p className="text-xs text-gray-500">{subtitulo}</p>}
                 </div>
                 <div className="flex-shrink-0 text-right">
