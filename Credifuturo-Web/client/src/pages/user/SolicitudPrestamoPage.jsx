@@ -309,16 +309,23 @@ const SolicitudPrestamoPage = () => {
                     {evolucion.length > 0 && (
                         <div className="w-full mt-4 pt-3 border-t border-gray-50">
                             <p className="text-[11px] font-semibold text-gray-500 mb-2 text-center">Evolución mensual</p>
-                            <div className="flex items-end justify-center gap-1 h-14">
-                                {evolucion.map((p, i) => (
-                                    <div key={`${p.anio}-${p.mes}`} className="flex flex-col items-center gap-1" title={`${MESES_ABR[p.mes - 1]} ${p.anio}: ${p.score} pts`}>
-                                        <div
-                                            className={`w-4 rounded-t transition-all ${i === evolucion.length - 1 ? 'bg-emerald-500' : 'bg-emerald-200'}`}
-                                            style={{ height: `${Math.max(6, (p.score / 100) * 44)}px` }}
-                                        />
-                                        <span className="text-[10px] font-bold text-gray-400">{MESES_ABR[p.mes - 1]}</span>
-                                    </div>
-                                ))}
+                            {/* Las barras se reparten el ancho de la tarjeta: con un ancho fijo, 12 meses no cabían cerca
+                                de 1024 px. Con más de 8 meses se rotula uno sí y uno no, contando desde el último. */}
+                            <div className="flex items-end justify-center gap-1 h-14" role="img"
+                                aria-label={`Tu score por mes: ${evolucion.map(p => `${MESES_ABR[p.mes - 1]} ${p.anio}, ${p.score}`).join('; ')}`}>
+                                {evolucion.map((p, i) => {
+                                    const desdeElUltimo = evolucion.length - 1 - i;
+                                    const conRotulo = evolucion.length <= 8 || desdeElUltimo % 2 === 0;
+                                    return (
+                                        <div key={`${p.anio}-${p.mes}`} className="flex min-w-0 max-w-6 flex-1 flex-col items-center gap-1" title={`${MESES_ABR[p.mes - 1]} ${p.anio}: ${p.score} pts`}>
+                                            <div
+                                                className={`w-full max-w-4 rounded-t ${desdeElUltimo === 0 ? 'bg-emerald-500' : 'bg-emerald-200'}`}
+                                                style={{ height: `${Math.max(6, (p.score / 100) * 44)}px` }}
+                                            />
+                                            <span className="h-4 whitespace-nowrap text-[10px] font-bold leading-4 text-gray-500">{conRotulo ? MESES_ABR[p.mes - 1] : ''}</span>
+                                        </div>
+                                    );
+                                })}
                             </div>
                             {evolucion.length < 3 && (
                                 <p className="text-[10px] text-gray-300 text-center mt-1.5">El historial se construye mes a mes con la foto de las 8:10 PM</p>
