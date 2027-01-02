@@ -329,19 +329,22 @@ const InitialContributionsListPage = () => {
             )}
 
             {/* Tarjetas: cuentan los mismos aportes que se ven; las que filtran se marcan al tocarlas. */}
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-6 2xl:grid-cols-5">
                 <KpiCard
+                    className="lg:col-span-2 2xl:col-span-1"
                     title="Total aportado" icon={PiggyBank} color={COLOR_CONCEPTO.aporte.texto}
                     value={pesos(r.totalActivo)} numero={r.totalActivo} formato={pesos}
                     description={`${r.activos} ${r.activos === 1 ? 'aporte activo' : 'aportes activos'}, lo que ve cada socio`}
                     onClick={() => alternar('estados', ACTIVO)} active={filtros.estados.includes(ACTIVO)}
                 />
                 <KpiCard
+                    className="lg:col-span-2 2xl:col-span-1"
                     title="Socios con aporte" icon={Users} color="text-brand-primary"
                     value={contar(r.socios)} numero={r.socios} formato={contar}
                     description={r.socios ? `${pesos(r.promedioPorSocio)} en promedio por socio` : 'Ningún aporte activo en lo filtrado'}
                 />
                 <KpiCard
+                    className="[&_p]:line-clamp-3 lg:col-span-2 2xl:col-span-1"
                     title={`Aportes ${anioCobro}`} icon={CalendarCheck} color="text-emerald-600"
                     value={cobertura ? `${cobertura.pagaron} de ${cobertura.obligados}` : '—'}
                     description={cobertura
@@ -353,13 +356,14 @@ const InitialContributionsListPage = () => {
                     onClick={cobertura ? () => setVerPendientes((v) => !v) : undefined} active={verPendientes}
                 />
                 <KpiCard
+                    className="lg:col-span-3 2xl:col-span-1"
                     title="Desactivados" icon={Ban} color="text-gray-600"
                     value={contar(r.desactivados)} numero={r.desactivados} formato={contar}
                     description={`${pesos(r.totalDesactivado)} fuera del total`}
                     onClick={() => alternar('estados', DESACTIVADO)} active={filtros.estados.includes(DESACTIVADO)}
                 />
                 <KpiCard
-                    className="col-span-2 lg:col-span-1"
+                    className="col-span-2 lg:col-span-3 2xl:col-span-1"
                     title="Por revisar" icon={ShieldAlert} color="text-amber-600"
                     value={contar(r.porRevisar)} numero={r.porRevisar} formato={contar}
                     description={r.recargos
