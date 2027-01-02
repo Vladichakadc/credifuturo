@@ -44,9 +44,9 @@ export default function DescuentoSocio({ socio, regla, onCambio, retencion = nul
 
             {retencion?.alcance === 'porSocio' && Number(retencion?.valor) > 0 && (
                 <p className="text-[10px] text-gray-500 leading-snug mb-2">
-                    A este socio ya se le cobra el aporte general
+                    De la parte de este socio ya se toma la reserva del fondo
                     {socio.aporteGeneral > 0 && <> de <strong>{fmt(socio.aporteGeneral)}</strong></>}.
-                    Lo que escriba aquí <strong>se suma</strong> a ese aporte; son dos decisiones distintas.
+                    Lo que escriba aquí <strong>se suma</strong> a esa reserva; son dos decisiones distintas.
                 </p>
             )}
 

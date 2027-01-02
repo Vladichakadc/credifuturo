@@ -43,5 +43,5 @@ export const notaDisponible = (stats, anio) => {
     return `Caja ${pesos(num(stats?.saldoEnBanco))}`
         + (cerrado > 0 ? ` + NU de ${deCuando}, que sigue en la cuenta, ${pesos(cerrado)}` : '')
         + ` + NU de ${anio} ${pesos(num(stats?.rentabilidadCajaNU))}`
-        + (ret > 0 ? ` − retenido del reparto ${pesos(ret)}` : '');
+        + (ret > 0 ? ` − reserva del fondo ${pesos(ret)}` : '');
 };

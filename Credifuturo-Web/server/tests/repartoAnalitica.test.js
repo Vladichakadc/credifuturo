@@ -56,7 +56,7 @@ test('el puente cuadra con todo el fondo, con retención, aporte y descuento pro
     assert.equal(p.repartido, reparto.totalRepartido);
     assert.equal(p.seQueda, reparto.totalRetenido);
     assert.deepEqual(p.pasos.map(x => x.clave), ['ganancia', 'retencion', 'propios', 'repartido']);
-    assert.equal(p.pasos[1].etiqueta, 'Retención · Calamidad');
+    assert.equal(p.pasos[1].etiqueta, 'Reserva · Calamidad');
     // El último escalón que resta deja la cascada exactamente en lo repartido.
     assert.equal(p.pasos[p.pasos.length - 2].acum, p.repartido);
 });

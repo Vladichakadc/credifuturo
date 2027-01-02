@@ -387,7 +387,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
             {sinGuardar && activa !== 'decisiones' && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5" role="status">
                     <p className="text-xs text-amber-900">
-                        Estás simulando una retención o descuentos que <strong>no están guardados</strong>. Las cifras de
+                        Estás simulando una reserva del fondo o descuentos que <strong>no están guardados</strong>. Las cifras de
                         arriba ya los incluyen; se guardan en «Decisiones de la Junta».
                     </p>
                     <button type="button" onClick={() => cambiarVista('decisiones')}
@@ -522,7 +522,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                                                     {f.descuento > 0 && (
                                                         <span className="block text-[10px] text-amber-700 font-bold"
                                                             title={[
-                                                                f.aporteGeneral > 0 ? `Aporte general: ${fmt(f.aporteGeneral)}` : null,
+                                                                f.aporteGeneral > 0 ? `Reserva del fondo: ${fmt(f.aporteGeneral)}` : null,
                                                                 f.descuentoIndividual > 0 ? `Descuento propio: ${fmt(f.descuentoIndividual)}${f.descuentoRegla?.motivo ? ` — ${f.descuentoRegla.motivo}` : ''}` : null,
                                                             ].filter(Boolean).join(' · ')}>
                                                             {fmt(f.utilidadBruta)} − {fmt(f.descuento)}
@@ -589,7 +589,7 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                         <h2 className="font-bold text-sm text-gray-800">Lectura del reparto</h2>
                         <p className="text-[11px] text-gray-500">
                             Lo que revisa el comité de un fondo antes de aprobar una distribución. Siguen el año, la búsqueda
-                            y la retención o los descuentos que estés simulando.
+                            y la reserva del fondo o los descuentos que estés simulando.
                         </p>
                     </div>
                     <div className="p-5">

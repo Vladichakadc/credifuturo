@@ -24,7 +24,7 @@ export function cuadreFondo(stats, capitalPrestado) {
     const recargosAhorro = num(c.recargosAhorro);
     const sinRepartir = num(c.intereses) + num(c.recargosCuota) + recargosAhorro + nu - num(c.repartido) - retenido;
     const filas = [
-        { clave: 'retenido', etiqueta: 'Retenido del reparto', valor: Math.round(retenido) },
+        { clave: 'retenido', etiqueta: 'Reserva del fondo', valor: Math.round(retenido) },
         { clave: 'sinRepartir', etiqueta: 'Ganancia que aún no se reparte', valor: Math.round(sinRepartir) },
         { clave: 'recargos', etiqueta: 'Recargos por mora que ya están dentro del ahorro', valor: -Math.round(recargosAhorro) },
     ].filter((f) => f.valor !== 0);

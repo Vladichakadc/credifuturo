@@ -118,7 +118,7 @@ function datosDeLinea({ clientId, monto, anio, hoy, externalId }) {
         banco: 'N/A',
         numeroTransaccion: marcaDelAnio(anio),
         origen: ORIGEN_REPARTIR,
-        observaciones: `Utilidades del reparto ${anio}, después de lo retenido. Se actualiza con cada reparto hasta el 31 de diciembre de ${anio}.`,
+        observaciones: `Utilidades del reparto ${anio}, después de la reserva del fondo. Se actualiza con cada reparto hasta el 31 de diciembre de ${anio}.`,
     };
 }
 

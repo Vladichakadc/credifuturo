@@ -37,9 +37,9 @@ export default function Retencion({ retencion, onCambio, ganancia = 0, retenido 
             <div className="flex items-center gap-2 mb-3">
                 <div className="bg-amber-100 rounded-lg p-1.5"><PiggyBank className="h-4 w-4 text-amber-700" /></div>
                 <div>
-                    <h3 className="text-sm font-bold text-gray-800">Valor o % a descontar antes de repartir</h3>
+                    <h3 className="text-sm font-bold text-gray-800">Reserva del fondo: cuánto se guarda antes de repartir</h3>
                     <p className="text-[11px] text-gray-500">
-                        Lo que el fondo retiene para otro fin. Se aplica a todos de una vez, sin ir socio por socio.
+                        Parte de la ganancia que el fondo guarda para sus gastos. No sale del ahorro de nadie. Se aplica a todos de una vez.
                     </p>
                 </div>
             </div>
@@ -56,7 +56,7 @@ export default function Retencion({ retencion, onCambio, ganancia = 0, retenido 
                     },
                     {
                         id: 'porSocio', icono: Users, titulo: 'A cada socio',
-                        pie: 'Se le cobra a cada uno sobre su propia parte. Un valor fijo es una cuota igual por cabeza.',
+                        pie: 'Se toma de la utilidad de cada uno. Un valor fijo es el mismo para todos.',
                     },
                 ].map(a => (
                     <button key={a.id} type="button" disabled={!editable}
@@ -78,7 +78,7 @@ export default function Retencion({ retencion, onCambio, ganancia = 0, retenido 
                 <div className="inline-flex rounded-xl border border-amber-300 overflow-hidden bg-white self-end">
                     {[
                         { id: 'porcentaje', icono: Percent, titulo: porSocio ? 'Porcentaje de la parte de cada socio' : 'Porcentaje de la ganancia' },
-                        { id: 'valor', icono: DollarSign, titulo: porSocio ? 'Valor en pesos que aporta cada socio' : 'Valor en pesos sobre el total' },
+                        { id: 'valor', icono: DollarSign, titulo: porSocio ? 'Valor en pesos que se guarda por cada socio' : 'Valor en pesos sobre el total' },
                     ].map(t => (
                         <button key={t.id} type="button" disabled={!editable}
                             onClick={() => set({ tipo: t.id })}
@@ -113,7 +113,7 @@ export default function Retencion({ retencion, onCambio, ganancia = 0, retenido 
                 </label>
 
                 <label className="block">
-                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Destino de lo retenido</span>
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Para qué es la reserva</span>
                     <input
                         type="text" maxLength={200} disabled={!editable}
                         value={r.destino || ''}
@@ -134,7 +134,7 @@ export default function Retencion({ retencion, onCambio, ganancia = 0, retenido 
                             <>
                                 <span>
                                     {r.tipo === 'porcentaje'
-                                        ? `Cada socio aporta el ${Number(r.valor)}% de su parte:`
+                                        ? `Se guarda el ${Number(r.valor)}% de la parte de cada socio:`
                                         : `${fmt(r.valor)} de cada uno de los ${reparto?.aportantes ?? 0} socios:`}
                                 </span>
                                 <strong className="tabular-nums">{fmt(reparto?.totalAporteGeneral || 0)}</strong>
@@ -143,15 +143,15 @@ export default function Retencion({ retencion, onCambio, ganancia = 0, retenido 
                             </>
                         ) : (
                             <>
-                                <span>De {fmt(ganancia)} se retienen</span>
+                                <span>De {fmt(ganancia)} se guardan</span>
                                 <strong className="tabular-nums">{fmt(retenido)}</strong>
                                 <span>y se reparten</span>
                                 <strong className="tabular-nums">{fmt(aRepartir)}</strong>
                             </>
                         )}
                         {r.destino
-                            ? <span>· destino: <strong>{r.destino}</strong></span>
-                            : <span className="text-amber-700">· <strong>falta escribir el destino</strong></span>}
+                            ? <span>· para: <strong>{r.destino}</strong></span>
+                            : <span className="text-amber-700">· <strong>falta escribir para qué es</strong></span>}
                     </div>
 
                     {/* Un porcentaje por socio da lo mismo que el mismo porcentaje
@@ -172,7 +172,7 @@ export default function Retencion({ retencion, onCambio, ganancia = 0, retenido 
                     {porSocio && reparto?.aporteNoCubierto > 0 && (
                         <p className="text-[11px] text-amber-800 bg-amber-100/60 rounded-lg px-3 py-2 leading-snug">
                             <strong>{fmt(reparto.aporteNoCubierto)} menos de lo previsto.</strong> {fmt(reparto.aporteTeorico)} sería
-                            el aporte completo, pero a algún socio no le alcanza su parte para cubrirlo y no se le puede
+                            la reserva completa, pero a algún socio no le alcanza su parte para cubrirlo y no se le puede
                             cobrar más de lo que le corresponde. Se recaudan {fmt(reparto.totalAporteGeneral)}.
                         </p>
                     )}

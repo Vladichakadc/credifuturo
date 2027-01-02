@@ -2365,7 +2365,7 @@ router.get('/reparto/retenciones', retencionesLimiter, async (req, res) => {
         res.json({ ok: true, ...totalizar(historial), historial });
     } catch (err) {
         console.error('Error en GET /reparto/retenciones:', err);
-        res.status(500).json({ ok: false, error: 'No se pudo leer lo retenido del reparto.' });
+        res.status(500).json({ ok: false, error: 'No se pudo leer la reserva del fondo.' });
     }
 });
 
@@ -2381,7 +2381,7 @@ router.get('/my/retenciones-destino', retencionesLimiter, verifyToken, requireFr
         res.json({ ok: true, ...porDestino(porAnio) });
     } catch (err) {
         console.error('Error en GET /my/retenciones-destino:', err);
-        res.status(500).json({ ok: false, error: 'No se pudo leer lo retenido por destino.' });
+        res.status(500).json({ ok: false, error: 'No se pudo leer la reserva del fondo.' });
     }
 });
 
@@ -2400,7 +2400,7 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
         // pantalla la calcula así), y una foto de un año cerrado con esa cifra
         // sería falsa. Para un año cerrado hace falta primero un cierre del reparto.
         if (anio !== anioActual) {
-            return res.status(400).json({ ok: false, error: `Solo se registra la retención del año en curso (${anioActual}).` });
+            return res.status(400).json({ ok: false, error: `Solo se registra la reserva del año en curso (${anioActual}).` });
         }
         // Number(null) y Number('') valen 0: sin esta guarda, una pantalla que aún
         // no calculó la ganancia dejaría registrada una retención sobre cero.
@@ -2459,7 +2459,7 @@ router.post('/reparto/retenciones', retencionesLimiter, async (req, res) => {
         res.status(201).json({ ok: true, creada: true, retencion: filaRetencionJson(nueva) });
     } catch (err) {
         console.error('Error en POST /reparto/retenciones:', err);
-        res.status(500).json({ ok: false, error: 'No se pudo registrar lo retenido.' });
+        res.status(500).json({ ok: false, error: 'No se pudo registrar la reserva del fondo.' });
     }
 });
 
@@ -9956,20 +9956,20 @@ router.put('/settings/:key', verifyToken, requireFreshPassword, requireRole('adm
             try { r = typeof value === 'string' ? JSON.parse(value) : value; } catch { r = null; }
             const v = Number(r?.valor);
             if (!r || !['porcentaje', 'valor'].includes(r.tipo) || !Number.isFinite(v) || v < 0) {
-                return res.status(400).json({ error: 'La retención debe indicar tipo (porcentaje o valor) y un monto no negativo.' });
+                return res.status(400).json({ error: 'La reserva del fondo debe indicar tipo (porcentaje o valor) y un monto no negativo.' });
             }
             if (r.tipo === 'porcentaje' && v > 100) {
-                return res.status(400).json({ error: 'Una retención en porcentaje no puede pasar del 100%.' });
+                return res.status(400).json({ error: 'Una reserva en porcentaje no puede pasar del 100%.' });
             }
             if (String(r.destino || '').length > 200) {
-                return res.status(400).json({ error: 'El destino de la retención no puede pasar de 200 caracteres.' });
+                return res.status(400).json({ error: 'El texto de para qué es la reserva no puede pasar de 200 caracteres.' });
             }
             // El alcance decide si sale de la bolsa o se le cobra a cada socio.
             // Se acepta ausente y cae en 'general', que es como se comportaba
             // antes de que existiera: lo ya guardado sigue repartiendo igual.
             const alcance = r.alcance === 'porSocio' ? 'porSocio' : 'general';
             if (r.alcance !== undefined && !['general', 'porSocio'].includes(r.alcance)) {
-                return res.status(400).json({ error: 'El alcance de la retención debe ser general o porSocio.' });
+                return res.status(400).json({ error: 'El alcance de la reserva debe ser general o porSocio.' });
             }
             // Se normaliza antes de guardar: así lo que se lee es siempre lo mismo.
             value = JSON.stringify({ tipo: r.tipo, valor: v, alcance, destino: String(r.destino || '').trim() });

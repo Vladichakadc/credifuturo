@@ -35,11 +35,11 @@ export default function TarjetasRetenido({ className = '' }) {
             {destinos.map((d) => (
                 <TarjetaInteligente
                     key={d.destino || 'sin-destino'}
-                    title={d.destino || 'Retenido sin destino'}
+                    title={d.destino || 'Reserva del fondo'}
                     value={pesos(d.total)}
                     description={d.porAnio.length > 1
-                        ? `Retenido del reparto de utilidades · ${textoAnios(d.porAnio)}`
-                        : `Retenido del reparto de utilidades de ${d.porAnio[0]?.anio ?? d.ultimoAnio}`}
+                        ? `Reserva del fondo: ganancia guardada antes de repartir · ${textoAnios(d.porAnio)}`
+                        : `Reserva del fondo: ganancia de ${d.porAnio[0]?.anio ?? d.ultimoAnio} guardada antes de repartir`}
                     icon={Archive}
                     color="text-slate-600"
                     customBg="linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)"

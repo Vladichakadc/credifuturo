@@ -80,7 +80,7 @@ export default function PanelJunta({ socios, guardado, monto, penalizacion = 0, 
                 onRetencionRegistrada?.();
             }
         } catch (err) {
-            toast.error(err.response?.data?.error || 'El reparto se guardó, pero no se pudo registrar lo retenido.');
+            toast.error(err.response?.data?.error || 'El reparto se guardó, pero no se pudo registrar la reserva del fondo.');
         } finally {
             setGuardando(false);
             // Al final, porque cambiar `guardado` vuelve a montar este panel (su
@@ -161,7 +161,7 @@ export default function PanelJunta({ socios, guardado, monto, penalizacion = 0, 
                     </div>
                 ) : (
                     <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-500">
-                        El premio en pantalla es el que está guardado. Muévelo para ver el efecto antes de aplicarlo. La retención y los descuentos se guardan con este mismo botón.
+                        El premio en pantalla es el que está guardado. Muévelo para ver el efecto antes de aplicarlo. La reserva del fondo y los descuentos se guardan con este mismo botón.
                     </div>
                 )}
 
@@ -178,12 +178,12 @@ export default function PanelJunta({ socios, guardado, monto, penalizacion = 0, 
                             </p>
                             <p className="text-[11px] text-gray-600 tabular-nums leading-snug">
                                 Repartido {fmt(simulado.totalRepartido)}
-                                {simulado.retenido > 0 && <> · retenido {fmt(simulado.retenido)}</>}
+                                {simulado.retenido > 0 && <> · reserva del fondo {fmt(simulado.retenido)}</>}
                                 {/* El aporte por cabeza y los descuentos uno a uno se
                                     nombran aparte: llamar "descuentos a socios" a una
                                     cuota que pagan todos hace pensar en veinticinco
                                     decisiones individuales que nadie tomó. */}
-                                {simulado.totalAporteGeneral > 0 && <> · aporte de todos {fmt(simulado.totalAporteGeneral)}</>}
+                                {simulado.totalAporteGeneral > 0 && <> · reserva del fondo {fmt(simulado.totalAporteGeneral)}</>}
                                 {simulado.totalDescuentosIndividuales > 0 && <> · descuentos {fmt(simulado.totalDescuentosIndividuales)}</>}
                                 {' '}= {fmt(simulado.ganancia)}
                             </p>
@@ -211,8 +211,8 @@ export default function PanelJunta({ socios, guardado, monto, penalizacion = 0, 
                 {(reparto?.totalRetenido > 0) && (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[11px] text-amber-900 leading-snug">
                         <strong>{fmt(reparto.totalRetenido)}</strong> se quedan en el fondo y no se reparten
-                        {reparto.retenido > 0 && <> — {fmt(reparto.retenido)} de retención general{retencion?.destino ? ` para «${retencion.destino}»` : ' (sin destino escrito)'}</>}
-                        {reparto.totalAporteGeneral > 0 && <> — {fmt(reparto.totalAporteGeneral)} del aporte que pagan todos los socios{retencion?.destino ? ` para «${retencion.destino}»` : ' (sin destino escrito)'}</>}
+                        {reparto.retenido > 0 && <> — {fmt(reparto.retenido)} de reserva del fondo{retencion?.destino ? ` para «${retencion.destino}»` : ' (sin escribir para qué es)'}</>}
+                        {reparto.totalAporteGeneral > 0 && <> — {fmt(reparto.totalAporteGeneral)} de reserva del fondo, tomada de la parte de cada socio{retencion?.destino ? ` para «${retencion.destino}»` : ' (sin escribir para qué es)'}</>}
                         {reparto.totalDescuentosIndividuales > 0 && <> — {fmt(reparto.totalDescuentosIndividuales)} en descuentos a socios concretos</>}.
                         {reparto.totalDescuentosIndividuales > 0
                             ? <> Lo descontado a un socio <strong>no se reparte entre los demás</strong>: queda en el fondo, que es de todos por igual.</>

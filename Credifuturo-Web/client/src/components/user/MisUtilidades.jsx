@@ -66,7 +66,7 @@ export default function MisUtilidades({ datos }) {
                     {mi.descuento > 0 && (
                         <p className="text-xs text-gray-600 mt-2 rounded-lg bg-gray-50 px-3 py-2">
                             Tu parte antes del descuento: <b className="text-gray-900">{fmt(mi.utilidadBruta)}</b> − descuento <b className="text-gray-900">{fmt(mi.descuento)}</b>
-                            {mi.descuentoMotivo ? <> ({mi.descuentoMotivo})</> : mi.aporteGeneral > 0 ? <> (aporte acordado por la asamblea)</> : null}.
+                            {mi.descuentoMotivo ? <> ({mi.descuentoMotivo})</> : mi.aporteGeneral > 0 ? <> (reserva del fondo)</> : null}.
                         </p>
                     )}
                 </div>
@@ -74,7 +74,7 @@ export default function MisUtilidades({ datos }) {
 
             <p className="text-[11px] text-gray-500 leading-snug -mt-1">
                 Es una proyección al cierre del año con lo recaudado hasta hoy, no un pago definitivo: la cifra final la decide la asamblea.
-                {hayRetencion && <> La asamblea ha previsto retener {ret.tipo === 'porcentaje' ? `${ret.valor} %` : fmt(ret.valor)}{ret.destino ? ` para ${ret.destino}` : ''}{ret.alcance === 'porSocio' ? ' de la parte de cada socio' : ' de la ganancia antes de repartir'}.</>}
+                {hayRetencion && <> Antes de repartir se guarda en la reserva del fondo {ret.tipo === 'porcentaje' ? `${ret.valor} %` : fmt(ret.valor)}{ret.destino ? ` para ${ret.destino}` : ''}{ret.alcance === 'porSocio' ? ' de la parte de cada socio' : ' de la ganancia'}.</>}
             </p>
 
             {meses.length > 0 && (

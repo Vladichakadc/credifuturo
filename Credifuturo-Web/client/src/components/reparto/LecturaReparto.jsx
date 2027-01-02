@@ -136,7 +136,7 @@ export default function LecturaReparto({ filas = [], reparto, periodo, destino =
                 </Caja>
 
                 <Caja icono={ShieldCheck} etiqueta="Permanencia del saldo"
-                    ayuda={`Del saldo con que ${quien} empezaron ${periodo?.anio ?? 'el año'}, la parte que sigue en el fondo. Es la tasa de retención de saldos de un banco: si baja, el fondo tiene menos capital para prestar.`}>
+                    ayuda={`Del saldo con que ${quien} empezaron ${periodo?.anio ?? 'el año'}, la parte que sigue en el fondo. Si baja, el fondo tiene menos capital para prestar.`}>
                     <Valor>{perm.tasa == null ? '—' : pctCo(perm.tasa, 0)}</Valor>
                     <Pie>{perm.tasa == null ? 'nadie empezó el año con saldo' : `de ${fmt(perm.apertura)} con que abrió el año sigue en el fondo`}</Pie>
                     <Pie>{perm.conRetiro} de {perm.socios} {perm.socios === 1 ? 'socio retiró' : 'socios retiraron'} durante el año</Pie>
@@ -148,8 +148,8 @@ export default function LecturaReparto({ filas = [], reparto, periodo, destino =
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                 <Grafico titulo="De la ganancia a lo repartido"
                     subtitulo={puente.seQueda > 0
-                        ? `Se quedan en el fondo ${fmt(puente.seQueda)}. Cambia en vivo con la retención y los descuentos.`
-                        : 'Hoy no se retiene nada: todo lo ganado llega a los socios.'}>
+                        ? `Se quedan en el fondo ${fmt(puente.seQueda)}. Cambia en vivo con la reserva del fondo y los descuentos.`
+                        : 'Hoy no se guarda nada en la reserva: todo lo ganado llega a los socios.'}>
                     <div className="h-52">
                         <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={puente.pasos} margin={{ top: 24, right: 4, bottom: 0, left: 0 }} barCategoryGap="30%">

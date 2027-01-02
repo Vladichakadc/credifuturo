@@ -640,6 +640,7 @@ Lo que se rompió al pasar a 2027 y la regla que quedó:
 - **La regla de retención es de un año.** Abrir «Reparto de Utilidades» registra sola la retención (`auto: true`); si la regla se guardó en otro año y aún no hay fila del actual, el servidor no registra nada. Con «Guardar reparto» se registra como siempre.
 - **«Patrimonio del Fondo» vs cierre anterior** compara `patrimonioHoy` (ahorros + aportes) con `baselines.patrimonio`, que es lo mismo. No uses `total` (disponible + cuotas por cobrar con intereses): daba +4,7 % el 2 de enero.
 - **Un «Abono Saldo a Favor» no suma a la caja** (Vladi, 2 ene 2027): esa plata ya entró como cuota pagada de más; al pasarla al ahorro sube el ahorro del socio, no el efectivo. `saldoEnBanco` resta `saldosAFavorEnAhorro` (caso SOL26, $14.064 contados dos veces). Bench: `pruebas_caja_reparto.js` (26).
+- **En pantalla se dice «Reserva del fondo», nunca «retención»** (Vladi, 2 ene 2027): «retención» sonaba a impuesto y los socios no la entendían. Es la parte de la ganancia que se guarda antes de repartir; no sale del ahorro. Solo cambiaron los textos: el código, la tabla `RetencionesReparto`, las rutas y el ajuste `reparto.retencion` conservan su nombre.
 - **El % de «Patrimonio de socios» compara patrimonio con patrimonio** (`savings-evolution.patrimonio`: ahorros + aportes de activos por fecha de pago, `haceUnAnio` a la misma fecha). Antes comparaba solo el ahorro mensual por período acreditado y daba +307,9 %.
 
 ### One figure, one definition (Panel de Inteligencia Financiera)
