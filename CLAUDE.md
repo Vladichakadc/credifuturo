@@ -830,6 +830,13 @@ Vladi asked to validate the Socios table and make it a dynamic, interactive tabl
 - **Tabla dinámica** (`tablaDinamica`): counts socios crossing two dimensions (rows × columns, swap, «Sin columnas»), shows count, % of total or % of row, one-hue brand-green shading with the number always printed. Tapping a cell, row or column header sets those filters and returns to the table. It counts the filtered socios.
 - Table: one «Socio» column (name + CC + ID) instead of three name columns; Género in words; status badges with icon + word; sortable headers (`aria-sort`); page size 20/50/100/Todos with numbered pages; «Correo, referido y baja» toggles the extra columns; row click or Enter → `/admin/clients/:id`.
 
+### Aporte anual y aporte de ingreso (`utils/datosAporte.js`, 2 ene 2027)
+Vladi: «los nuevos ingresos ya no son iniciales sino anuales»: cada socio abona $100.000 antes del 10 de enero; un socio nuevo paga $700.000 en 2027 para quedar nivelado. **Ese dinero es del socio, no del fondo**, y la pantalla, el aviso y «Mis Aportes» lo dicen.
+- `valorDeIngreso(anio)` = $500.000 (fundación) + $100.000 por cada año desde 2026 (2026 $600.000, 2027 $700.000, 2028 $800.000). `conceptoSugerido` propone anual o ingreso (aporte de un año anterior, o ingreso antes de diciembre pasado). El formulario propone concepto y valor; un valor distinto avisa y no bloquea. Nunca lleva recargo.
+- Se guarda `type = 'Aporte Inicial'`; el anual con `status = 'Aporte Anual'` (serie AA), el de ingreso con `Activo`. Los anuales viejos siguen como `Activo`: la lista saca el concepto de la historia del socio.
+- **«Aporte Anual» ya no significa «salió del reparto».** Solo es reparto el que lleva la marca `AJUSTE-<año>` (`tipoDeReparto`, `repartosDelSocio`); el que paga el socio es efectivo: sube caja y patrimonio. No clasifiques por el estado solo. El de ajuste no se edita en este formulario.
+- La tarjeta «Aportes {año}» lista quién falta y cuánto, incluidos los que pagaron una parte. Utilidad + dinero hasta el valor del aporte no es «repetido». Pruebas: `datosAporte`, `aportesIniciales`, `repartosRegistrados`, `ingresosSocio` y `pruebas_caja_reparto.js` (31).
+
 ### Lista de Aportes Iniciales (`InitialContributionsListPage` + `utils/aportesIniciales.js`, 15 Dec 2026)
 Vladi asked to validate the cards and give the table smart filters. Rules live in the pure helper (tests in `server/tests/aportesIniciales.test.js`):
 - **Cards add the NET** (`netoDeAhorro`, what the socio sees in Mi Cuenta), not gross `amount`. Since #184 they are equal; an older aporte saved with late penalty is flagged «Recargo heredado» and shows «Socio ve $X» under its value — re-saving it in the form fixes it.

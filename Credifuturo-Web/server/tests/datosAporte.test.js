@@ -129,3 +129,19 @@ test('edición parcial: solo se validan los campos que llegan', () => {
     assert.deepEqual(validarAporte({ status: 'Desactivado' }, { hoy: HOY, parcial: true }), {});
     assert.ok(validarAporte({ amount: 0 }, { hoy: HOY, parcial: true }).amount);
 });
+
+test('aporte anual y aporte de ingreso: valores y a quién le toca cada uno', async () => {
+    for (const m of [servidor, await cliente()]) {
+        assert.deepEqual([2025, 2026, 2027, 2028].map(m.valorDeIngreso), [500000, 600000, 700000, 800000]);
+        assert.equal(m.valorDelAporte('anual', 2027), 100000);
+        assert.equal(m.valorDelAporte('ingreso', 2027), 700000);
+        assert.equal(m.limiteAporteAnual(2027), '2027-01-10');
+        const s = (o) => m.conceptoSugerido({ anio: 2027, ...o });
+        assert.equal(s({ tieneAportePrevio: true, fechaIngreso: '2027-01-02' }), 'anual');
+        assert.equal(s({ fechaIngreso: '2024-12-01' }), 'anual');
+        assert.equal(s({ fechaIngreso: '2026-12-20' }), 'ingreso');
+        assert.equal(s({ fechaIngreso: '2027-03-01' }), 'ingreso');
+        assert.equal(s({ anio: 2025, tieneAportePrevio: true }), 'ingreso');
+        assert.deepEqual(m.validarAporte({ status: 'Aporte Anual' }, { parcial: true }), {});
+    }
+});

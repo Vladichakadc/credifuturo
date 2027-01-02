@@ -84,6 +84,32 @@ export const anioSugerido = (fecha) => {
     return texto(fecha).slice(5, 7) === '12' ? a + 1 : a;
 };
 
+/**
+ * Los dos aportes que recibe el fondo (Vladi, 2 ene 2027). Los dos son dinero DEL SOCIO, no del fondo.
+ *   · anual:   $100.000 que cada socio abona al comenzar el año, antes del 10 de enero (aprobado desde 2026).
+ *   · ingreso: lo que paga un socio nuevo para quedar nivelado con los demás: los $500.000 con que se fundó el fondo
+ *              más un aporte anual por cada año desde 2026. En 2027 son $700.000.
+ */
+export const ESTADO_APORTE_ANUAL = 'Aporte Anual';
+export const VALOR_APORTE_ANUAL = 100000;
+export const PRIMER_APORTE_ANUAL = 2026;
+export const VALOR_INGRESO_FUNDACION = 500000;
+export const valorDeIngreso = (anio) => VALOR_INGRESO_FUNDACION + VALOR_APORTE_ANUAL * Math.max(0, Number(anio) - PRIMER_APORTE_ANUAL + 1);
+export const valorDelAporte = (concepto, anio) => (concepto === 'anual' ? VALOR_APORTE_ANUAL : valorDeIngreso(anio));
+/** Último día para pagar el aporte anual de `anio`. */
+export const limiteAporteAnual = (anio) => `${anio}-01-10`;
+export const esEstadoAporteAnual = (status) => limpiarTexto(status).toLowerCase() === 'aporte anual';
+/**
+ * 'anual' si el socio ya venía de antes (tiene un aporte de un año anterior, o ingresó antes de diciembre del año
+ * pasado); 'ingreso' si es nuevo. Diciembre cuenta para el año siguiente, igual que en `anioSugerido`.
+ */
+export const conceptoSugerido = ({ tieneAportePrevio = false, fechaIngreso = null, anio }) => {
+    if (Number(anio) < PRIMER_APORTE_ANUAL) return 'ingreso';
+    if (tieneAportePrevio) return 'anual';
+    const ingreso = limpiarTexto(fechaIngreso).slice(0, 10);
+    return esFechaISO(ingreso) && ingreso < `${Number(anio) - 1}-12-01` ? 'anual' : 'ingreso';
+};
+
 /** El valor en pesos como número; '' si no hay nada y NaN si no es un número. */
 const numero = (v) => {
     if (v === null || v === undefined || limpiarTexto(v) === '') return '';
@@ -118,7 +144,7 @@ export const validarAporte = (entrada = {}, { hoy = null, parcial = false } = {}
         if (!Number.isInteger(id) || id <= 0) e.clientId = 'Elige el socio que hizo el aporte.';
     }
 
-    if (hay('status') && !ESTADOS_APORTE.includes(datos.status)) {
+    if (hay('status') && !ESTADOS_APORTE.includes(datos.status) && datos.status !== ESTADO_APORTE_ANUAL) {
         e.status = 'El estado debe ser Activo o Desactivado.';
     }
 
