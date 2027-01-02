@@ -20,6 +20,7 @@ import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import FinancialChart from '../../components/admin/FinancialChart';
 import BandaFondo from '../../components/admin/BandaFondo';
 import CarteraFondo from '../../components/admin/CarteraFondo';
+import PuentePatrimonio from '../../components/admin/PuentePatrimonio';
 import CascadaGanancia from '../../components/admin/CascadaGanancia';
 import { COLOR_CONCEPTO } from '../../utils/graficos';
 import RiskReturnIndicators from '../../components/admin/RiskReturnIndicators';
@@ -615,6 +616,10 @@ const DashboardHome = () => {
     // Serie/eficiencia de recaudo del año en curso — misma fuente que ExecutivePanelPage,
     // para que "Estimado al cierre del año" nunca contradiga al Panel Ejecutivo.
     const [execStats, setExecStats] = useState(null);
+    const [evol, setEvol] = useState(null);
+    useEffect(() => {
+        api.get('/admin/savings-evolution').then(r => setEvol(r.data)).catch(() => { /* sin historial: la banda va sin mini-gráfico y no sale el puente */ });
+    }, []);
     useEffect(() => {
         api.get('/admin/executive-stats')
             .then(res => setExecStats(res.data))
@@ -1234,7 +1239,7 @@ const DashboardHome = () => {
                     <span className="text-[11px] font-black uppercase tracking-widest text-gray-400">Resumen del fondo</span>
                     <div className="flex-1 h-px bg-gray-200" />
                 </div>
-                <BandaFondo stats={stats} execStats={execStats} />
+                <BandaFondo stats={stats} execStats={execStats} evol={evol} />
                 {/* Índice: los temas quedan a un clic. No sale en el PDF (allí van todos, en orden). */}
                 <nav data-html2canvas-ignore="true" aria-label="Temas del fondo" className="flex flex-wrap items-center gap-2 pt-1">
                     <span className="text-xs font-semibold text-gray-500">Ir a:</span>
@@ -1292,9 +1297,11 @@ const DashboardHome = () => {
                         icon={CheckCircle}
                         color={COLOR_CONCEPTO.ahorro.texto}
                         estado={estadoAhorro}
+                        unidades={loading ? null : { hechas: ind.sociosAlDia.count, total: ind.sociosAlDia.total }}
                         onClick={abrirTarjeta('alDia', `Al día con el ahorro de ${MES_ACTUAL}`, 'Qué socios activos ya abonaron este mes y cuánto', CheckCircle, '/admin/savings/list', { type: 'Mensual' })}
                     />
                 </div>
+                <PuentePatrimonio evol={evol} />
             </Tema>
 
             {/* ── 2. Liquidez: cuánto hay para devolver ahorros y prestar. La caja (y su % del patrimonio) ya está en la

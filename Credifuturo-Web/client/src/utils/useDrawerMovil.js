@@ -27,7 +27,7 @@ import { useLocation } from 'react-router-dom';
 const UMBRAL_CIERRE = 70;
 
 export function useDrawerMovil(abierto, setAbierto) {
-    const { pathname } = useLocation();
+    const { pathname, search } = useLocation();
     const panelRef = useRef(null);
     const inicioX = useRef(null);
     const [arrastreX, setArrastreX] = useState(0);
@@ -36,12 +36,13 @@ export function useDrawerMovil(abierto, setAbierto) {
 
     // 1 · Cerrar al cambiar de ruta.
     //
-    // Depende solo de `pathname`, no de `abierto`: si dependiera de ambos, al
+    // También con `search`: «Mi Ficha» y «Mi Extracto» son /dashboard con otro «?vista=».
+    // No depende de `abierto`: si dependiera de ambos, al
     // abrirlo se dispararía y lo cerraría en el acto.
     useEffect(() => {
         setAbierto(false);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pathname]);
+    }, [pathname, search]);
 
     // 2 · Bloquear el scroll del fondo mientras está abierto.
     useEffect(() => {

@@ -1,4 +1,4 @@
-import { CheckCircle, AlertTriangle, Clock } from 'lucide-react';
+import { CheckCircle, AlertTriangle, ChevronRight, Clock, User } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 
 // ─── Tarjeta inteligente ──────────────────────────────────────────────────────
@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 // `estado`: 'ok' | 'atencion' | 'alerta' | 'plazo-abierto'; cualquier otro valor ('sin-dato') no pinta semáforo.
 // 'atencion' (el amarillo) tampoco pinta chip: «En observación» y luego «Por vigilar» no se entendían, y Vladi pidió
 // ocultarlo (13 dic 2026). El cálculo del estado no cambia; la tarjeta solo dice «Sano» o «Alerta».
+// `unidades`: {hechas, total}, una figura por socio (como la fila «de cada 10» de ChikidsTV, pero exacta); hasta 40.
 // `progreso`: 0 a 1, la parte de un todo que la cifra es. `onClick` sólo cuando hay algo que abrir: un clic que no
 // abre nada se percibe como página rota.
 const ESTADO_TARJETA = {
@@ -19,7 +20,7 @@ const ESTADO_TARJETA = {
 
 const TarjetaInteligente = ({
     title, value, description, icon: Icon, color, onClick, customBg, isDark = false, textColor, estado,
-    progreso = null, ayuda = null, conPlazoAbierto = false,
+    progreso = null, unidades = null, ayuda = null, conPlazoAbierto = false,
 }) => {
     // El Panel Principal no pinta «Plazo abierto» (ya lo dice la descripción); la página del socio sí, con
     // `conPlazoAbierto`, porque allí la tarjeta no tiene un listado al que llevar.
@@ -68,10 +69,23 @@ const TarjetaInteligente = ({
                         <div className="h-full rounded-full bg-current transition-[width] duration-700 ease-out" style={{ width: `${Math.max(0, Math.min(1, progreso)) * 100}%` }} />
                     </div>
                 )}
+                {!isLoading && unidades?.total > 0 && unidades.total <= 40 && (
+                    <div className="mt-2 flex flex-wrap justify-center gap-0.5" role="img" aria-label={`${unidades.hechas} de ${unidades.total}`}>
+                        {Array.from({ length: unidades.total }, (_, i) => (
+                            <User key={i} aria-hidden="true" className={`h-3.5 w-3.5 ${i < unidades.hechas ? color || '' : 'text-gray-300'}`} fill={i < unidades.hechas ? 'currentColor' : 'none'} />
+                        ))}
+                    </div>
+                )}
                 {!isLoading && chip && (
                     <span className={`mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${chip.clase}`}>
                         <chip.Icono className="h-3 w-3" aria-hidden="true" />{chip.texto}
                     </span>
+                )}
+                {/* Que se puede abrir se dice, no se adivina: en el celular no hay cursor que lo muestre. */}
+                {!isLoading && conClic && (
+                    <p data-html2canvas-ignore="true" className={`mt-2 inline-flex w-full items-center justify-center gap-0.5 text-xs font-semibold ${isDark ? 'text-white' : 'text-brand-primary'}`}>
+                        Ver detalle<ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </p>
                 )}
             </CardContent>
         </Card>
