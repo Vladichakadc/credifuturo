@@ -724,7 +724,8 @@ El 30 dic se le descontaron a un socio $20.000 de sus ganancias (20 días de atr
 - **Regla** (`moraDescontadaHasta` + `moraPorCobrar`, en `services/moraAhorro.js` y su copia `client/src/utils/moraAhorro.js`): se cobran los días desde la fecha de ese descuento, del mismo socio y del mismo año de la cuota. Cubre los días aunque el valor se haya limitado a la utilidad. La usan `POST` y `PUT /savings` y el formulario, que además avisa «Parte de la penalización ya se cobró».
 - El formulario tenía dos errores propios: tomaba la línea del descuento como si fuera el ahorro del mes («sin penalización») y contaba los días de una cuota atrasada desde un mes antes.
 - `services/correccionMoraDescontada.js` repara al arrancar solo la fila AM583 y solo si sigue como se vio.
-- **Pendiente de decidir:** un recargo cobrado en 2027 por una cuota de 2026 queda en 2026 (`year`), así que no suma a la ganancia de 2027. Además, una cuota de 2026 sin pagar ya no sale en la mora del panel desde el 1 de enero; solo la muestra la Matriz de Ahorros.
+- **El recargo cuenta en el año en que se cobra** (Vladi, 2 ene 2027; `services/recargoAhorro.js`): los $4.000 suman a la ganancia, los recargos y los días de 2027, aunque la cuota (y el ahorro) sean de 2026. Solo para lo cobrado desde el 1 ene 2027: lo anterior no se mueve, porque su ganancia ya se repartió. Lo usan `dashboard-stats`, `year-comparison`, el cierre del año anterior y `/my/utilidades-estimadas`; el cuadre no cambia (ya lo contaba). Lista de Ahorros sigue filtrando por el año de la cuota.
+- **Ojo:** una cuota de 2026 sin pagar ya no sale en la mora del panel desde el 1 de enero; solo la muestra la Matriz de Ahorros.
 - Pruebas: `tests/moraDescontada.test.js` y `pruebas_ajustes_ganancias.js`.
 
 ### Recordatorios de pago (`services/recordatoriosMora.js`, 31 dic 2026)

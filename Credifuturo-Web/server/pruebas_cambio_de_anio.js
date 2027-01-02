@@ -128,6 +128,18 @@ const f2 = (n) => String(n).padStart(2, '0');
     comprobar('«Guardar reparto» sí la registra, y desde ahí abrir la página la mantiene al día', (await retener({})).creada === true && (await retener({ auto: true, monto: 90000 })).creada === true);
     comprobar('el cierre quedó guardado', (await AppSetting.findOne({ where: { key: 'rentabilidadCajaNUCierre2026' } }))?.value === '2049026');
 
+    console.log('\n══ UN RECARGO COBRADO EN 2027 POR UNA CUOTA DE 2026 SUMA EN 2027 ══');
+    const moraDe = (c, a) => c.series.find((x) => Number(x.anio) === a)?.totalAnio?.mora || 0;
+    const a0 = await get('/dashboard-stats'), c0 = await get('/year-comparison');
+    await linea(socios[1], 2026, 12, { date: '2027-01-02', amount: 100000, valorAhorrado: 96000, valorAPenalizar: 4000, diasPenalizacion: 3, penalizacion: 'SI' });
+    const a1 = await get('/dashboard-stats'), c1 = await get('/year-comparison');
+    comprobar('ganancia y «Recargos por Mora» de 2027 suben $4.000, y 3 días', a1.totalPenaltyValue - a0.totalPenaltyValue === 4000 && a1.recargosMora - a0.recargosMora === 4000 && a1.totalPenaltyDays - a0.totalPenaltyDays === 3, [a0.totalPenaltyDays, a1.totalPenaltyDays, a1.totalPenaltyValue]);
+    comprobar('el detalle lo lista', a1.detallePenalidad.some((d) => Number(d.valor) === 4000));
+    comprobar('los recargos de 2026 no cambian', a1.baselines.mora === a0.baselines.mora && a1.baselines.mora === 31000, a1.baselines.mora);
+    comprobar('la comparación lo pone en enero de 2027, no en 2026', moraDe(c1, 2027) - moraDe(c0, 2027) === 4000 && moraDe(c1, 2026) === moraDe(c0, 2026), [moraDe(c1, 2026), moraDe(c1, 2027)]);
+    const q1 = cuadreFondo(a1, capital), q0 = cuadreFondo(a0, capital);
+    comprobar('la caja sube los $100.000 consignados y el cuadre no se descuadra', a1.saldoEnBanco - a0.saldoEnBanco === 100000 && q1.porAclarar === q0.porAclarar, [q0.porAclarar, q1.porAclarar]);
+
     console.log(`\n${ok} bien, ${fallos} mal`);
     try { fs.unlinkSync(RUTA); } catch { /* temporal */ }
     process.exit(fallos ? 1 : 0);
