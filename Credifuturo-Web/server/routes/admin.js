@@ -7080,7 +7080,8 @@ router.get('/dashboard-stats', async (req, res) => {
             console.error('[DASHBOARD] No se pudieron medir los ajustes de ganancias:', err.message);
         }
 
-        // Saldos a favor que se pasaron al ahorro: esa plata ya había entrado como cuota pagada de más.
+        // Saldos a favor que se pasaron al ahorro: esa plata ya había entrado como cuota pagada de más, así que no es
+        // efectivo nuevo y se resta de la caja (si no, cuenta dos veces).
         const saldosAFavorEnAhorro = Number(await Saving.sum('amount', {
             where: { status: ahorros.ESTADO_SALDO_A_FAVOR },
             include: [{ model: Client, where: effectiveClientWhere, required: true }],
@@ -7653,9 +7654,9 @@ router.get('/dashboard-stats', async (req, res) => {
             totalCapitalHistorico: Math.round(totalCapitalHistorico),
             totalAllCuotasPagadas: Math.round(totalAllCuotasPagadas),
             // Caja = lo que entró en efectivo − lo que salió. Las distribuciones de utilidades acreditadas al ahorro no
-            // son efectivo (ver 3.5): se restan de los ahorros antes de sumar.
+            // son efectivo (ver 3.5), y los saldos a favor pasados al ahorro ya entraron como cuota: se restan antes de sumar.
             saldoEnBanco: Math.round(
-                (totalSavingsResult - distribucionesNoEfectivo - penalizacionNeta + totalInitialContributions - aporteAnualDeUtilidades - prestamosCaja) + cuotasCaja + recargosCaja
+                (totalSavingsResult - distribucionesNoEfectivo - penalizacionNeta - saldosAFavorEnAhorro + totalInitialContributions - aporteAnualDeUtilidades - prestamosCaja) + cuotasCaja + recargosCaja
             ),
             // Con qué se explica la diferencia entre el dinero del fondo (caja + NU + prestado) y el ahorro de los socios.
             // Lo arma el cliente (utils/cuadreFondo.js), que es quien tiene el capital prestado de GET /fund/cartera.
@@ -7663,7 +7664,6 @@ router.get('/dashboard-stats', async (req, res) => {
                 intereses: interesesCaja,
                 recargosCuota: recargosCaja,
                 recargosAhorro: recargosAhorroCaja,
-                saldosAFavor: saldosAFavorEnAhorro,
                 repartido: distribucionesNoEfectivo + penalizacionNeta + aporteAnualDeUtilidades,
             },
             distribucionesNoEfectivo: Math.round(distribucionesNoEfectivo),

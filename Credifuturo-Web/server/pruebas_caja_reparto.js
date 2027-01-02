@@ -103,6 +103,12 @@ const entrar = async (cedula) => {
     const ana1 = await fetch(`${BASE}/admin/dashboard-stats/detalle-socios?tarjeta=ahorros&clientId=2`, { headers: H }).then(r => r.json());
     comprobar('el detalle del socio tampoco lista el reparto', (ana1.movimientos || []).length > 0 && ana1.movimientos.every(m => !/istribuc|escuento total/i.test(m.estado)), JSON.stringify((ana1.movimientos || []).map(m => m.idVm)));
 
+    console.log('\n══ UN SALDO A FAVOR PASADO AL AHORRO NO ES EFECTIVO NUEVO (ya entró como cuota) ══');
+    await fila({ externalId: 'SF1', status: 'Abono Saldo a Favor', amount: 14063.59, valorAhorrado: 14063.59, origen: 'Saldo a favor', numeroTransaccion: 'SAF-SOL26-R10' });
+    const sf = await stats();
+    comprobar('la caja NO sube', sf.saldoEnBanco === d.saldoEnBanco, `${d.saldoEnBanco} → ${sf.saldoEnBanco}`);
+    comprobar('el ahorro del socio SÍ sube 14.064', Math.abs(sf.totalAhorradoGeneral - d.totalAhorradoGeneral - 14063.59) <= 1, `${d.totalAhorradoGeneral} → ${sf.totalAhorradoGeneral}`);
+
     console.log(`\n${fallos ? '✗' : '✓'} ${ok} comprobaciones correctas · ${fallos} fallidas`);
     try { fs.unlinkSync(RUTA); } catch { /* en uso */ }
     process.exit(fallos ? 1 : 0);
