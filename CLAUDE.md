@@ -825,6 +825,11 @@ Vladi asked to validate the cards and give the table smart filters. Rules live i
 ### Loan quota detail in the approvals Historial (15 Dec 2026)
 `GET /admin/loan-requests/:id/cuotas` (Junta + admin, read-only, in `JUNTA_ROUTES`) returns the real LoanPayment rows of the request's DisbursedLoan (`fuente: 'real'`) or the projected schedule (`fuente: 'proyectado'`). `components/admin/DetalleCuotasPrestamo.jsx` + `utils/cuotasPrestamo.js` (tests in `server/tests/cuotasPrestamo.test.js`) draw it; both `LoanApprovalsPage` and `JuntaAprobacionesPage` open it by tapping the socio's name in the Historial.
 
+## Skills de diseño instalados (`.claude/skills/`, 2 ene 2027)
+Pedidos por Vladi a partir de una lista de 15, revisados archivo por archivo antes de copiarlos: `ui-ux-pro-max` (nextlevelbuilder 06e6878), `interface-design` (dammyjay93 2f9be32), `emil-design-eng` (emilkowalski f5ea3bc), `interaction-design` (wshobson 6bd8827), `fixing-motion-performance` (ibelick 301548b), `web-design-guidelines` (vercel-labs 18e8440), `accessibility` (addyosmani afa8da9) y `extract-design-md` (google-labs-code 5f0a59a, sin permisos previos ni script de URL). `frontend-design` ya estaba.
+- **Las reglas de este archivo mandan sobre cualquier skill**: colores por concepto, `pesos()`, `BarraFiltros`, vistas admin/socio separadas, textos en español sencillo. Un skill no autoriza a rediseñar, instalar paquetes ni cambiar cifras.
+- **No instalados a propósito:** Impeccable (descarga y ejecuta un programa compilado), Taste Skill (124 MB, para páginas de mercadeo), shadcn (la app no lo usa), Figma Implement Design (no hay diseños en Figma), Expo Native UI (no hay app nativa) y Extract Design System (copia el estilo de webs ajenas).
+
 ## Documentation
 - `Credifuturo-Web/README.md` — installation and startup guide (Spanish)
 - `Informes/` — 50+ markdown files documenting architecture, past bug fixes, data migrations, and planning decisions; consult these before making structural changes
