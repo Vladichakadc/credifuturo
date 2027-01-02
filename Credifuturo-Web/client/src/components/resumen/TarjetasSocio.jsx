@@ -79,9 +79,9 @@ export default function TarjetasSocio({ resumen, crecimiento, promedioMensual, m
                 lectura={penalizacion.dias > 0 ? `${penalizacion.dias} día(s) de retraso en cuotas del período. Toca para ver las cuotas.` : 'Ninguna cuota con retraso en este período.'}
                 activa={soloPenalizadas} onClick={penalizacion.dias > 0 || penalizacion.recargos > 0 ? onPenalizadas : undefined} />
             <Tarjeta titulo={`Crecimiento ${cre.anio} vs ${cre.anioPrevio}`} icono={sube ? TrendingUp : baja ? TrendingDown : Minus} tono={baja ? 'rojo' : 'verde'}
-                valor={v(cre.pct === null ? 'Sin base' : `${cre.pct >= 0 ? '+' : ''}${cre.pct.toFixed(1).replace('.', ',')} %`)}
+                valor={v(cre.prematuro ? 'Muy pronto' : cre.pct === null ? 'Sin base' : `${cre.pct >= 0 ? '+' : ''}${cre.pct.toFixed(1).replace('.', ',')} %`)}
                 estado={cre.pct === null ? undefined : (sube ? 'Sube' : baja ? 'Baja' : 'Igual')}
-                lectura={cre.pct === null ? `Sin ahorro en ${cre.anioPrevio} para comparar.` : `Mismo tramo (${cre.tramo}). Promedio ${pesos(promedioMensual)} por mes en ${mesesConAhorro} mes(es) con ahorro.`} />
+                lectura={cre.prematuro ? `${cre.anio} apenas empieza: se compara desde febrero.` : cre.pct === null ? `Sin ahorro en ${cre.anioPrevio} para comparar.` : `Mismo tramo (${cre.tramo}). Promedio ${pesos(promedioMensual)} por mes en ${mesesConAhorro} mes(es) con ahorro.`} />
         </section>
     );
 }

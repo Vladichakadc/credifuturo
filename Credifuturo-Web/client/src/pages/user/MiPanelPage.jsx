@@ -394,10 +394,10 @@ const ResumenMiPanel = () => {
                                 className="flex-1 flex flex-col items-center min-w-0"
                                 title={`${b.mesLabel} ${b.anio}: ${fmt(b.valor)}`}
                             >
-                                <span className={`text-[10px] font-bold leading-none mb-1 truncate max-w-full ${
+                                <span className={`text-[10px] font-bold leading-none mb-1 whitespace-nowrap max-lg:rotate-180 max-lg:[writing-mode:vertical-rl] ${
                                     i === sparkline.length - 1 ? 'text-brand-gold' : 'text-white/80'
                                 }`}>
-                                    {fmtCorto(b.valor)}&nbsp;
+                                    {b.valor ? fmtCorto(b.valor) : '—'}
                                 </span>
                                 <div className="w-full h-10 flex items-end">
                                     <div

@@ -89,6 +89,10 @@ test('crecimientoMismoTramo: compara contra el mismo tramo de cuotas, no contra 
     assert.equal(crecimientoMismoTramo(filas, '2026-08-10', 2025).hastaMes, 12);
     // Sin base no hay porcentaje.
     assert.equal(crecimientoMismoTramo(filas, '2026-08-10', 2025).pct, null);
+    // En enero el año apenas empieza: no se juzga (daba «−100 %» el 1 de enero). Un año cerrado sí se compara.
+    const ene = [fila({ anioAbonado: 2026, mesAbonado: 1, valorAhorrado: 300000 }), fila({ anioAbonado: 2025, mesAbonado: 1, valorAhorrado: 200000 })];
+    assert.deepEqual([crecimientoMismoTramo(ene, '2027-01-02').pct, crecimientoMismoTramo(ene, '2027-01-02').prematuro], [null, true]);
+    assert.equal(crecimientoMismoTramo(ene, '2027-01-02', 2026).pct, 50);
 });
 
 test('serieAhorro: sin año, una barra por año; con años, una por mes y el filtro de mes atenúa sin borrar', async () => {

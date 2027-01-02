@@ -268,7 +268,7 @@ const DashboardLayout = ({ user, onLogout }) => {
                 path: `/admin/informes/${encodeURIComponent(inf.name)}`
             })) : [{ label: 'No hay informes', path: '#' }]
         },
-        { type: 'link', icon: FileText, label: 'Copias de Seguridad', path: '/admin/reports' },
+        { type: 'link', icon: FileText, label: 'Reportes y Copias', path: '/admin/reports' },
         { type: 'link', icon: History, label: 'Logs del Sistema', path: '/admin/logs' },
         // Control de qué secciones ven los socios (tarjetas, gráficos, menús).
         { type: 'link', icon: Eye, label: 'Cambios', path: '/admin/cambios' },

@@ -1108,11 +1108,10 @@ const LoansListPage = () => {
         return filteredLoans.reduce((acc, curr) => {
             acc.totalPrestado += parseFloat(curr.valorPrestado || 0);
             acc.totalCuotas += parseInt(curr.cuotas || 0);
-            acc.totalItemQty += parseInt(curr.itemQuantity || 0);
             acc.cuotasPagas += parseInt(curr.cuotasPagas || 0);
             acc.cuotasPendientes += parseInt(curr.cuotasPendientes || 0);
             return acc;
-        }, { totalPrestado: 0, totalCuotas: 0, totalItemQty: 0, cuotasPagas: 0, cuotasPendientes: 0 });
+        }, { totalPrestado: 0, totalCuotas: 0, cuotasPagas: 0, cuotasPendientes: 0 });
     }, [filteredLoans]);
 
 
@@ -1266,9 +1265,9 @@ const LoansListPage = () => {
                     </CardContent>
                 </Card>
                 <KpiCard
-                    title="Cantidad Préstamos (Items)"
-                    value={stats.totalItemQty}
-                    description="Suma basada en Item Qty"
+                    title="Cantidad de préstamos"
+                    value={filteredLoans.length}
+                    description="Con los filtros puestos"
                     icon={Layers}
                     color="text-amber-500"
                 />
@@ -1280,7 +1279,6 @@ const LoansListPage = () => {
                         <CreditCard className="h-5 w-5 text-brand-primary" />
                     </div>
                     <ListHeader
-                        source="T1-orders_table_prestamos_desembolsados"
                         totalCount={loans.length}
                         filteredCount={filteredLoans.length}
                         loading={loading}
