@@ -24,8 +24,8 @@ export const SECCIONES = [
 
 /**
  * Temas de la página unificada «Inteligencia financiera» (pedido de Vladi, 13 dic 2026: unir el Panel ejecutivo
- * de los socios con esta página). Cada tema es un bloque de la página con su propio ancla `fi-<tema>`; el filtro
- * «Temas» reemplaza al de «Secciones» y deja ver uno o varios a la vez.
+ * de los socios con esta página). Cada tema es un bloque de la página con su propio ancla `fi-<tema>`; desde
+ * el 2 ene 2027 se eligen en el submenú de la página (utils/submenus.js, `nuestroFondo`), no con un filtro.
  */
 export const TEMAS = [
     { value: 'ahorro', label: 'Ahorro y movimiento' },

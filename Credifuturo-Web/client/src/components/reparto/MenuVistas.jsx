@@ -1,5 +1,6 @@
-import { useRef } from 'react';
-import { BarChart3, BookOpen, FileSpreadsheet, LayoutDashboard, ReceiptText, Sliders, Table2, TrendingUp, Wallet } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { BarChart3, BookOpen, CalendarClock, FileSpreadsheet, HandCoins, Landmark, LayoutDashboard, Percent, PiggyBank, ReceiptText, ShieldAlert, Sliders, Table2, TrendingUp, Wallet } from 'lucide-react';
+import { cn } from '../../utils/cn';
 import { idPanel, idPestana } from '../../utils/repartoVistas';
 
 // El menú de botones del Reparto de Utilidades (pedido de Vladi, 15 dic 2026). Qué vistas hay y en qué orden lo decide
@@ -17,6 +18,16 @@ const ICONOS = {
     resumen: LayoutDashboard,
     ficha: FileSpreadsheet,
     extracto: ReceiptText,
+    // Submenús por temas de las demás páginas (utils/submenus.js)
+    tabla: Table2,
+    analisis: BarChart3,
+    evolucion: TrendingUp,
+    ahorro: PiggyBank,
+    credito: HandCoins,
+    liquidez: Landmark,
+    riesgo: ShieldAlert,
+    ganancia: Percent,
+    calendario: CalendarClock,
 };
 
 // Cada botón con un color corporativo (pedido de Vladi, 15 dic 2026: «colores a los botones para resaltarlos, ten en
@@ -54,9 +65,24 @@ COLORES.registrados = COLORES.fondo;
 COLORES.resumen = COLORES.reparto;
 COLORES.ficha = COLORES.lectura;
 COLORES.extracto = COLORES.decisiones;
+// Por nombre de color, para utils/submenus.js.
+COLORES.verde = COLORES.reparto;
+COLORES.lima = COLORES.fondo;
+COLORES.azul = COLORES.lectura;
+COLORES.dorado = COLORES.decisiones;
+COLORES.oscuro = COLORES.calculo;
 
-export default function MenuVistas({ vistas = [], activa, onCambio, pendientes = {}, etiquetaNav = 'Vistas del reparto', idDePestana = idPestana, idDePanel = idPanel }) {
+// `insignias` ({ id: número }) pone un contador en el botón. `secundario`: el menú que va dentro de otra pestaña (Mi
+// Panel → Mi ficha → temas); más bajo y sin tarjeta, para que se lea cuál manda.
+export default function MenuVistas({ vistas = [], activa, onCambio, pendientes = {}, insignias = {}, secundario = false, etiquetaNav = 'Vistas del reparto', idDePestana = idPestana, idDePanel = idPanel }) {
     const botones = useRef({});
+    const fila = useRef(null);
+
+    // En el celular la fila se desliza: el botón abierto siempre queda a la vista. Solo mueve la fila, nunca la página.
+    useEffect(() => {
+        const f = fila.current, b = botones.current[activa];
+        if (f && b) f.scrollLeft = b.offsetLeft - (f.clientWidth - b.offsetWidth) / 2;
+    }, [activa]);
 
     const mover = (e, i) => {
         let destino = null;
@@ -72,13 +98,14 @@ export default function MenuVistas({ vistas = [], activa, onCambio, pendientes =
     };
 
     return (
-        <nav className="bg-white rounded-2xl border border-gray-200 shadow-sm p-1.5" aria-label={etiquetaNav}>
-            <div role="tablist" aria-label={etiquetaNav} className="flex gap-1.5 overflow-x-auto p-0.5">
+        <nav className={secundario ? '' : 'bg-white rounded-2xl border border-gray-200 shadow-sm p-1.5'} aria-label={etiquetaNav}>
+            <div ref={fila} role="tablist" aria-label={etiquetaNav} className="relative flex gap-1.5 overflow-x-auto p-0.5">
                 {vistas.map((v, i) => {
-                    const Icono = ICONOS[v.id] || Table2;
+                    const Icono = ICONOS[v.icono || v.id] || Table2;
                     const sel = v.id === activa;
                     const pendiente = pendientes[v.id];
-                    const color = COLORES[v.id] || COLORES.reparto;
+                    const color = COLORES[v.color || v.id] || COLORES.reparto;
+                    const insignia = insignias[v.id];
                     return (
                         <button
                             key={v.id}
@@ -92,12 +119,15 @@ export default function MenuVistas({ vistas = [], activa, onCambio, pendientes =
                             title={v.descripcion}
                             onClick={() => onCambio(v.id)}
                             onKeyDown={(e) => mover(e, i)}
-                            className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-2 text-sm font-bold transition-[transform,box-shadow,border-color,background-color,color] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-1 ${sel
-                                ? `${color.on} shadow-md`
-                                : `${color.off} hover:-translate-y-0.5`}`}
+                            className={cn('relative inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-2 text-sm font-bold transition-[transform,box-shadow,border-color,background-color,color] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-1',
+                                secundario && 'rounded-full px-3 text-[13px]',
+                                sel ? `${color.on} shadow-md` : `${color.off} hover:-translate-y-0.5`)}
                         >
                             <Icono className={`h-4 w-4 ${sel ? color.icono : ''}`} aria-hidden="true" />
                             {v.etiqueta}
+                            {insignia > 0 && (
+                                <span className={cn('ml-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-black tabular-nums', sel ? 'bg-white text-brand-dark' : 'bg-amber-100 text-amber-900')}>{insignia}</span>
+                            )}
                             {pendiente && (
                                 <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${sel ? 'bg-white text-amber-800' : 'bg-amber-100 text-amber-800'}`}>
                                     sin guardar

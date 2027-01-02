@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -76,6 +77,7 @@ const KpiCard = ({ icon: Icon, label, value, tone = 'brand', hint }) => {
 };
 
 const ClientDetailPage = () => {
+    const submenu = useSubmenu('fichaAdmin');
     const { id } = useParams();
     const navigate = useNavigate();
     const { toast } = useUi();
@@ -255,6 +257,9 @@ const ClientDetailPage = () => {
                 </CardContent>
             </Card>
 
+            <SubmenuPagina sub={submenu} />
+
+            <PanelTema sub={submenu} id="resumen">
             {/* KPIs: cinco tarjetas; la quinta (tasa) obliga a escalonar la rejilla para que los rótulos no se corten */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
                 <KpiCard icon={PiggyBank} tone="green" label="Total Ahorrado" value={fmtCOP(balance?.totalSavings)} hint="Aportes iniciales + ahorro mensual, menos devoluciones" />
@@ -307,9 +312,9 @@ const ClientDetailPage = () => {
                     )}
                 </CardContent>
             </Card>
+            </PanelTema>
 
-            {/* Secciones: préstamos + ahorros recientes */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <PanelTema sub={submenu} id="prestamos">
                 <Card>
                     <CardContent className="p-6">
                         <h2 className="text-base font-bold text-gray-900 mb-3">Préstamos</h2>
@@ -343,7 +348,9 @@ const ClientDetailPage = () => {
                         )}
                     </CardContent>
                 </Card>
+            </PanelTema>
 
+            <PanelTema sub={submenu} id="movimientos">
                 <Card>
                     <CardContent className="p-6">
                         <h2 className="text-base font-bold text-gray-900 mb-3">Ahorros recientes</h2>
@@ -377,7 +384,7 @@ const ClientDetailPage = () => {
                         )}
                     </CardContent>
                 </Card>
-            </div>
+            </PanelTema>
 
             {/* Modales */}
             <ClientForm

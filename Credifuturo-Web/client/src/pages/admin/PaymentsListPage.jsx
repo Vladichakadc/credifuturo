@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { formatDate, darFormatoPesos } from '../../utils/excelUtils';
@@ -79,7 +80,6 @@ import ListHeader from '../../components/admin/ListHeader';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
 import StatusMultiSelect from '../../components/admin/StatusMultiSelect';
-import PillSingleSelect from '../../components/admin/PillSingleSelect';
 import { notifyUpdate } from '../../utils/sync';
 import { COLOMBIAN_BANKS_WITH_OTHER } from '../../utils/banks';
 import { hoyISO } from '../../utils/fechas';
@@ -719,8 +719,9 @@ const PaymentsListPage = () => {
     // Los 3 filtros abajo aceptan un valor inicial desde la URL (?estado=, ?estadoPrestamo=,
     // ?search=) para que las tarjetas del Panel Ejecutivo (y cualquier otro enlace externo)
     // aterricen ya filtradas en vez de en una lista genérica sin contexto.
-    const [filterSearch, setFilterSearch] = useState(searchParams.get('search') || '');   // full socio key search
-    const [filterIdVm, setFilterIdVm] = useState('');        // filtro Id_VM (SOL##)
+    const [filterSearch, setFilterSearch] = useState(() => [searchParams.get('search')].filter(Boolean)); // socios (socioKey); vacío = todos
+    const submenu = useSubmenu('pagos');
+    const [filterIdVm, setFilterIdVm] = useState([]);        // préstamos (SOL##); vacío = todos
     const [filterEstado, setFilterEstado] = useState(() => {
         const v = searchParams.get('estado');
         return v ? v.split(',').map(s => s.trim()).filter(Boolean) : [];
@@ -735,14 +736,7 @@ const PaymentsListPage = () => {
     // Situación de la cuota (pagada / al día / en mora / otra), derivada con la misma
     // regla que las tarjetas. La manejan las tarjetas y el panel gráfico.
     const [filterSituacion, setFilterSituacion] = useState([]);
-    // En un teléfono la tabla es lo principal y el panel mide más de mil píxeles: arranca
-    // plegado allí y abierto en pantallas anchas. Lo que la persona decida se recuerda.
-    const [panelAbierto, setPanelAbierto] = useState(() => leerPref(
-        'pagos.panelAbierto',
-        typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia('(min-width: 640px)').matches
-    ));
     const [vistaColumnas, setVistaColumnas] = useState(() => leerPref('pagos.vistaColumnas', 'esencial'));
-    useEffect(() => { guardarPref('pagos.panelAbierto', panelAbierto); }, [panelAbierto]);
     useEffect(() => { guardarPref('pagos.vistaColumnas', vistaColumnas); }, [vistaColumnas]);
     const [showMoraDetail, setShowMoraDetail] = useState(false);
     const [saldosAFavor, setSaldosAFavor] = useState({ pendientes: [], devueltos: [], totalPendiente: 0 });
@@ -1487,11 +1481,7 @@ const PaymentsListPage = () => {
     const pagosBase = useMemo(() => {
         let result = payments;
 
-        // Búsqueda unificada de socio (Dropdown exact match using pre-calculated key)
-        if (filterSearch.trim()) {
-            const term = filterSearch.trim();
-            result = result.filter(p => p.socioKey === term);
-        }
+        if (filterSearch.length > 0) result = result.filter(p => filterSearch.includes(p.socioKey));
 
         // Filtro Estado Pago — soporte de selección múltiple
         if (filterEstado && filterEstado.length > 0) {
@@ -1503,10 +1493,7 @@ const PaymentsListPage = () => {
             result = result.filter(p => filterEstadoPrestamo.includes((p.estadoPrestamo || '').trim()));
         }
 
-        // Filtro Id_VM — coincidencia exacta con el SOL seleccionado
-        if (filterIdVm.trim()) {
-            result = result.filter(p => (p.idVm || '').trim() === filterIdVm.trim());
-        }
+        if (filterIdVm.length > 0) result = result.filter(p => filterIdVm.includes((p.idVm || '').trim()));
 
         // Filtro Año — extrae el año directamente del string fechaPagoMax (YYYY-XX-XX)
         if (selectedYears && selectedYears.length > 0) {
@@ -1653,8 +1640,8 @@ const PaymentsListPage = () => {
     );
 
     const clearFilters = () => {
-        setFilterSearch('');
-        setFilterIdVm('');
+        setFilterSearch([]);
+        setFilterIdVm([]);
         setFilterEstado([]);
         setFilterEstadoPrestamo([]);
         setFilterMes([]);
@@ -1669,7 +1656,7 @@ const PaymentsListPage = () => {
             setSearchParams(sig, { replace: true });
         }
     };
-    const hasActiveFilters = filterSearch || filterIdVm || filterEstado.length > 0 || filterEstadoPrestamo.length > 0 || filterMes.length > 0 || filterSituacion.length > 0 || !aniosFondo.esPorDefecto;
+    const hasActiveFilters = filterSearch.length > 0 || filterIdVm.length > 0 || filterEstado.length > 0 || filterEstadoPrestamo.length > 0 || filterMes.length > 0 || filterSituacion.length > 0 || !aniosFondo.esPorDefecto;
     const filtrosActivos = contarFiltros(filterSearch, filterIdVm, filterEstado, filterEstadoPrestamo, filterMes, filterSituacion, !aniosFondo.esPorDefecto);
 
     const totalPages = Math.max(1, Math.ceil(filteredPayments.length / ITEMS_PER_PAGE));
@@ -1803,6 +1790,371 @@ const PaymentsListPage = () => {
                 </div>
             </div>
 
+            <SubmenuPagina sub={submenu} insignias={{ abonos: (abonos?.pendientes?.length || 0) + (abonos?.bloqueados?.length || 0) }} />
+
+            {/* Filtros del módulo, arriba de las tarjetas: mandan sobre tarjetas, gráficas y tabla.
+                (Las gráficas siguen ignorando el filtro que ellas mismas manejan; las tarjetas no.) */}
+            {/* Los abonos no siguen estos filtros: en su tema la barra no se pinta. */}
+            {submenu.activa !== 'abonos' && (
+            <BarraFiltros
+                activos={filtrosActivos}
+                onLimpiar={clearFilters}
+                nota={`${filteredPayments.length} de ${payments.length} cuotas`}
+                acciones={<>
+                    <Button variant="outline" size="sm" onClick={fetchPayments} className="gap-1.5">
+                        <RefreshCw className="h-3.5 w-3.5" /> Actualizar
+                    </Button>
+                    <Button size="sm" onClick={handleExport} className="gap-1.5" disabled={filteredPayments.length === 0}>
+                        <Download className="h-3.5 w-3.5" /> Exportar Excel
+                    </Button>
+                </>}
+            >
+                <MultiSelect label="Socio" icon={Users} searchable selected={filterSearch} onChange={setFilterSearch}
+                    options={Array.from(new Set(payments.map(p => p.socioKey).filter(Boolean))).sort().map(v => ({ value: v, label: v }))} />
+                <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
+                <StatusMultiSelect
+                    options={estadoOptions}
+                    selectedValues={filterEstado}
+                    onChange={setFilterEstado}
+                    labelPrefix="Estado Pago"
+                    icon={CheckCircle}
+                />
+                <StatusMultiSelect
+                    options={estadoPrestamoOptions}
+                    selectedValues={filterEstadoPrestamo}
+                    onChange={setFilterEstadoPrestamo}
+                    labelPrefix="Estado Préstamo"
+                    icon={Activity}
+                />
+                <StatusMultiSelect
+                    options={mesOptions}
+                    selectedValues={filterMes}
+                    onChange={setFilterMes}
+                    labelPrefix="Mes Pago"
+                    icon={Calendar}
+                />
+                <MultiSelect label="Id_VM" icon={Search} searchable selected={filterIdVm} onChange={setFilterIdVm}
+                    options={idVmOptions.map(v => ({ value: v, label: v }))} />
+                {/* La situación también la ponen las tarjetas de cuotas y el anillo; aquí se ve y se cambia siempre. */}
+                <MultiSelect
+                    label="Situación"
+                    options={Object.entries(ETIQUETAS_SITUACION).map(([value, label]) => ({ value, label }))}
+                    selected={filterSituacion}
+                    onChange={setFilterSituacion}
+                    icon={Clock}
+                />
+            </BarraFiltros>
+            )}
+
+            <PanelTema sub={submenu} id="cuotas">
+            {/* Tarjetas de indicadores.
+                Las de conteo son botones: tocar «Cuotas pagadas» filtra la tabla por
+                esa situación, y lo mismo hacen las porciones del panel gráfico de
+                abajo. Cuando el filtro está aplicado la tarjeta lo dice. Todas las
+                cifras salen de la misma regla (utils/pagosAnalitica.js). */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-5">
+                <KpiCard
+                    title="Total Valor Prestado"
+                    numero={stats.totalValorPrestado} formato={fmtPesos}
+                    description="Suma bruta de préstamos"
+                    icon={DollarSign}
+                    color="text-emerald-500"
+                />
+                <KpiCard
+                    title="Cartera Activa + intereses"
+                    numero={stats.carteraActiva} formato={fmtPesos}
+                    description="Suma cuotas pendientes"
+                    icon={Activity}
+                    color="text-emerald-700"
+                />
+                <KpiCard
+                    title="Total Recaudo + intereses"
+                    numero={stats.totalRecaudo} formato={fmtPesos}
+                    description="Suma cuotas pagadas"
+                    icon={CheckCircle}
+                    color="text-blue-600"
+                />
+                <KpiCard
+                    title="Total Intereses"
+                    numero={stats.totalIntereses} formato={fmtPesos}
+                    description="Intereses amortizados"
+                    icon={BarChart3}
+                    color="text-amber-500"
+                />
+                <KpiCard
+                    title="Cartera en Mora EP"
+                    numero={stats.moraCartera} formato={fmtPesos}
+                    description={stats.carteraActiva > 0
+                        ? `${pctMora}% de la cartera activa vencida`
+                        : 'Pendiente con fecha vencida'}
+                    icon={AlertTriangle}
+                    color="text-red-500"
+                    customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)"
+                    progress={stats.carteraActiva > 0 ? stats.moraCartera / stats.carteraActiva : null}
+                    progressColor="bg-red-500"
+                    className="col-span-2 lg:col-span-1"
+                    onClick={() => setShowMoraDetail(true)}
+                    accion="Ver el detalle por socio"
+                />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4 mt-3 sm:mt-4">
+                <KpiCard
+                    title="Cuotas Totales"
+                    numero={stats.totalCuotas}
+                    formato={fmtEntero}
+                    description="Registros actuales"
+                    icon={PieChart}
+                    color="text-gray-500"
+                />
+                <KpiCard
+                    title="Cuotas Pagadas"
+                    numero={stats.cuotasPagadas}
+                    formato={fmtEntero}
+                    description={stats.totalCuotas > 0 ? `${pctPagadas}% de las cuotas` : "Estado 'Pago'"}
+                    icon={CheckCircle}
+                    color="text-green-600"
+                    progress={stats.totalCuotas > 0 ? stats.cuotasPagadas / stats.totalCuotas : null}
+                    progressColor="bg-green-600"
+                    onClick={() => alternarSituaciones(['pagada'])}
+                    active={situacionesActivas(['pagada'])}
+                    accion="Ver solo las pagadas"
+                />
+                <KpiCard
+                    title="Cuotas Pendientes"
+                    numero={stats.totalCuotas - stats.cuotasPagadas}
+                    formato={fmtEntero}
+                    description="Todo lo que no está pagado"
+                    icon={Clock}
+                    color="text-amber-600"
+                    progress={stats.totalCuotas > 0 ? (stats.totalCuotas - stats.cuotasPagadas) / stats.totalCuotas : null}
+                    progressColor="bg-amber-500"
+                    onClick={() => alternarSituaciones(['alDia', 'mora', 'otra'])}
+                    active={situacionesActivas(['alDia', 'mora', 'otra'])}
+                    accion="Ver solo las pendientes"
+                />
+                <KpiCard
+                    title="Saldo a favor"
+                    numero={stats.saldoAFavor} formato={fmtPesos}
+                    description={stats.saldoItems.length > 0
+                        ? `${stats.saldoItems.length} ${stats.saldoItems.length === 1 ? 'socio' : 'socios'} por devolverle`
+                        : 'Nada por devolver a los socios'}
+                    icon={Wallet}
+                    color="text-teal-600"
+                    onClick={() => setShowSaldoDetail(true)}
+                    accion="Ver a quién se le debe"
+                />
+            </div>
+
+            {/* Table
+                La altura mínima evita que la página se encoja al filtrar: elegir un mes en
+                el gráfico deja pocas filas, el documento se acorta y el navegador desplaza
+                la pantalla bajo el dedo (medido: 18 px), de modo que el segundo toque, el
+                que quita el filtro, caía fuera de la barra. */}
+            <div className="bg-white rounded-xl border border-ui-border shadow-sm overflow-hidden min-h-[26rem]">
+                {/* EMPTY STATE */}
+                {filteredPayments.length === 0 ? (
+                    <div className="text-center py-20 px-4">
+                        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-gray-50 mb-4">
+                            <Inbox className="h-7 w-7 text-gray-400" />
+                        </div>
+                        <h3 className="text-base font-semibold text-gray-700 mb-1">Sin registros</h3>
+                        <p className="text-sm text-gray-400 max-w-sm mx-auto">
+                            {hasActiveFilters
+                                ? 'No hay registros que coincidan con los filtros activos.'
+                                : 'No se encontraron registros de Estado Préstamos. Sincronice la base de datos.'}
+                        </p>
+                        {hasActiveFilters && (
+                            <Button variant="outline" size="sm" onClick={clearFilters} className="mt-4 gap-1.5">
+                                <X className="h-3.5 w-3.5" /> Limpiar filtros
+                            </Button>
+                        )}
+                    </div>
+                ) : (
+                    <>
+                        {/* TABLE */}
+                        <Card className="overflow-hidden border-none shadow-none bg-transparent">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ui-border bg-gray-50/60 px-4 py-2">
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-medium text-gray-500">
+                                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" /> Pagada</span>
+                                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-rose-400" /> En mora</span>
+                                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Vence en 7 días o menos</span>
+                                </div>
+                                <div role="group" aria-label="Columnas de la tabla" className="inline-flex items-center gap-2">
+                                    <Columns3 className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                                    <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs font-semibold">
+                                        {[['esencial', 'Esenciales'], ['completa', `Todas (${TABLE_COLUMNS.length})`]].map(([k, t]) => (
+                                            <button
+                                                key={k}
+                                                type="button"
+                                                aria-pressed={vistaColumnas === k}
+                                                onClick={() => setVistaColumnas(k)}
+                                                className={`rounded-md px-3 py-1 transition-colors ${vistaColumnas === k ? 'bg-brand-primary text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                                            >
+                                                {t}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="table-container max-h-[70vh] overflow-y-auto">
+                                <table className="premium-table" id="payments-list-table">
+                                    <thead>
+                                        <tr className="bg-brand-primary text-white">
+                                            {columnasVisibles.map(col => (
+                                                <th
+                                                    className="sticky top-0 z-10 bg-brand-primary select-none hover:bg-brand-dark transition-colors"
+                                                    key={col.key}
+                                                    style={{ textAlign: col.align, minWidth: col.minWidth }}
+                                                    aria-sort={col.isSoporteButton ? undefined
+                                                        : paymentsSort.key === col.key ? (paymentsSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                                                >
+                                                    {col.isSoporteButton ? col.label : (
+                                                        // Un botón de verdad: la cabecera clicable no se alcanzaba con teclado.
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handlePaymentsSort(col.key)}
+                                                            className="inline-flex items-center gap-1 uppercase rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/70"
+                                                        >
+                                                            {col.label}
+                                                            {col.isTechId && <span className="text-[10px] font-normal text-gray-400 normal-case tracking-normal">(interno)</span>}
+                                                            <SortIcon colKey={col.key} sortConfig={paymentsSort} />
+                                                        </button>
+                                                    )}
+                                                </th>
+                                            ))}
+                                            <th className="sticky top-0 z-10 bg-brand-primary" style={{ textAlign: 'center', minWidth: '70px' }}>Activo</th>
+                                            <th className="sticky top-0 z-10 bg-brand-primary" style={{ textAlign: 'center', minWidth: '90px' }}>Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {paginatedPayments.map((row, rowIdx) => {
+                                            const isPago = (row.estado || '').trim().toLowerCase() === 'pago';
+                                            const fechaMax = safeParseDate(row.fechaPagoMax, row.mesPago);
+                                            const isMora = !isPago && fechaMax && (fechaMax < todayThreshold);
+
+                                            let rowClass = rowIdx % 2 === 0 ? 'hover:bg-emerald-50' : 'bg-gray-50/30 hover:bg-emerald-50';
+                                            if (isPago) rowClass = 'bg-emerald-50/70 hover:bg-emerald-100/80';
+                                            else if (isMora) rowClass = 'bg-rose-50/80 hover:bg-rose-100/90';
+
+                                            // Cuánto falta o cuánto se lleva de retraso, escrito: solo se
+                                            // avisa de lo que importa (mora, o vence esta semana).
+                                            let aviso = null;
+                                            if (!isPago && fechaMax) {
+                                                if (isMora) {
+                                                    const d = diasDeMora(fechaMax, todayThreshold);
+                                                    aviso = { tipo: 'mora', texto: `${d} ${d === 1 ? 'día' : 'días'} de mora` };
+                                                } else {
+                                                    const d = diasParaVencer(fechaMax, todayThreshold);
+                                                    if (d <= 7) aviso = { tipo: 'pronto', texto: d === 0 ? 'Vence hoy' : `Vence en ${d} ${d === 1 ? 'día' : 'días'}` };
+                                                }
+                                            }
+                                            // La franja lateral repite lo que dice el tinte de la fila.
+                                            const franja = isPago ? '#34d399' : isMora ? '#fb7185' : aviso ? '#fbbf24' : 'transparent';
+
+                                            return (
+                                                <tr
+                                                    key={row.id}
+                                                    className={`transition-colors duration-150 border-b border-gray-100 ${rowClass}`}
+                                                >
+                                                    {columnasVisibles.map((col, colIdx) => (
+                                                        <td
+                                                            key={col.key}
+                                                            style={{
+                                                                textAlign: col.align, minWidth: col.minWidth,
+                                                                ...(colIdx === 0 ? { boxShadow: `inset 4px 0 0 0 ${franja}` } : {}),
+                                                            }}
+                                                        >
+                                                            <CellRenderer
+                                                                column={col}
+                                                                row={row}
+                                                                onDownload={handleDownloadSoporte}
+                                                                value={row[col.key]}
+                                                                aviso={col.isDate ? aviso : null}
+                                                            />
+                                                        </td>
+                                                    ))}
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        <ToggleSwitch
+                                                            active={row.estado === 'Pago'}
+                                                            onToggle={() => handleToggle(row)}
+                                                            disabled={togglingId === row.id}
+                                                        />
+                                                    </td>
+                                                    <td style={{ textAlign: 'center' }}>
+                                                        <div className="flex items-center justify-center gap-2">
+                                                            <button type="button" onClick={() => handleOpenModal(row)} title="Editar" aria-label={`Editar la cuota ${row.externalId}`} className="p-1.5 rounded-lg hover:bg-blue-50 transition-colors">
+                                                                <Edit className="h-4 w-4 text-blue-500" />
+                                                            </button>
+                                                            <button type="button" onClick={() => handleDelete(row)} disabled={deletingId === row.id} title="Eliminar" aria-label={`Eliminar la cuota ${row.externalId}`} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-40">
+                                                                <Trash2 className="h-4 w-4 text-red-500" />
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {/* Pagination and Total counter */}
+                            <div className="flex flex-col sm:flex-row justify-between items-center text-xs text-gray-500 px-4 py-2 border-t border-ui-border bg-gray-50/30 gap-2">
+                                <p>
+                                    {hasActiveFilters
+                                        ? (<>Mostrando <strong>{filteredPayments.length}</strong> de <strong>{payments.length}</strong> registros filtrados</>)
+                                        : (<>Total: <strong>{payments.length}</strong> registros</>)
+                                    }
+                                </p>
+                                {totalPages > 1 && (
+                                    <div className="flex items-center gap-2">
+                                        <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>
+                                            <ChevronLeft className="h-3.5 w-3.5" />
+                                        </Button>
+                                        <span className="font-medium">
+                                            Página{' '}
+                                            <span className="font-bold text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded-md">
+                                                {currentPage}
+                                            </span>
+                                            {' '}/ {totalPages}
+                                        </span>
+                                        <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
+                                            <ChevronRight className="h-3.5 w-3.5" />
+                                        </Button>
+                                    </div>
+                                )}
+                            </div>
+                        </Card>
+                    </>
+                )}
+            </div>
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="analisis" className="space-y-4">
+            {/* Panel gráfico: otra forma de manejar los mismos filtros. */}
+            <PagosPanel
+                filasBarras={pagosBase}
+                filasAnillo={pagosConMes}
+                ctx={ctxAnalitica}
+                mesesFoco={filterMes}
+                situacionFoco={filterSituacion}
+                onAlternarMes={(m) => setFilterMes(prev => (prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m]))}
+                onSituacion={setFilterSituacion}
+                abierto
+            />
+            <div className="flex justify-end">
+                <Button variant="outline" size="sm" onClick={() => submenu.cambiar('cuotas')}>
+                    Ver {filteredPayments.length === 1 ? 'esta cuota' : `estas ${miles(filteredPayments.length)} cuotas`} en la tabla
+                </Button>
+            </div>
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="abonos">
+            {abonos && !(abonos.pendientes?.length > 0) && !(abonos.bloqueados?.length > 0) && (
+                <p className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600">
+                    No hay abonos a capital por aplicar ni por revisar.
+                </p>
+            )}
             {/* Abonos a capital que siguen sin aplicarse.
                 El barrido automático resuelve los casos claros por su cuenta, así
                 que lo que normalmente aparece aquí son los que el sistema se negó
@@ -2095,363 +2447,8 @@ const PaymentsListPage = () => {
                     </p>
                 </details>
             )}
+            </PanelTema>
 
-            {/* Filtros del módulo, arriba de las tarjetas: mandan sobre tarjetas, gráficas y tabla.
-                (Las gráficas siguen ignorando el filtro que ellas mismas manejan; las tarjetas no.) */}
-            <BarraFiltros
-                activos={filtrosActivos}
-                onLimpiar={clearFilters}
-                nota={`${filteredPayments.length} de ${payments.length} cuotas`}
-                acciones={<>
-                    <Button variant="outline" size="sm" onClick={fetchPayments} className="gap-1.5">
-                        <RefreshCw className="h-3.5 w-3.5" /> Actualizar
-                    </Button>
-                    <Button size="sm" onClick={handleExport} className="gap-1.5" disabled={filteredPayments.length === 0}>
-                        <Download className="h-3.5 w-3.5" /> Exportar Excel
-                    </Button>
-                </>}
-            >
-                <PillSingleSelect
-                    options={Array.from(new Set(payments.map(p => p.socioKey).filter(Boolean))).sort()}
-                    selectedValue={filterSearch}
-                    onChange={setFilterSearch}
-                    labelPrefix="Socio"
-                    icon={Users}
-                />
-                <YearMultiSelect selectedYears={selectedYears} onChange={setSelectedYears} />
-                <StatusMultiSelect
-                    options={estadoOptions}
-                    selectedValues={filterEstado}
-                    onChange={setFilterEstado}
-                    labelPrefix="Estado Pago"
-                    icon={CheckCircle}
-                />
-                <StatusMultiSelect
-                    options={estadoPrestamoOptions}
-                    selectedValues={filterEstadoPrestamo}
-                    onChange={setFilterEstadoPrestamo}
-                    labelPrefix="Estado Préstamo"
-                    icon={Activity}
-                />
-                <StatusMultiSelect
-                    options={mesOptions}
-                    selectedValues={filterMes}
-                    onChange={setFilterMes}
-                    labelPrefix="Mes Pago"
-                    icon={Calendar}
-                />
-                <PillSingleSelect
-                    options={idVmOptions}
-                    selectedValue={filterIdVm}
-                    onChange={setFilterIdVm}
-                    labelPrefix="Id_VM"
-                    icon={Search}
-                />
-                {/* La situación también la ponen las tarjetas de cuotas y el anillo; aquí se ve y se cambia siempre. */}
-                <MultiSelect
-                    label="Situación"
-                    options={Object.entries(ETIQUETAS_SITUACION).map(([value, label]) => ({ value, label }))}
-                    selected={filterSituacion}
-                    onChange={setFilterSituacion}
-                    icon={Clock}
-                />
-            </BarraFiltros>
-
-            {/* Tarjetas de indicadores.
-                Las de conteo son botones: tocar «Cuotas pagadas» filtra la tabla por
-                esa situación, y lo mismo hacen las porciones del panel gráfico de
-                abajo. Cuando el filtro está aplicado la tarjeta lo dice. Todas las
-                cifras salen de la misma regla (utils/pagosAnalitica.js). */}
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
-                <KpiCard
-                    title="Total Valor Prestado"
-                    numero={stats.totalValorPrestado} formato={fmtPesos}
-                    description="Suma bruta de préstamos"
-                    icon={DollarSign}
-                    color="text-emerald-500"
-                />
-                <KpiCard
-                    title="Cartera Activa + intereses"
-                    numero={stats.carteraActiva} formato={fmtPesos}
-                    description="Suma cuotas pendientes"
-                    icon={Activity}
-                    color="text-emerald-700"
-                />
-                <KpiCard
-                    title="Total Recaudo + intereses"
-                    numero={stats.totalRecaudo} formato={fmtPesos}
-                    description="Suma cuotas pagadas"
-                    icon={CheckCircle}
-                    color="text-blue-600"
-                />
-                <KpiCard
-                    title="Total Intereses"
-                    numero={stats.totalIntereses} formato={fmtPesos}
-                    description="Intereses amortizados"
-                    icon={BarChart3}
-                    color="text-amber-500"
-                />
-                <KpiCard
-                    title="Cartera en Mora EP"
-                    numero={stats.moraCartera} formato={fmtPesos}
-                    description={stats.carteraActiva > 0
-                        ? `${pctMora}% de la cartera activa vencida`
-                        : 'Pendiente con fecha vencida'}
-                    icon={AlertTriangle}
-                    color="text-red-500"
-                    customBg="linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%)"
-                    progress={stats.carteraActiva > 0 ? stats.moraCartera / stats.carteraActiva : null}
-                    progressColor="bg-red-500"
-                    className="col-span-2 lg:col-span-1"
-                    onClick={() => setShowMoraDetail(true)}
-                    accion="Ver el detalle por socio"
-                />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4 mt-3 sm:mt-4">
-                <KpiCard
-                    title="Cuotas Totales"
-                    numero={stats.totalCuotas}
-                    formato={fmtEntero}
-                    description="Registros actuales"
-                    icon={PieChart}
-                    color="text-gray-500"
-                />
-                <KpiCard
-                    title="Cuotas Pagadas"
-                    numero={stats.cuotasPagadas}
-                    formato={fmtEntero}
-                    description={stats.totalCuotas > 0 ? `${pctPagadas}% de las cuotas` : "Estado 'Pago'"}
-                    icon={CheckCircle}
-                    color="text-green-600"
-                    progress={stats.totalCuotas > 0 ? stats.cuotasPagadas / stats.totalCuotas : null}
-                    progressColor="bg-green-600"
-                    onClick={() => alternarSituaciones(['pagada'])}
-                    active={situacionesActivas(['pagada'])}
-                    accion="Ver solo las pagadas"
-                />
-                <KpiCard
-                    title="Cuotas Pendientes"
-                    numero={stats.totalCuotas - stats.cuotasPagadas}
-                    formato={fmtEntero}
-                    description="Todo lo que no está pagado"
-                    icon={Clock}
-                    color="text-amber-600"
-                    progress={stats.totalCuotas > 0 ? (stats.totalCuotas - stats.cuotasPagadas) / stats.totalCuotas : null}
-                    progressColor="bg-amber-500"
-                    onClick={() => alternarSituaciones(['alDia', 'mora', 'otra'])}
-                    active={situacionesActivas(['alDia', 'mora', 'otra'])}
-                    accion="Ver solo las pendientes"
-                />
-                <KpiCard
-                    title="Saldo a favor"
-                    numero={stats.saldoAFavor} formato={fmtPesos}
-                    description={stats.saldoItems.length > 0
-                        ? `${stats.saldoItems.length} ${stats.saldoItems.length === 1 ? 'socio' : 'socios'} por devolverle`
-                        : 'Nada por devolver a los socios'}
-                    icon={Wallet}
-                    color="text-teal-600"
-                    onClick={() => setShowSaldoDetail(true)}
-                    accion="Ver a quién se le debe"
-                />
-            </div>
-
-            {/* Panel gráfico: otra forma de manejar los mismos filtros. */}
-            <PagosPanel
-                filasBarras={pagosBase}
-                filasAnillo={pagosConMes}
-                ctx={ctxAnalitica}
-                mesesFoco={filterMes}
-                situacionFoco={filterSituacion}
-                onAlternarMes={(m) => setFilterMes(prev => (prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m]))}
-                onSituacion={setFilterSituacion}
-                abierto={panelAbierto}
-                onAbrir={setPanelAbierto}
-            />
-
-
-            {/* Table
-                La altura mínima evita que la página se encoja al filtrar: elegir un mes en
-                el gráfico deja pocas filas, el documento se acorta y el navegador desplaza
-                la pantalla bajo el dedo (medido: 18 px), de modo que el segundo toque, el
-                que quita el filtro, caía fuera de la barra. */}
-            <div className="bg-white rounded-xl border border-ui-border shadow-sm overflow-hidden min-h-[26rem]">
-                {/* EMPTY STATE */}
-                {filteredPayments.length === 0 ? (
-                    <div className="text-center py-20 px-4">
-                        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-gray-50 mb-4">
-                            <Inbox className="h-7 w-7 text-gray-400" />
-                        </div>
-                        <h3 className="text-base font-semibold text-gray-700 mb-1">Sin registros</h3>
-                        <p className="text-sm text-gray-400 max-w-sm mx-auto">
-                            {hasActiveFilters
-                                ? 'No hay registros que coincidan con los filtros activos.'
-                                : 'No se encontraron registros de Estado Préstamos. Sincronice la base de datos.'}
-                        </p>
-                        {hasActiveFilters && (
-                            <Button variant="outline" size="sm" onClick={clearFilters} className="mt-4 gap-1.5">
-                                <X className="h-3.5 w-3.5" /> Limpiar filtros
-                            </Button>
-                        )}
-                    </div>
-                ) : (
-                    <>
-                        {/* TABLE */}
-                        <Card className="overflow-hidden border-none shadow-none bg-transparent">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ui-border bg-gray-50/60 px-4 py-2">
-                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-medium text-gray-500">
-                                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" /> Pagada</span>
-                                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-rose-400" /> En mora</span>
-                                    <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" /> Vence en 7 días o menos</span>
-                                </div>
-                                <div role="group" aria-label="Columnas de la tabla" className="inline-flex items-center gap-2">
-                                    <Columns3 className="h-4 w-4 text-gray-400" aria-hidden="true" />
-                                    <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs font-semibold">
-                                        {[['esencial', 'Esenciales'], ['completa', `Todas (${TABLE_COLUMNS.length})`]].map(([k, t]) => (
-                                            <button
-                                                key={k}
-                                                type="button"
-                                                aria-pressed={vistaColumnas === k}
-                                                onClick={() => setVistaColumnas(k)}
-                                                className={`rounded-md px-3 py-1 transition-colors ${vistaColumnas === k ? 'bg-brand-primary text-white shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
-                                            >
-                                                {t}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="table-container max-h-[70vh] overflow-y-auto">
-                                <table className="premium-table" id="payments-list-table">
-                                    <thead>
-                                        <tr className="bg-brand-primary text-white">
-                                            {columnasVisibles.map(col => (
-                                                <th
-                                                    className="sticky top-0 z-10 bg-brand-primary select-none hover:bg-brand-dark transition-colors"
-                                                    key={col.key}
-                                                    style={{ textAlign: col.align, minWidth: col.minWidth }}
-                                                    aria-sort={col.isSoporteButton ? undefined
-                                                        : paymentsSort.key === col.key ? (paymentsSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                                                >
-                                                    {col.isSoporteButton ? col.label : (
-                                                        // Un botón de verdad: la cabecera clicable no se alcanzaba con teclado.
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handlePaymentsSort(col.key)}
-                                                            className="inline-flex items-center gap-1 uppercase rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/70"
-                                                        >
-                                                            {col.label}
-                                                            {col.isTechId && <span className="text-[10px] font-normal text-gray-400 normal-case tracking-normal">(interno)</span>}
-                                                            <SortIcon colKey={col.key} sortConfig={paymentsSort} />
-                                                        </button>
-                                                    )}
-                                                </th>
-                                            ))}
-                                            <th className="sticky top-0 z-10 bg-brand-primary" style={{ textAlign: 'center', minWidth: '70px' }}>Activo</th>
-                                            <th className="sticky top-0 z-10 bg-brand-primary" style={{ textAlign: 'center', minWidth: '90px' }}>Acciones</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {paginatedPayments.map((row, rowIdx) => {
-                                            const isPago = (row.estado || '').trim().toLowerCase() === 'pago';
-                                            const fechaMax = safeParseDate(row.fechaPagoMax, row.mesPago);
-                                            const isMora = !isPago && fechaMax && (fechaMax < todayThreshold);
-
-                                            let rowClass = rowIdx % 2 === 0 ? 'hover:bg-emerald-50' : 'bg-gray-50/30 hover:bg-emerald-50';
-                                            if (isPago) rowClass = 'bg-emerald-50/70 hover:bg-emerald-100/80';
-                                            else if (isMora) rowClass = 'bg-rose-50/80 hover:bg-rose-100/90';
-
-                                            // Cuánto falta o cuánto se lleva de retraso, escrito: solo se
-                                            // avisa de lo que importa (mora, o vence esta semana).
-                                            let aviso = null;
-                                            if (!isPago && fechaMax) {
-                                                if (isMora) {
-                                                    const d = diasDeMora(fechaMax, todayThreshold);
-                                                    aviso = { tipo: 'mora', texto: `${d} ${d === 1 ? 'día' : 'días'} de mora` };
-                                                } else {
-                                                    const d = diasParaVencer(fechaMax, todayThreshold);
-                                                    if (d <= 7) aviso = { tipo: 'pronto', texto: d === 0 ? 'Vence hoy' : `Vence en ${d} ${d === 1 ? 'día' : 'días'}` };
-                                                }
-                                            }
-                                            // La franja lateral repite lo que dice el tinte de la fila.
-                                            const franja = isPago ? '#34d399' : isMora ? '#fb7185' : aviso ? '#fbbf24' : 'transparent';
-
-                                            return (
-                                                <tr
-                                                    key={row.id}
-                                                    className={`transition-colors duration-150 border-b border-gray-100 ${rowClass}`}
-                                                >
-                                                    {columnasVisibles.map((col, colIdx) => (
-                                                        <td
-                                                            key={col.key}
-                                                            style={{
-                                                                textAlign: col.align, minWidth: col.minWidth,
-                                                                ...(colIdx === 0 ? { boxShadow: `inset 4px 0 0 0 ${franja}` } : {}),
-                                                            }}
-                                                        >
-                                                            <CellRenderer
-                                                                column={col}
-                                                                row={row}
-                                                                onDownload={handleDownloadSoporte}
-                                                                value={row[col.key]}
-                                                                aviso={col.isDate ? aviso : null}
-                                                            />
-                                                        </td>
-                                                    ))}
-                                                    <td style={{ textAlign: 'center' }}>
-                                                        <ToggleSwitch
-                                                            active={row.estado === 'Pago'}
-                                                            onToggle={() => handleToggle(row)}
-                                                            disabled={togglingId === row.id}
-                                                        />
-                                                    </td>
-                                                    <td style={{ textAlign: 'center' }}>
-                                                        <div className="flex items-center justify-center gap-2">
-                                                            <button type="button" onClick={() => handleOpenModal(row)} title="Editar" aria-label={`Editar la cuota ${row.externalId}`} className="p-1.5 rounded-lg hover:bg-blue-50 transition-colors">
-                                                                <Edit className="h-4 w-4 text-blue-500" />
-                                                            </button>
-                                                            <button type="button" onClick={() => handleDelete(row)} disabled={deletingId === row.id} title="Eliminar" aria-label={`Eliminar la cuota ${row.externalId}`} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors disabled:opacity-40">
-                                                                <Trash2 className="h-4 w-4 text-red-500" />
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            {/* Pagination and Total counter */}
-                            <div className="flex flex-col sm:flex-row justify-between items-center text-xs text-gray-500 px-4 py-2 border-t border-ui-border bg-gray-50/30 gap-2">
-                                <p>
-                                    {hasActiveFilters
-                                        ? (<>Mostrando <strong>{filteredPayments.length}</strong> de <strong>{payments.length}</strong> registros filtrados</>)
-                                        : (<>Total: <strong>{payments.length}</strong> registros</>)
-                                    }
-                                </p>
-                                {totalPages > 1 && (
-                                    <div className="flex items-center gap-2">
-                                        <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>
-                                            <ChevronLeft className="h-3.5 w-3.5" />
-                                        </Button>
-                                        <span className="font-medium">
-                                            Página{' '}
-                                            <span className="font-bold text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded-md">
-                                                {currentPage}
-                                            </span>
-                                            {' '}/ {totalPages}
-                                        </span>
-                                        <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
-                                            <ChevronRight className="h-3.5 w-3.5" />
-                                        </Button>
-                                    </div>
-                                )}
-                            </div>
-                        </Card>
-                    </>
-                )}
-            </div>
 
             {/* Modals */}
             <SaldoAFavorModal

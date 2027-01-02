@@ -11,7 +11,7 @@ import { Button } from '../../components/ui/Button';
 import { exportToExcel } from '../../utils/excelUtils';
 import { pesos } from '../../utils/pesos';
 import MultiSelect from '../../components/ui/MultiSelect';
-import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 
 /**
  * Matriz de control de cuotas: préstamos en las filas, meses en las columnas.
@@ -131,6 +131,10 @@ function Tarjeta({ icon: Icon, titulo, valor, nota, acento = 'emerald', alerta =
     );
 }
 
+const CREDITOS_INICIAL = ['vigentes'];
+const OPCIONES_CREDITOS = [{ value: 'vigentes', label: 'Vigentes' }, { value: 'pagados', label: 'Ya pagados' }];
+const OPCIONES_CUOTAS = [{ value: 'descubierto', label: 'Con cuotas vencidas sin pagar' }, { value: 'alDia', label: 'Al día' }];
+
 /** `mio` la acota al socio autenticado — ver el comentario de SavingsMatrixPage. */
 export default function LoansMatrixPage({ mio = false }) {
     const base = mio ? '/admin/my' : '/admin';
@@ -147,9 +151,11 @@ export default function LoansMatrixPage({ mio = false }) {
     const [aniosIniciales, setAniosIniciales] = useState(null);
     const [modo, setModo] = useState('pagado');       // 'pagado' | 'programado'
     const [busqueda, setBusqueda] = useState('');
-    const [mesFoco, setMesFoco] = useState(null);
-    const [soloMora, setSoloMora] = useState(false);
-    const [soloVigentes, setSoloVigentes] = useState(true);
+    // Filtros de selección múltiple (2 ene 2027). Vacío = sin filtro. Arranca en «Vigentes»: un crédito ya pagado no
+    // ensucia el control del año en curso.
+    const [mesesFoco, setMesesFoco] = useState([]);
+    const [fCuotas, setFCuotas] = useState([]);
+    const [fCreditos, setFCreditos] = useState(CREDITOS_INICIAL);
     const [orden, setOrden] = useState({ campo: 'socio', dir: 'asc' });
     const [cruz, setCruz] = useState({ fila: null, col: null });
 
@@ -180,15 +186,15 @@ export default function LoansMatrixPage({ mio = false }) {
     const cambiarAnios = (nuevo) => { const lista = [...nuevo].map(Number).sort((a, b) => a - b); setAniosSel(lista); cargar(lista); };
 
     const lim = datos?.mesLimite ?? 12;
+    const hayFoco = mesesFoco.length > 0;
+    const textoMeses = mesesFoco.map((m) => MESES_LARGOS[m - 1]).join(', ');
 
     const filas = useMemo(() => {
         if (!datos) return [];
         const q = busqueda.trim().toLowerCase();
         let f = datos.data.filter((p) => {
             if (q && !`${p.socio} ${p.cedula} ${p.idVm}`.toLowerCase().includes(q)) return false;
-            // Un crédito ya cancelado no ensucia el control del año en curso,
-            // pero sigue disponible quitando el filtro.
-            if (soloVigentes && p.saldoVigente <= 0) return false;
+            if (fCreditos.length && !fCreditos.includes(p.saldoVigente > 0 ? 'vigentes' : 'pagados')) return false;
             return true;
         });
 
@@ -196,10 +202,11 @@ export default function LoansMatrixPage({ mio = false }) {
             const c = p.meses[m - 1];
             return c.n > 0 && c.pagadas + c.prepago < c.n && m <= lim;
         };
-        if (soloMora) {
-            f = f.filter((p) => (mesFoco ? enDescubierto(p, mesFoco) : p.meses.some((_, i) => enDescubierto(p, i + 1))));
+        if (fCuotas.length) {
+            const debe = (p) => (hayFoco ? mesesFoco.some((m) => enDescubierto(p, m)) : p.meses.some((_, i) => enDescubierto(p, i + 1)));
+            f = f.filter((p) => fCuotas.includes(debe(p) ? 'descubierto' : 'alDia'));
         }
-        if (mesFoco) f = f.filter((p) => p.meses[mesFoco - 1].n > 0);
+        if (hayFoco) f = f.filter((p) => mesesFoco.some((m) => p.meses[m - 1].n > 0));
 
         const valor = (p) => {
             if (orden.campo === 'socio') return p.socio.toLowerCase();
@@ -213,7 +220,7 @@ export default function LoansMatrixPage({ mio = false }) {
             const cmp = typeof va === 'string' ? va.localeCompare(vb, 'es') : va - vb;
             return orden.dir === 'asc' ? cmp : -cmp;
         });
-    }, [datos, busqueda, soloMora, soloVigentes, mesFoco, orden, modo, lim]);
+    }, [datos, busqueda, fCuotas, fCreditos, mesesFoco, hayFoco, orden, modo, lim]);
 
     const resumen = useMemo(() => {
         if (!datos) return null;
@@ -224,9 +231,9 @@ export default function LoansMatrixPage({ mio = false }) {
         const intereses = filas.reduce((s, p) => s + p.interesTotal, 0);
         const programadoTotal = filas.reduce((s, p) => s + p.programadoTotal, 0);
 
-        // Con un mes elegido, las cifras por casilla (cumplimiento, descubierto, por cobrar) miran sólo
-        // ese mes: antes el selector reducía las filas pero estas tarjetas seguían sumando el año entero.
-        const enFoco = (i) => !mesFoco || i + 1 === mesFoco;
+        // Con meses marcados, las cifras por casilla (cumplimiento, descubierto, por cobrar) miran sólo
+        // esos meses: antes el selector reducía las filas pero estas tarjetas seguían sumando el año entero.
+        const enFoco = (i) => !hayFoco || mesesFoco.includes(i + 1);
         let exigibles = 0; let cubiertas = 0; let descubiertas = 0; let conAbono = 0;
         for (const p of filas) {
             p.meses.forEach((c, i) => {
@@ -251,8 +258,8 @@ export default function LoansMatrixPage({ mio = false }) {
 
         // Lo que movió EL MES elegido: sin esto la tarjeta seguía mostrando el
         // total del año y el selector parecía inerte.
-        const totalMes = mesFoco ? filas.reduce((s, p) => s + p.meses[mesFoco - 1][modo], 0) : null;
-        const mesRef = mesFoco || lim;
+        const totalMes = hayFoco ? filas.reduce((s, p) => s + mesesFoco.reduce((t, m) => t + p.meses[m - 1][modo], 0), 0) : null;
+        const mesRef = hayFoco ? Math.max(...mesesFoco) : lim;
         const delMes = mesRef >= 1 ? filas.reduce((s, p) => s + p.meses[mesRef - 1][modo], 0) : 0;
         const previo = mesRef >= 2 ? filas.reduce((s, p) => s + p.meses[mesRef - 2][modo], 0) : 0;
 
@@ -265,11 +272,11 @@ export default function LoansMatrixPage({ mio = false }) {
             // Con todos los años a la vista, la suma de las cuotas tiene que ser
             // el capital prestado más los intereses pactados. Es el cuadre
             // equivalente al de la matriz de ahorros.
-            cuadra: !mesFoco && anio === 'todos' && modo === 'programado'
+            cuadra: !hayFoco && anio === 'todos' && modo === 'programado'
                 && Math.abs(programado - programadoTotal) < 1
                 && Math.abs(programadoTotal - (prestado + intereses)) < filas.length + 1,
         };
-    }, [datos, filas, modo, mesFoco, anio, lim]);
+    }, [datos, filas, modo, mesesFoco, hayFoco, anio, lim]);
 
     const ordenar = (campo) => setOrden((o) => ({ campo, dir: o.campo === campo && o.dir === 'asc' ? 'desc' : 'asc' }));
 
@@ -277,22 +284,22 @@ export default function LoansMatrixPage({ mio = false }) {
     const filtrosActivos = useMemo(() => {
         const l = [];
         if (busqueda.trim()) l.push({ etiqueta: `Búsqueda: "${busqueda.trim()}"`, quitar: () => setBusqueda('') });
-        if (mesFoco) l.push({ etiqueta: MESES_LARGOS[mesFoco - 1], quitar: () => setMesFoco(null) });
-        if (soloMora) l.push({ etiqueta: 'Solo en descubierto', quitar: () => setSoloMora(false) });
-        if (soloVigentes) l.push({ etiqueta: 'Solo créditos vigentes', quitar: () => setSoloVigentes(false) });
+        for (const m of mesesFoco) l.push({ etiqueta: MESES_LARGOS[m - 1], quitar: () => setMesesFoco((a) => a.filter((x) => x !== m)) });
+        for (const o of OPCIONES_CUOTAS) if (fCuotas.includes(o.value)) l.push({ etiqueta: o.label, quitar: () => setFCuotas((a) => a.filter((x) => x !== o.value)) });
+        for (const o of OPCIONES_CREDITOS) if (fCreditos.includes(o.value)) l.push({ etiqueta: `Créditos: ${o.label.toLowerCase()}`, quitar: () => setFCreditos((a) => a.filter((x) => x !== o.value)) });
         return l;
-    }, [busqueda, mesFoco, soloMora, soloVigentes]);
+    }, [busqueda, mesesFoco, fCuotas, fCreditos]);
 
     const mismaLista = (a, b) => (a || []).length === (b || []).length && (a || []).every((v, i) => Number(v) === Number(b[i]));
     const aniosPorDefecto = aniosIniciales === null || aniosSel === null || mismaLista([...aniosSel].map(Number).sort((a, b) => a - b), aniosIniciales);
-    // «Solo créditos vigentes» viene puesto de fábrica: es el estado inicial, así que cuenta como filtro
+    // «Créditos: vigentes» viene puesto de fábrica: es el estado inicial, así que cuenta como filtro
     // activo (y «Limpiar» actúa) cuando alguien lo QUITA, igual que el año cuando difiere del de por defecto.
-    const nFiltros = contarFiltros(busqueda, mesFoco, soloMora, !soloVigentes, !aniosPorDefecto);
+    const nFiltros = contarFiltros(busqueda, mesesFoco, fCuotas, fCreditos.join() !== CREDITOS_INICIAL.join(), !aniosPorDefecto);
 
-    // «Limpiar»: todo a como abrió la pantalla — sin búsqueda, sin mes, sin «descubierto», con «Solo créditos
+    // «Limpiar»: todo a como abrió la pantalla — sin búsqueda, sin mes, sin estado de cuotas, con «Créditos:
     // vigentes» y con los años iniciales (se vuelve a pedir la matriz si habían cambiado).
     const limpiarFiltros = () => {
-        setBusqueda(''); setMesFoco(null); setSoloMora(false); setSoloVigentes(true);
+        setBusqueda(''); setMesesFoco([]); setFCuotas([]); setFCreditos(CREDITOS_INICIAL);
         if (!aniosPorDefecto && aniosIniciales) { setAniosSel(aniosIniciales); cargar(aniosIniciales); }
     };
 
@@ -388,46 +395,29 @@ export default function LoansMatrixPage({ mio = false }) {
                 {/* Selección múltiple: se marcan los años que se quieran (2026 + 2028, por ejemplo); vacío = todos. */}
                 <MultiSelect label="Año" selected={aniosSel ?? []} onChange={cambiarAnios}
                     options={(datos?.anios || []).map((a) => ({ value: a, label: String(a) }))} />
-                <FiltroSelect
-                    label="Mes"
-                    value={mesFoco ?? ''}
-                    onChange={(v) => setMesFoco(v ? Number(v) : null)}
-                    todos="Todos los meses"
-                    options={MESES_LARGOS.map((m, i) => ({ value: i + 1, label: m }))}
-                />
-                <FiltroSelect
-                    label="Créditos"
-                    value={soloVigentes ? 'vigentes' : ''}
-                    onChange={(v) => setSoloVigentes(v === 'vigentes')}
-                    todos="Todos"
-                    options={[{ value: 'vigentes', label: 'Solo vigentes' }]}
-                />
-                <FiltroSelect
-                    label="Cuotas"
-                    value={soloMora ? 'descubierto' : ''}
-                    onChange={(v) => setSoloMora(v === 'descubierto')}
-                    todos="Todas"
-                    options={[{ value: 'descubierto', label: 'Solo en descubierto' }]}
-                />
+                <MultiSelect label="Mes" selected={mesesFoco} onChange={(v) => setMesesFoco([...v].map(Number).sort((x, y) => x - y))}
+                    options={MESES_LARGOS.map((m, i) => ({ value: i + 1, label: m }))} />
+                <MultiSelect label="Créditos" selected={fCreditos} onChange={setFCreditos} options={OPCIONES_CREDITOS} />
+                <MultiSelect label="Cuotas" singularTodos="Todas" selected={fCuotas} onChange={setFCuotas} options={OPCIONES_CUOTAS} />
             </BarraFiltros>
 
             {resumen && (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
                     <Tarjeta
                         icon={Wallet}
-                        titulo={mesFoco
-                            ? `${modo === 'programado' ? 'Programado' : 'Recaudo'} de ${MESES_LARGOS[mesFoco - 1]}`
+                        titulo={hayFoco
+                            ? `${modo === 'programado' ? 'Programado' : 'Recaudo'} de ${textoMeses}`
                             : (anio === 'todos' ? 'Recaudo histórico' : `Recaudo ${etiquetaAnios}`)}
-                        valor={pesos(mesFoco ? resumen.totalMes : resumen.total)}
-                        nota={mesFoco
-                            ? `Solo ese mes · ${anio === 'todos' ? 'el total' : anio === 'varios' ? `los años ${etiquetaAnios}` : `el año ${anio}`} suma ${pesos(resumen.total)}`
+                        valor={pesos(hayFoco ? resumen.totalMes : resumen.total)}
+                        nota={hayFoco
+                            ? `Solo esos meses · ${anio === 'todos' ? 'el total' : anio === 'varios' ? `los años ${etiquetaAnios}` : `el año ${anio}`} suma ${pesos(resumen.total)}`
                             : modo === 'programado' ? 'Lo que dicta el cronograma' : (mio ? 'Lo que has pagado' : 'Lo que los socios pagaron')}
                     />
                     <Tarjeta
                         icon={CalendarCheck}
                         titulo="Cumplimiento"
                         valor={`${resumen.cumplimiento.toFixed(1)}%`}
-                        nota={`${resumen.cubiertas} de ${resumen.exigibles} cuotas vencidas${mesFoco ? ` de ${MESES_LARGOS[mesFoco - 1]}` : ''} están cubiertas`}
+                        nota={`${resumen.cubiertas} de ${resumen.exigibles} cuotas vencidas${hayFoco ? ` de ${textoMeses}` : ''} están cubiertas`}
                         acento={resumen.cumplimiento >= 95 ? 'emerald' : 'amber'}
                     />
                     <Tarjeta
@@ -435,18 +425,18 @@ export default function LoansMatrixPage({ mio = false }) {
                         titulo="Cuotas en descubierto"
                         valor={resumen.descubiertas.toLocaleString('es-CO')}
                         nota={resumen.descubiertas > 0
-                            ? `Vencidas y sin pagar${mesFoco ? ` en ${MESES_LARGOS[mesFoco - 1]}` : ''}`
-                            : `Ninguna cuota vencida sin pagar${mesFoco ? ` en ${MESES_LARGOS[mesFoco - 1]}` : ''}`}
+                            ? `Vencidas y sin pagar${hayFoco ? ` en ${textoMeses}` : ''}`
+                            : `Ninguna cuota vencida sin pagar${hayFoco ? ` en ${textoMeses}` : ''}`}
                         acento={resumen.descubiertas > 0 ? 'rose' : 'emerald'}
                         alerta={resumen.descubiertas > 0}
                     />
                     <Tarjeta
                         icon={Clock}
-                        titulo={mesFoco ? `Por cobrar de ${MESES_LARGOS[mesFoco - 1]}` : 'Por cobrar en el período'}
+                        titulo={hayFoco ? `Por cobrar de ${textoMeses}` : 'Por cobrar en el período'}
                         valor={pesos(resumen.porCobrar)}
                         nota={resumen.proxima
                             ? `La próxima vence en ${MESES_LARGOS[resumen.proxima - 1]}`
-                            : mesFoco ? 'Ese mes ya venció' : 'No quedan cuotas por vencer este año'}
+                            : hayFoco ? 'Esos meses ya vencieron' : 'No quedan cuotas por vencer este año'}
                         acento="sky"
                     />
                     <Tarjeta
@@ -562,7 +552,7 @@ export default function LoansMatrixPage({ mio = false }) {
                         mostrar: si cada uno está al día. */}
                     <div className="sm:hidden">
                         <div className="sticky top-0 z-10 border-b border-ui-border bg-white/95 px-3 pb-1.5 pt-2 backdrop-blur">
-                            <CabeceraTira mesFoco={mesFoco} />
+                            <CabeceraTira mesesFoco={mesesFoco} />
                         </div>
                         <div className="space-y-2 p-3">
                             {filas.map((p2) => (
@@ -572,7 +562,7 @@ export default function LoansMatrixPage({ mio = false }) {
                                     subtitulo={`${p2.idVm} · ${pesos(p2.valorPrestado)} · ${p2.pagadasTotal}/${p2.cuotasTotal} cuotas`}
                                     cifra={pesos(p2.saldoVigente)}
                                     cifraEtiqueta="saldo"
-                                    mesFoco={mesFoco}
+                                    mesesFoco={mesesFoco}
                                     celdas={p2.meses.map((c, i) => {
                                         const est = estadoCelda(c, i + 1, lim);
                                         // Igual que en ahorros: en 26px manda el estado, no el importe.
@@ -618,9 +608,9 @@ export default function LoansMatrixPage({ mio = false }) {
                                                 'sticky top-0 z-20 min-w-[96px] cursor-pointer border-b border-ui-border px-2 py-3 text-center text-[11px] font-semibold uppercase tracking-wider transition-colors',
                                                 // El mes elegido es el sujeto de la pantalla; sin marcarlo,
                                                 // el selector no parecía hacer nada.
-                                                mesFoco === i + 1 ? 'bg-brand-gold text-brand-dark ring-2 ring-inset ring-brand-gold'
+                                                mesesFoco.includes(i + 1) ? 'bg-brand-gold text-brand-dark ring-2 ring-inset ring-brand-gold'
                                                     : cruz.col === i ? 'bg-brand-primary text-white' : 'bg-brand-dark text-white/90',
-                                                mesFoco && mesFoco !== i + 1 && 'opacity-40',
+                                                hayFoco && !mesesFoco.includes(i + 1) && 'opacity-40',
                                                 i + 1 > lim && 'opacity-60',
                                             )}
                                         >
@@ -688,7 +678,7 @@ export default function LoansMatrixPage({ mio = false }) {
                                                         className={cn(
                                                             'border-b border-r p-0 text-center transition-[filter]',
                                                             enCruz && 'brightness-105',
-                                                            mesFoco && mesFoco !== i + 1 && 'opacity-30',
+                                                            hayFoco && !mesesFoco.includes(i + 1) && 'opacity-30',
                                                         )}
                                                     >
                                                         <span className={`m-[3px] flex h-8 items-center justify-center rounded-md border font-mono text-[12px] font-semibold tabular-nums transition-colors duration-500 ${ESTILOS[est]} ${esProxima ? 'ring-2 ring-brand-primary ring-offset-1' : ''}`}>
@@ -749,7 +739,7 @@ export default function LoansMatrixPage({ mio = false }) {
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.prestado)}</span> de capital prestado más
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.intereses)}</span> de intereses pactados.
                         </p>
-                    ) : anio === 'todos' && modo === 'programado' && !mesFoco ? (
+                    ) : anio === 'todos' && modo === 'programado' && !hayFoco ? (
                         <p>
                             Las cuotas suman
                             <span className="font-mono font-semibold tabular-nums"> {pesos(resumen.programado)}</span>, frente a
@@ -759,9 +749,9 @@ export default function LoansMatrixPage({ mio = false }) {
                         </p>
                     ) : (
                         <p>
-                            Estás viendo {mesFoco ? `${MESES_LARGOS[mesFoco - 1]} de ` : ''}{anio === 'todos' ? 'todos los años' : anio === 'varios' ? `los años ${etiquetaAnios}` : `el año ${anio}`} en cifra
+                            Estás viendo {hayFoco ? `${textoMeses} de ` : ''}{anio === 'todos' ? 'todos los años' : anio === 'varios' ? `los años ${etiquetaAnios}` : `el año ${anio}`} en cifra
                             {modo === 'pagado' ? ' pagada' : ' programada'}. Elige
-                            {' '}<strong className="font-semibold">«Todos los años» + «Programado»</strong>{mesFoco ? ' sin mes elegido' : ''} para comprobar que las cuotas
+                            {' '}<strong className="font-semibold">«Todos los años» + «Programado»</strong>{hayFoco ? ' sin mes elegido' : ''} para comprobar que las cuotas
                             suman el capital prestado más los intereses.
                         </p>
                     )}

@@ -1,7 +1,8 @@
+import MultiSelect from '../../components/ui/MultiSelect';
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../config/api';
 import { useConfirmar } from '../../context/UiContext';
-import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 import {
     Lightbulb, Plus, Heart, ChevronDown, ChevronUp, Filter,
     Clock, CheckCircle, XCircle, Eye, Trash2, MessageSquare, Rocket,
@@ -386,8 +387,8 @@ const PropuestasPage = () => {
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
     const [search, setSearch] = useState('');
-    const [filtroCategoria, setFiltroCategoria] = useState('Todas');
-    const [filtroEstado, setFiltroEstado] = useState('todas');
+    const [filtroCategoria, setFiltroCategoria] = useState([]);
+    const [filtroEstado, setFiltroEstado] = useState([]);
     const [orden, setOrden] = useState('votos');
     const [expandedId, setExpandedId] = useState(null);
     const [editingPropuesta, setEditingPropuesta] = useState(null);
@@ -433,8 +434,6 @@ const PropuestasPage = () => {
         setLoading(true);
         try {
             const params = new URLSearchParams({ orden });
-            if (filtroEstado && filtroEstado !== 'todas') params.set('estado', filtroEstado);
-            if (filtroCategoria && filtroCategoria !== 'Todas') params.set('categoria', filtroCategoria);
             const res = await api.get(`/admin/propuestas?${params.toString()}`);
             if (res.data.ok) setPropuestas(res.data.data);
         } catch (err) {
@@ -442,7 +441,7 @@ const PropuestasPage = () => {
         } finally {
             setLoading(false);
         }
-    }, [filtroEstado, filtroCategoria, orden]);
+    }, [orden]);
 
     useEffect(() => { fetchPropuestas(); }, [fetchPropuestas]);
 
@@ -497,8 +496,10 @@ const PropuestasPage = () => {
         setEditingPropuesta(null);
     };
 
-    // Filtro local por búsqueda
+    // Categoría, estado (selección múltiple) y búsqueda se aplican aquí: el servidor solo ordena.
     const filtradas = propuestas.filter(p => {
+        if (filtroCategoria.length && !filtroCategoria.includes(p.categoria)) return false;
+        if (filtroEstado.length && !filtroEstado.includes(p.estado)) return false;
         if (!search.trim()) return true;
         const q = search.toLowerCase();
         return p.titulo.toLowerCase().includes(q) || p.descripcion.toLowerCase().includes(q) || p.autorNombre.toLowerCase().includes(q);
@@ -513,18 +514,16 @@ const PropuestasPage = () => {
         votos: filtradas.reduce((s, p) => s + (p.votos || 0), 0),
     };
 
-    // El orden no quita propuestas, pero es un ajuste del módulo: «Limpiar» también lo devuelve a «Más votadas».
+    // El orden no quita propuestas: no es un filtro y «Limpiar» no lo toca.
     const filtrosActivos = contarFiltros(
         search,
-        filtroCategoria === 'Todas' ? '' : filtroCategoria,
-        filtroEstado === 'todas' ? '' : filtroEstado,
-        orden === 'votos' ? '' : orden,
+        filtroCategoria,
+        filtroEstado,
     );
     const limpiar = () => {
         setSearch('');
-        setFiltroCategoria('Todas');
-        setFiltroEstado('todas');
-        setOrden('votos');
+        setFiltroCategoria([]);
+        setFiltroEstado([]);
     };
 
     if (checkingAccess) {
@@ -587,31 +586,22 @@ const PropuestasPage = () => {
             </div>
 
             {/* ── FILTROS ── arriba de las cifras: las cifras cuentan lo que dejan pasar. */}
-            <BarraFiltros activos={filtrosActivos} onLimpiar={limpiar} className="mb-5">
+            <BarraFiltros activos={filtrosActivos} onLimpiar={limpiar} className="mb-5"
+                acciones={(
+                    <div role="group" aria-label="Orden" className="flex flex-wrap rounded-lg border border-ui-border p-0.5">
+                        {[['votos', 'Más votadas'], ['reciente', 'Más recientes'], ['antiguo', 'Más antiguas']].map(([v, etiqueta]) => (
+                            <button key={v} type="button" aria-pressed={orden === v} onClick={() => setOrden(v)}
+                                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${orden === v ? 'bg-brand-primary text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+                                {etiqueta}
+                            </button>
+                        ))}
+                    </div>
+                )}>
                 <CampoBusqueda value={search} onChange={setSearch} placeholder="Buscar propuesta..." label="Buscar propuesta" />
-                <FiltroSelect
-                    label="Categoría"
-                    icon={Filter}
-                    value={filtroCategoria === 'Todas' ? '' : filtroCategoria}
-                    onChange={(v) => setFiltroCategoria(v || 'Todas')}
-                    todos="Todas"
-                    options={CATEGORIAS.filter(c => c !== 'Todas').map(c => ({ value: c, label: `${CATEGORIA_ICONS[c]} ${c}` }))}
-                />
-                <FiltroSelect
-                    label="Estado"
-                    icon={Clock}
-                    value={filtroEstado === 'todas' ? '' : filtroEstado}
-                    onChange={(v) => setFiltroEstado(v || 'todas')}
-                    options={ESTADOS_ORDER.map(e => ({ value: e, label: ESTADOS[e].label }))}
-                />
-                <FiltroSelect
-                    label="Orden"
-                    icon={TrendingUp}
-                    value={orden === 'votos' ? '' : orden}
-                    onChange={(v) => setOrden(v || 'votos')}
-                    todos="Más votadas"
-                    options={[{ value: 'reciente', label: 'Más recientes' }, { value: 'antiguo', label: 'Más antiguas' }]}
-                />
+                <MultiSelect label="Categoría" icon={Filter} singularTodos="Todas" selected={filtroCategoria} onChange={setFiltroCategoria}
+                    options={CATEGORIAS.filter(c => c !== 'Todas').map(c => ({ value: c, label: `${CATEGORIA_ICONS[c]} ${c}` }))} />
+                <MultiSelect label="Estado" icon={Clock} selected={filtroEstado} onChange={setFiltroEstado}
+                    options={ESTADOS_ORDER.map(e => ({ value: e, label: ESTADOS[e].label }))} />
             </BarraFiltros>
 
             {/* Stats strip — siguen los filtros de arriba */}
@@ -659,7 +649,7 @@ const PropuestasPage = () => {
                     </div>
 
                     {/* Vista Kanban por estado */}
-                    {filtroEstado === 'todas' && !search ? (
+                    {!filtrosActivos ? (
                         <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-4">
                             {ESTADOS_ORDER.map(estado => {
                                 const grupo = filtradas.filter(p => p.estado === estado);

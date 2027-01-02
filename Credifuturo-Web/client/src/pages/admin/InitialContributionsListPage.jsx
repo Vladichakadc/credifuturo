@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import * as XLSX from 'xlsx';
@@ -143,7 +144,7 @@ const InitialContributionsListPage = () => {
     const [filtros, setFiltros] = useState(filtrosVacios);
     const [pagina, setPagina] = useState(1);
     const [porPagina, setPorPagina] = useState(20);
-    const [verPendientes, setVerPendientes] = useState(false);
+    const submenu = useSubmenu('aportes');
     const [borrar, setBorrar] = useState(null);
     const [borrando, setBorrando] = useState(false);
 
@@ -190,7 +191,7 @@ const InitialContributionsListPage = () => {
     const alternar = (k, valor) => setFiltros((f) => ({
         ...f, [k]: f[k].includes(valor) ? f[k].filter((x) => x !== valor) : [...f[k], valor],
     }));
-    const limpiar = () => { setFiltros(filtrosVacios()); setVerPendientes(false); };
+    const limpiar = () => { setFiltros(filtrosVacios()); };
     const soloRevisar = filtros.revisar.length === TODAS_LAS_REVISIONES.length && TODAS_LAS_REVISIONES.every((k) => filtros.revisar.includes(k));
 
     const chips = useMemo(() => {
@@ -274,6 +275,8 @@ const InitialContributionsListPage = () => {
     return (
         <div className="space-y-5">
             {/* Todos los filtros en una barra, arriba: tarjetas, gráfico y tabla salen de las filas filtradas. */}
+            <SubmenuPagina sub={submenu} insignias={{ pendientes: porCobrar.length }} />
+
             <BarraFiltros
                 activos={activos}
                 onLimpiar={limpiar}
@@ -328,6 +331,7 @@ const InitialContributionsListPage = () => {
                 </div>
             )}
 
+            <PanelTema sub={submenu} id="lista" className="space-y-5">
             {/* Tarjetas: cuentan los mismos aportes que se ven; las que filtran se marcan al tocarlas. */}
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-6 2xl:grid-cols-5">
                 <KpiCard
@@ -353,7 +357,7 @@ const InitialContributionsListPage = () => {
                             : 'Todos los socios activos ya aportaron.')
                         : 'No se pudo leer el padrón de socios.'}
                     progress={cobertura?.obligados ? cobertura.pagaron / cobertura.obligados : undefined}
-                    onClick={cobertura ? () => setVerPendientes((v) => !v) : undefined} active={verPendientes}
+                    onClick={cobertura ? () => submenu.cambiar('pendientes') : undefined}
                 />
                 <KpiCard
                     className="lg:col-span-3 2xl:col-span-1"
@@ -372,74 +376,6 @@ const InitialContributionsListPage = () => {
                     onClick={() => ponerFiltro('revisar', soloRevisar ? [] : TODAS_LAS_REVISIONES)} active={soloRevisar}
                 />
             </div>
-
-            {verPendientes && cobertura && (
-                <section aria-label={`Socios activos sin aporte ${anioCobro}`} className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h3 className="font-bold text-gray-900">Aportes {anioCobro} por recibir</h3>
-                            <p className="text-xs text-gray-500">Del padrón de socios activos que ingresaron hasta {anioCobro}. No sigue los demás filtros.</p>
-                            {anioCobro >= 2026 && <p className="text-xs text-gray-500">Aporte anual: {pesos(valorDelAporte('anual', anioCobro))}. Socio nuevo: {pesos(valorDelAporte('ingreso', anioCobro))}. Este dinero es de cada socio.</p>}
-                        </div>
-                        <button type="button" onClick={() => setVerPendientes(false)} aria-label="Cerrar lista"
-                            className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-4 w-4" /></button>
-                    </div>
-                    {porCobrar.length ? (
-                        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                            {porCobrar.map((p) => (
-                                <li key={p.id} className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-sm">
-                                    <HelpCircle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block font-semibold text-gray-800">{p.nombre}</span>
-                                        <span className="block text-xs text-gray-500">{[p.concepto === 'ingreso' && p.falta != null && 'Socio nuevo', p.pagado > 0 && `Pagó ${pesos(p.pagado)}`, p.cedula && `C.C. ${p.cedula}`].filter(Boolean).join(' · ')}</span>
-                                    </span>
-                                    {p.falta > 0 && <span className="shrink-0 font-bold tabular-nums text-gray-900">{pesos(p.falta)}</span>}
-                                </li>
-                            ))}
-                        </ul>
-                    ) : (
-                        <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Todos ya aportaron.</p>
-                    )}
-                </section>
-            )}
-
-            {datosGrafico.length > 0 && (
-                <section aria-label="Aportes activos por año" className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-                    <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                            <h3 className="flex items-center gap-2 font-bold text-gray-900"><BarChart3 className="h-4 w-4 text-amber-600" aria-hidden="true" />Aportes activos por año</h3>
-                            <p className="text-xs text-gray-500">Toca un año para filtrar la tabla; los demás quedan atenuados.</p>
-                        </div>
-                    </div>
-                    <div className="h-64">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={datosGrafico} margin={{ top: 24, right: 8, left: 0, bottom: 0 }}>
-                                <CartesianGrid {...PROPS_GRILLA} />
-                                <XAxis dataKey="etiqueta" {...PROPS_EJE_X} />
-                                <YAxis {...PROPS_EJE_Y} ticks={ticks} domain={[0, tope]} tickFormatter={pesos} />
-                                <Tooltip cursor={{ fill: 'rgba(245,158,11,0.08)' }} content={({ active, payload }) => (active && payload?.length ? (
-                                    <TooltipGrafico titulo={`Año ${payload[0].payload.anio}`} filas={[
-                                        { color: AMBAR, etiqueta: 'Aportado', valor: pesos(payload[0].payload.total) },
-                                        { color: AMBAR, etiqueta: 'Socios', valor: contar(payload[0].payload.socios) },
-                                    ]} />
-                                ) : null)} />
-                                <Bar dataKey="total" barSize={24} radius={[4, 4, 0, 0]} cursor="pointer"
-                                    onClick={(d) => alternar('anios', String(d?.anio ?? d?.payload?.anio))}>
-                                    {datosGrafico.map((g) => {
-                                        const marcado = !filtros.anios.length || filtros.anios.map(String).includes(String(g.anio));
-                                        return <Cell key={g.anio} fill={AMBAR} fillOpacity={marcado ? 1 : 0.3} />;
-                                    })}
-                                    <LabelList dataKey="total" content={<EtiquetaBarraPesos cuantos={datosGrafico.length} />} />
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-                    <TablaDeDatos
-                        columnas={[{ clave: 'anio', etiqueta: 'Año' }, { clave: 'total', etiqueta: 'Aportado', alinear: 'der' }, { clave: 'socios', etiqueta: 'Socios', alinear: 'der' }, { clave: 'registros', etiqueta: 'Aportes', alinear: 'der' }]}
-                        filas={datosGrafico.map((g) => ({ anio: g.anio, total: pesos(g.total), socios: g.socios, registros: g.registros }))}
-                    />
-                </section>
-            )}
 
             {visibles.length === 0 ? (
                 <Card>
@@ -547,6 +483,81 @@ const InitialContributionsListPage = () => {
                     )}
                 </section>
             )}
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="pendientes">
+            {cobertura ? (
+                <section aria-label={`Socios activos sin aporte ${anioCobro}`} className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 className="font-bold text-gray-900">Aportes {anioCobro} por recibir</h3>
+                            <p className="text-xs text-gray-500">Del padrón de socios activos que ingresaron hasta {anioCobro}. No sigue los demás filtros.</p>
+                            {anioCobro >= 2026 && <p className="text-xs text-gray-500">Aporte anual: {pesos(valorDelAporte('anual', anioCobro))}. Socio nuevo: {pesos(valorDelAporte('ingreso', anioCobro))}. Este dinero es de cada socio.</p>}
+                        </div>
+                    </div>
+                    {porCobrar.length ? (
+                        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            {porCobrar.map((p) => (
+                                <li key={p.id} className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-sm">
+                                    <HelpCircle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block font-semibold text-gray-800">{p.nombre}</span>
+                                        <span className="block text-xs text-gray-500">{[p.concepto === 'ingreso' && p.falta != null && 'Socio nuevo', p.pagado > 0 && `Pagó ${pesos(p.pagado)}`, p.cedula && `C.C. ${p.cedula}`].filter(Boolean).join(' · ')}</span>
+                                    </span>
+                                    {p.falta > 0 && <span className="shrink-0 font-bold tabular-nums text-gray-900">{pesos(p.falta)}</span>}
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Todos ya aportaron.</p>
+                    )}
+                </section>
+            ) : (
+                <p className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600">No se pudo leer el padrón de socios.</p>
+            )}
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="anios">
+            {datosGrafico.length > 0 ? (
+                <section aria-label="Aportes activos por año" className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
+                    <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <h3 className="flex items-center gap-2 font-bold text-gray-900"><BarChart3 className="h-4 w-4 text-amber-600" aria-hidden="true" />Aportes activos por año</h3>
+                            <p className="text-xs text-gray-500">Toca un año para filtrar la tabla; los demás quedan atenuados.</p>
+                        </div>
+                    </div>
+                    <div className="h-64">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={datosGrafico} margin={{ top: 24, right: 8, left: 0, bottom: 0 }}>
+                                <CartesianGrid {...PROPS_GRILLA} />
+                                <XAxis dataKey="etiqueta" {...PROPS_EJE_X} />
+                                <YAxis {...PROPS_EJE_Y} ticks={ticks} domain={[0, tope]} tickFormatter={pesos} />
+                                <Tooltip cursor={{ fill: 'rgba(245,158,11,0.08)' }} content={({ active, payload }) => (active && payload?.length ? (
+                                    <TooltipGrafico titulo={`Año ${payload[0].payload.anio}`} filas={[
+                                        { color: AMBAR, etiqueta: 'Aportado', valor: pesos(payload[0].payload.total) },
+                                        { color: AMBAR, etiqueta: 'Socios', valor: contar(payload[0].payload.socios) },
+                                    ]} />
+                                ) : null)} />
+                                <Bar dataKey="total" barSize={24} radius={[4, 4, 0, 0]} cursor="pointer"
+                                    onClick={(d) => alternar('anios', String(d?.anio ?? d?.payload?.anio))}>
+                                    {datosGrafico.map((g) => {
+                                        const marcado = !filtros.anios.length || filtros.anios.map(String).includes(String(g.anio));
+                                        return <Cell key={g.anio} fill={AMBAR} fillOpacity={marcado ? 1 : 0.3} />;
+                                    })}
+                                    <LabelList dataKey="total" content={<EtiquetaBarraPesos cuantos={datosGrafico.length} />} />
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                    <TablaDeDatos
+                        columnas={[{ clave: 'anio', etiqueta: 'Año' }, { clave: 'total', etiqueta: 'Aportado', alinear: 'der' }, { clave: 'socios', etiqueta: 'Socios', alinear: 'der' }, { clave: 'registros', etiqueta: 'Aportes', alinear: 'der' }]}
+                        filas={datosGrafico.map((g) => ({ anio: g.anio, total: pesos(g.total), socios: g.socios, registros: g.registros }))}
+                    />
+                </section>
+            ) : (
+                <p className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600">Ningún aporte activo en lo filtrado.</p>
+            )}
+            </PanelTema>
 
             <ConfirmDialog
                 open={!!borrar}

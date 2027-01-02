@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../../config/api';
 import { RefreshCw, Wallet, Inbox, Download, TrendingUp, Hash, Calendar, Calculator, ArrowDownToLine, ArrowUpToLine, Clock, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -80,6 +81,7 @@ const CellValue = ({ column, value, row }) => {
 };
 
 const UserContributionsListPage = () => {
+    const submenu = useSubmenu('misAportes');
     const user = (() => {
         try { return JSON.parse(localStorage.getItem('user') || '{}'); }
         catch { return {}; }
@@ -188,6 +190,8 @@ const UserContributionsListPage = () => {
 
     return (
         <div className="space-y-6">
+            <SubmenuPagina sub={submenu} />
+
             {/* Filtros arriba, antes de las tarjetas: mandan sobre todo lo de abajo. */}
             <BarraFiltros
                 activos={contarFiltros(searchTerm)}
@@ -206,6 +210,7 @@ const UserContributionsListPage = () => {
                 />
             </BarraFiltros>
 
+            <PanelTema sub={submenu} id="lista">
             {/* KPI row con métricas del comportamiento de aporte */}
             {filteredData.length > 0 && (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -254,6 +259,77 @@ const UserContributionsListPage = () => {
                 </div>
             )}
 
+            {filteredData.length === 0 ? (
+                <Card><CardContent className="p-12 text-center">
+                    <Inbox className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+                    <p className="text-gray-500">{hayFiltros && data.length > 0 ? 'Ningún aporte coincide con la búsqueda.' : 'No tienes aportes iniciales registrados.'}</p>
+                    {hayFiltros && data.length > 0 && (
+                        <Button variant="ghost" size="sm" onClick={limpiar} className="mt-3">Limpiar búsqueda</Button>
+                    )}
+                </CardContent></Card>
+            ) : (() => {
+                const total = filteredData.reduce((s, r) => s + parseFloat(r.amount || 0), 0);
+                const enriched = filteredData.map(r => ({
+                    ...r,
+                    pctDelTotal: total > 0 ? (parseFloat(r.amount || 0) / total) * 100 : 0
+                }));
+                const totalPages = Math.max(1, Math.ceil(enriched.length / ITEMS_PER_PAGE));
+                const startIdx = (currentPage - 1) * ITEMS_PER_PAGE;
+                const paginated = enriched.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+                return (
+                    <Card className="overflow-hidden border border-gray-100 shadow-sm">
+                        <div className="table-container max-h-[70vh] overflow-y-auto">
+                            <table className="premium-table">
+                                <thead>
+                                    <tr className="bg-emerald-700 text-white">
+                                        {TABLE_COLUMNS.map(col => (
+                                            <th key={col.key} className="sticky top-0 z-10 bg-emerald-700" style={{ textAlign: col.align, minWidth: col.minWidth }}>{col.label}</th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {paginated.map((item, idx) => (
+                                        <tr key={item.id} className={`transition-colors duration-150 ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/70'} hover:bg-emerald-50`}>
+                                            {TABLE_COLUMNS.map(col => (
+                                                <td key={col.key} style={{ textAlign: col.align, minWidth: col.minWidth }}>
+                                                    <CellValue column={col} value={item[col.key]} row={item} />
+                                                </td>
+                                            ))}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot>
+                                    <tr className="bg-emerald-50 font-bold text-emerald-900 border-t-2 border-emerald-200">
+                                        <td className="px-3 py-2 text-[10px] uppercase tracking-widest" colSpan={4}>Total · {enriched.length} aporte(s)</td>
+                                        <td className="px-3 py-2 text-right tabular-nums">{pesos(total)}</td>
+                                        <td className="px-3 py-2 text-center text-[10px]">100%</td>
+                                        <td className="px-3 py-2" colSpan={3}></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                        {totalPages > 1 && (
+                            <div className="flex justify-between items-center gap-2 p-3 border-t border-gray-100 bg-gray-50/50">
+                                <span className="text-xs text-gray-500">Mostrando <strong className="text-emerald-700">{startIdx + 1}–{Math.min(startIdx + ITEMS_PER_PAGE, enriched.length)}</strong> de <strong>{enriched.length}</strong> aporte(s)</span>
+                                <div className="flex items-center gap-2">
+                                    <Button variant="ghost" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>
+                                        <ChevronLeft className="h-4 w-4 mr-1" /> Anterior
+                                    </Button>
+                                    <span className="text-xs text-gray-600 font-medium">
+                                        Página <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">{currentPage}</span> de {totalPages}
+                                    </span>
+                                    <Button variant="ghost" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
+                                        Siguiente <ChevronRight className="h-4 w-4 ml-1" />
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+                    </Card>
+                );
+            })()}
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="anios">
             {/* Tarjeta inteligente + Gráfico por años */}
             {filteredData.length > 0 && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -343,75 +419,10 @@ const UserContributionsListPage = () => {
                     </Card>
                 </div>
             )}
-
-            {filteredData.length === 0 ? (
-                <Card><CardContent className="p-12 text-center">
-                    <Inbox className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                    <p className="text-gray-500">{hayFiltros && data.length > 0 ? 'Ningún aporte coincide con la búsqueda.' : 'No tienes aportes iniciales registrados.'}</p>
-                    {hayFiltros && data.length > 0 && (
-                        <Button variant="ghost" size="sm" onClick={limpiar} className="mt-3">Limpiar búsqueda</Button>
-                    )}
-                </CardContent></Card>
-            ) : (() => {
-                const total = filteredData.reduce((s, r) => s + parseFloat(r.amount || 0), 0);
-                const enriched = filteredData.map(r => ({
-                    ...r,
-                    pctDelTotal: total > 0 ? (parseFloat(r.amount || 0) / total) * 100 : 0
-                }));
-                const totalPages = Math.max(1, Math.ceil(enriched.length / ITEMS_PER_PAGE));
-                const startIdx = (currentPage - 1) * ITEMS_PER_PAGE;
-                const paginated = enriched.slice(startIdx, startIdx + ITEMS_PER_PAGE);
-                return (
-                    <Card className="overflow-hidden border border-gray-100 shadow-sm">
-                        <div className="table-container max-h-[70vh] overflow-y-auto">
-                            <table className="premium-table">
-                                <thead>
-                                    <tr className="bg-emerald-700 text-white">
-                                        {TABLE_COLUMNS.map(col => (
-                                            <th key={col.key} className="sticky top-0 z-10 bg-emerald-700" style={{ textAlign: col.align, minWidth: col.minWidth }}>{col.label}</th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {paginated.map((item, idx) => (
-                                        <tr key={item.id} className={`transition-colors duration-150 ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/70'} hover:bg-emerald-50`}>
-                                            {TABLE_COLUMNS.map(col => (
-                                                <td key={col.key} style={{ textAlign: col.align, minWidth: col.minWidth }}>
-                                                    <CellValue column={col} value={item[col.key]} row={item} />
-                                                </td>
-                                            ))}
-                                        </tr>
-                                    ))}
-                                </tbody>
-                                <tfoot>
-                                    <tr className="bg-emerald-50 font-bold text-emerald-900 border-t-2 border-emerald-200">
-                                        <td className="px-3 py-2 text-[10px] uppercase tracking-widest" colSpan={4}>Total · {enriched.length} aporte(s)</td>
-                                        <td className="px-3 py-2 text-right tabular-nums">{pesos(total)}</td>
-                                        <td className="px-3 py-2 text-center text-[10px]">100%</td>
-                                        <td className="px-3 py-2" colSpan={3}></td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
-                        {totalPages > 1 && (
-                            <div className="flex justify-between items-center gap-2 p-3 border-t border-gray-100 bg-gray-50/50">
-                                <span className="text-xs text-gray-500">Mostrando <strong className="text-emerald-700">{startIdx + 1}–{Math.min(startIdx + ITEMS_PER_PAGE, enriched.length)}</strong> de <strong>{enriched.length}</strong> aporte(s)</span>
-                                <div className="flex items-center gap-2">
-                                    <Button variant="ghost" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>
-                                        <ChevronLeft className="h-4 w-4 mr-1" /> Anterior
-                                    </Button>
-                                    <span className="text-xs text-gray-600 font-medium">
-                                        Página <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">{currentPage}</span> de {totalPages}
-                                    </span>
-                                    <Button variant="ghost" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
-                                        Siguiente <ChevronRight className="h-4 w-4 ml-1" />
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-                    </Card>
-                );
-            })()}
+            {filteredData.length === 0 && (
+                <p className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-600">No hay aportes para mostrar.</p>
+            )}
+            </PanelTema>
         </div>
     );
 };

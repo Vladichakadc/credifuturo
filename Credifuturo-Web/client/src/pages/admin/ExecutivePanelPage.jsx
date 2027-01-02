@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../config/api';
@@ -222,6 +223,7 @@ const ExecutivePanelPage = () => {
     // Mismo click-through que las StatCard del Panel Principal: navega a la lista
     // filtrada correspondiente en vez de quedarse solo como dato de consulta.
     // Todos los destinos son rutas /admin/* — un socio no tiene acceso a ellas.
+    const submenu = useSubmenu('panelEjecutivo');
     const goTo = (path, params = {}) => {
         const queryParams = new URLSearchParams(params);
         const qs = queryParams.toString();
@@ -581,13 +583,16 @@ const ExecutivePanelPage = () => {
                     <div className="mt-1"><GlosarioFondo /></div>
                 </div>
                 <button
-                    onClick={() => window.print()}
+                    onClick={() => submenu.conTodo(() => window.print())}
                     className="print:hidden inline-flex items-center gap-2 bg-brand-primary hover:bg-brand-dark text-white text-xs font-bold px-4 py-2.5 rounded-lg transition-colors min-h-[44px]"
                 >
                     <Printer className="h-4 w-4" /> {isAdmin ? 'Informe ejecutivo' : 'Descargar / imprimir'}
                 </button>
             </div>
 
+            <SubmenuPagina sub={submenu} />
+
+            <PanelTema sub={submenu} id="resumen" className="space-y-5">
             {/* ── Veredicto del fondo ──────────────────────────────────────────
                  Traído del Panel Principal. Es la única pieza que responde en UNA
                  frase la pregunta con la que llega el socio: "¿está bien mi fondo?".
@@ -647,13 +652,6 @@ const ExecutivePanelPage = () => {
                  en null estas tarjetas afirmarían "Patrimonio $0" y
                  "Apalancamiento 0% · Capacidad ociosa" como si fueran cifras
                  reales — un diagnóstico falso sobre un dato que no cargó. ── */}
-            {detalleTarjeta && (
-                <DetalleTarjetaModal
-                    tarjeta={detalleTarjeta.clave} titulo={detalleTarjeta.titulo} subtitulo={detalleTarjeta.subtitulo} icono={detalleTarjeta.icono}
-                    status="Todos"
-                    onVerLista={() => { const d = detalleTarjeta; setDetalleTarjeta(null); goTo(d.path, d.params); }}
-                    onClose={() => setDetalleTarjeta(null)} />
-            )}
 
             {stats && esVisible('ejecutivo.heroKpis') && (
                 <div id="ejecutivo.heroKpis" className="grid gap-3 grid-cols-2 lg:grid-cols-5">
@@ -723,6 +721,19 @@ const ExecutivePanelPage = () => {
                 </div>
             )}
 
+            {/* ── Acciones Pendientes: para quien ejerce control sobre el fondo.
+                 Se abre a la JUNTA completa (`esJunta`), no solo al gerente: los dos
+                 miembros sin rol admin votan las solicitudes de préstamo, así que
+                 ocultarles la cola los dejaba sin ver aquello sobre lo que deben
+                 decidir. Cada tarjeta decide aparte si es de Junta o solo de admin.
+                 Un socio raso no gestiona nada aquí, así que no ve la sección. ── */}
+            {esJunta && <AccionesPendientes pending={pending} isAdmin={isAdmin} />}
+
+            {/* Lo que pide atención va en el resumen, junto al veredicto. */}
+            <CentroDeAlertas exec={exec} />
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="detalle" className="space-y-5">
             {/* ── Detalle operativo/completo del fondo (siempre desplegado) ── */}
             {stats && (
                 <div className="space-y-3">
@@ -876,15 +887,9 @@ const ExecutivePanelPage = () => {
                     </Collapsible>
                 </div>
             )}
+            </PanelTema>
 
-            {/* ── Acciones Pendientes: para quien ejerce control sobre el fondo.
-                 Se abre a la JUNTA completa (`esJunta`), no solo al gerente: los dos
-                 miembros sin rol admin votan las solicitudes de préstamo, así que
-                 ocultarles la cola los dejaba sin ver aquello sobre lo que deben
-                 decidir. Cada tarjeta decide aparte si es de Junta o solo de admin.
-                 Un socio raso no gestiona nada aquí, así que no ve la sección. ── */}
-            {esJunta && <AccionesPendientes pending={pending} isAdmin={isAdmin} />}
-
+            <PanelTema sub={submenu} id="evolucion" className="space-y-5">
             {/* ── Evolución Patrimonial: tendencia mensual real (acumulado de ahorro
                  neto, mesAbonado/anioAbonado), no solo totales estáticos por año. ── */}
             {evolucionSerie.length > 1 && (
@@ -942,6 +947,78 @@ const ExecutivePanelPage = () => {
                 </div>
             )}
 
+            {/* ── Resultados del año, indicador por indicador ───────────────────
+                 Reemplaza a MiniYearBars (tres barras sin contexto) por las mismas
+                 tarjetas del Panel Principal: cada una trae la cifra acumulada, el
+                 veredicto contra el RITMO del año anterior con la base declarada en
+                 pantalla, la barra de avance y la tabla de valores en texto. Es la
+                 pieza mejor preparada para un lector no financiero.
+                 Visible solo si el comité lo habilita en admin → Cambios. ── */}
+            {ind && esVisible('ejecutivo.resultadosAnio') && (
+                <div id="ejecutivo.resultadosAnio" className="space-y-3">
+                    <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
+                        <BarChart3 className="h-4 w-4 text-brand-primary" />
+                        Resultados del año
+                        <span className="text-[11px] font-semibold text-gray-400">
+                            {ind.nombreMesCorte
+                                ? `cada indicador frente al ritmo de ${ind.baselineAnio}, al ${ind.nombreMesCorte}`
+                                : `cada indicador frente a ${ind.baselineAnio}`}
+                        </span>
+                    </h2>
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        <YearProgressCard
+                            title="Ahorro de los Socios"
+                            subtitle="Ahorro mensual + aportes iniciales, por año"
+                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
+                            totalPrev={ind.ahorroPrevTotal} actual={ind.ahorroActualTotal}
+                            fraccionAnio={ind.fraccionAnio} nota={ind.ahorroComposicionNota}
+                        />
+                        <YearProgressCard
+                            title="Préstamos Entregados"
+                            subtitle="Dinero colocado en créditos a los socios"
+                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
+                            totalPrev={ind.baselinePrestamos} actual={ind.colocacionActualYtd}
+                            fraccionAnio={ind.fraccionAnio}
+                        />
+                        {/* El patrimonio es un SALDO a una fecha, no un acumulado del
+                            período: se compara contra el cierre anterior, sin "ritmo". */}
+                        <YearProgressCard
+                            title="Patrimonio del Fondo"
+                            subtitle="Ahorros y aportes de los socios, hoy"
+                            tipo="saldo"
+                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
+                            totalPrev={ind.baselinePatrimonio} actual={ind.patrimonioHoy}
+                            fraccionAnio={ind.fraccionAnio}
+                        />
+                        <YearProgressCard
+                            title="Ganancias por Intereses"
+                            subtitle="Lo que pagan los socios por sus préstamos"
+                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
+                            totalPrev={ind.baselineIntereses} actual={ind.interesesActualYtd}
+                            fraccionAnio={ind.fraccionAnio}
+                        />
+                        <YearProgressCard
+                            title={`Rendimiento Cuenta NU ${anioActual}`}
+                            subtitle="Interés que genera el dinero guardado en NU"
+                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
+                            totalPrev={ind.baselineNU} actual={stats?.rentabilidadCajaNU || 0}
+                            fraccionAnio={ind.fraccionAnio}
+                        />
+                        {/* Mora: tono rojo y masEsMejor=false — aquí crecer es mala señal. */}
+                        <YearProgressCard
+                            title="Cobros por Pagos Tardíos"
+                            subtitle="Recargo aplicado a socios con cuotas vencidas"
+                            tono="rojo" masEsMejor={false}
+                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
+                            totalPrev={ind.baselineMora} actual={ind.moraActualYtd}
+                            fraccionAnio={ind.fraccionAnio}
+                        />
+                    </div>
+                </div>
+            )}
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="rentabilidad" className="space-y-5">
             {/* ── Rentabilidad del Fondo (promovida: responde la pregunta central del
                  comité — cuánto está ganando el fondo — justo después de las alertas,
                  en vez de quedar enterrada al final de la página) ── */}
@@ -1070,78 +1147,9 @@ const ExecutivePanelPage = () => {
                     </div>
                 );
             })()}
+            </PanelTema>
 
-            {/* ── Resultados del año, indicador por indicador ───────────────────
-                 Reemplaza a MiniYearBars (tres barras sin contexto) por las mismas
-                 tarjetas del Panel Principal: cada una trae la cifra acumulada, el
-                 veredicto contra el RITMO del año anterior con la base declarada en
-                 pantalla, la barra de avance y la tabla de valores en texto. Es la
-                 pieza mejor preparada para un lector no financiero.
-                 Visible solo si el comité lo habilita en admin → Cambios. ── */}
-            {ind && esVisible('ejecutivo.resultadosAnio') && (
-                <div id="ejecutivo.resultadosAnio" className="space-y-3">
-                    <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
-                        <BarChart3 className="h-4 w-4 text-brand-primary" />
-                        Resultados del año
-                        <span className="text-[11px] font-semibold text-gray-400">
-                            {ind.nombreMesCorte
-                                ? `cada indicador frente al ritmo de ${ind.baselineAnio}, al ${ind.nombreMesCorte}`
-                                : `cada indicador frente a ${ind.baselineAnio}`}
-                        </span>
-                    </h2>
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        <YearProgressCard
-                            title="Ahorro de los Socios"
-                            subtitle="Ahorro mensual + aportes iniciales, por año"
-                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
-                            totalPrev={ind.ahorroPrevTotal} actual={ind.ahorroActualTotal}
-                            fraccionAnio={ind.fraccionAnio} nota={ind.ahorroComposicionNota}
-                        />
-                        <YearProgressCard
-                            title="Préstamos Entregados"
-                            subtitle="Dinero colocado en créditos a los socios"
-                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
-                            totalPrev={ind.baselinePrestamos} actual={ind.colocacionActualYtd}
-                            fraccionAnio={ind.fraccionAnio}
-                        />
-                        {/* El patrimonio es un SALDO a una fecha, no un acumulado del
-                            período: se compara contra el cierre anterior, sin "ritmo". */}
-                        <YearProgressCard
-                            title="Patrimonio del Fondo"
-                            subtitle="Ahorros y aportes de los socios, hoy"
-                            tipo="saldo"
-                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
-                            totalPrev={ind.baselinePatrimonio} actual={ind.patrimonioHoy}
-                            fraccionAnio={ind.fraccionAnio}
-                        />
-                        <YearProgressCard
-                            title="Ganancias por Intereses"
-                            subtitle="Lo que pagan los socios por sus préstamos"
-                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
-                            totalPrev={ind.baselineIntereses} actual={ind.interesesActualYtd}
-                            fraccionAnio={ind.fraccionAnio}
-                        />
-                        <YearProgressCard
-                            title={`Rendimiento Cuenta NU ${anioActual}`}
-                            subtitle="Interés que genera el dinero guardado en NU"
-                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
-                            totalPrev={ind.baselineNU} actual={stats?.rentabilidadCajaNU || 0}
-                            fraccionAnio={ind.fraccionAnio}
-                        />
-                        {/* Mora: tono rojo y masEsMejor=false — aquí crecer es mala señal. */}
-                        <YearProgressCard
-                            title="Cobros por Pagos Tardíos"
-                            subtitle="Recargo aplicado a socios con cuotas vencidas"
-                            tono="rojo" masEsMejor={false}
-                            anioPrev={ind.baselineAnio} anioActual={ind.baselineAnio + 1}
-                            totalPrev={ind.baselineMora} actual={ind.moraActualYtd}
-                            fraccionAnio={ind.fraccionAnio}
-                        />
-                    </div>
-                </div>
-            )}
-
-
+            <PanelTema sub={submenu} id="riesgo" className="space-y-5">
             {/* ── Riesgo de Cartera y Flujo de Caja ── */}
             <div className="space-y-3">
                 <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2">
@@ -1274,8 +1282,7 @@ const ExecutivePanelPage = () => {
                 </div>
             </div>
             </div>
-
-
+            </PanelTema>
 
             <p className="text-[11px] text-gray-400 pb-2">
                 Fuente: base de datos del fondo en tiempo real · generado {new Date(exec.generadoEl).toLocaleString('es-CO')}
@@ -1284,12 +1291,13 @@ const ExecutivePanelPage = () => {
                     : ' · Cifras calculadas directamente desde los registros del fondo, sin valores fijos ni estimaciones manuales.'}
             </p>
 
-            {/* Centro de Alertas — al final, no al principio: esta página ya
-                empieza con el veredicto del fondo y el hero ejecutivo, que son
-                su propia forma de alerta. Vivió aquí arriba antes de moverse a
-                "Mi Panel"; ahora vuelve, pero como cierre operativo en vez de
-                como lo primero que se ve. */}
-            <CentroDeAlertas exec={exec} />
+            {detalleTarjeta && (
+                <DetalleTarjetaModal
+                    tarjeta={detalleTarjeta.clave} titulo={detalleTarjeta.titulo} subtitulo={detalleTarjeta.subtitulo} icono={detalleTarjeta.icono}
+                    status="Todos"
+                    onVerLista={() => { const d = detalleTarjeta; setDetalleTarjeta(null); goTo(d.path, d.params); }}
+                    onClose={() => setDetalleTarjeta(null)} />
+            )}
 
             {/* ── Modal: Apalancamiento del Fondo — solo se abre desde la banda
                  de 5 indicadores, así que se monta con ella y bajo la misma

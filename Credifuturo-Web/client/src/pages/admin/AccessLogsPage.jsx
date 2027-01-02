@@ -1,10 +1,12 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
+import MultiSelect from '../../components/ui/MultiSelect';
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../config/api';
 import { useUi } from '../../context/UiContext';
 import { History, Loader2, ShieldAlert, LogIn, LogOut, KeyRound, RefreshCw, Clock, Ban, Globe, Filter } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import BarraFiltros, { contarFiltros, CampoBusqueda, FiltroSelect } from '../../components/ui/BarraFiltros';
+import BarraFiltros, { contarFiltros, CampoBusqueda } from '../../components/ui/BarraFiltros';
 
 const EVENT_META = {
     LOGIN_SUCCESS: { label: 'Inicio de sesión exitoso', variant: 'success', icon: LogIn },
@@ -32,26 +34,24 @@ const SEVERITY_META = {
     baja: { label: 'Baja', variant: 'secondary' },
 };
 
-const TABS = [
-    { key: 'acceso', label: 'Accesos', icon: History },
-    { key: 'ataques', label: 'Eventos de Seguridad', icon: ShieldAlert },
-];
-
 const FILTERS = [
-    { key: 'ALL', label: 'Todos' },
-    { key: 'LOGIN_SUCCESS', label: 'Ingresos exitosos' },
-    { key: 'LOGIN_FAIL', label: 'Intentos fallidos' },
-    { key: 'ALERT_BRUTE_FORCE_SUSPECTED', label: 'Alertas' },
-    { key: 'PASSWORD', label: 'Contraseñas' },
+    { value: 'LOGIN_SUCCESS', label: 'Ingresos exitosos' },
+    { value: 'LOGIN_FAIL', label: 'Intentos fallidos' },
+    { value: 'ALERT_BRUTE_FORCE_SUSPECTED', label: 'Alertas' },
+    { value: 'PASSWORD', label: 'Contraseñas' },
 ];
 
 const ATTACK_FILTERS = [
-    { key: 'ALL', label: 'Todos' },
-    { key: 'LOGIN_FAIL', label: 'Fallos de login' },
-    { key: 'ALERT_BRUTE_FORCE_SUSPECTED', label: 'Fuerza bruta' },
-    { key: 'ALERT_RATE_LIMIT', label: 'Bloqueos rate-limit' },
-    { key: 'PASSWORD_CHANGE_FAIL_BAD_CURRENT', label: 'Contraseña' },
+    { value: 'LOGIN_FAIL', label: 'Fallos de login' },
+    { value: 'ALERT_BRUTE_FORCE_SUSPECTED', label: 'Fuerza bruta' },
+    { value: 'ALERT_RATE_LIMIT', label: 'Bloqueos rate-limit' },
+    { value: 'PASSWORD_CHANGE_FAIL_BAD_CURRENT', label: 'Contraseña' },
 ];
+
+// Selección múltiple: pasa si coincide con cualquiera de los tipos marcados. Estos tres agrupan varios eventos.
+const FAMILIAS = ['LOGIN_FAIL', 'PASSWORD', 'ALERT_RATE_LIMIT'];
+const esDeTipo = (evento, tipos) => !tipos.length
+    || tipos.some((t) => (FAMILIAS.includes(t) ? evento.startsWith(t) : evento === t));
 
 const formatFecha = (ts) => {
     if (!ts) return '—';
@@ -106,17 +106,17 @@ const detalleTexto = (entry) => {
 
 const AccessLogsPage = () => {
     const { toast } = useUi();
-    const [activeTab, setActiveTab] = useState('acceso');
+    const submenu = useSubmenu('accesos');
 
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
-    const [filter, setFilter] = useState('ALL');
+    const [filter, setFilter] = useState([]);
 
     const [attackLogs, setAttackLogs] = useState([]);
     const [attackLoading, setAttackLoading] = useState(true);
     const [attackSearch, setAttackSearch] = useState('');
-    const [attackFilter, setAttackFilter] = useState('ALL');
+    const [attackFilter, setAttackFilter] = useState([]);
 
     const fetchLogs = async () => {
         setLoading(true);
@@ -151,9 +151,7 @@ const AccessLogsPage = () => {
 
     const filtered = useMemo(() => {
         return logs.filter((l) => {
-            if (filter === 'LOGIN_FAIL' && !l.event.startsWith('LOGIN_FAIL')) return false;
-            if (filter === 'PASSWORD' && !l.event.startsWith('PASSWORD')) return false;
-            if (filter !== 'ALL' && filter !== 'LOGIN_FAIL' && filter !== 'PASSWORD' && l.event !== filter) return false;
+            if (!esDeTipo(l.event, filter)) return false;
             if (search.trim()) {
                 const q = search.trim().toLowerCase();
                 const haystack = `${l.nombre || ''} ${l.cedula || ''} ${l.customerId || ''} ${l.ip || ''}`.toLowerCase();
@@ -174,21 +172,14 @@ const AccessLogsPage = () => {
         return { total, exitosos, fallidos, alertas, conectados };
     }, [filtered]);
 
-    const filtrosAcceso = contarFiltros(search, filter === 'ALL' ? '' : filter);
-    const limpiarAcceso = () => { setSearch(''); setFilter('ALL'); };
-    const filtrosAtaque = contarFiltros(attackSearch, attackFilter === 'ALL' ? '' : attackFilter);
-    const limpiarAtaque = () => { setAttackSearch(''); setAttackFilter('ALL'); };
+    const filtrosAcceso = contarFiltros(search, filter);
+    const limpiarAcceso = () => { setSearch(''); setFilter([]); };
+    const filtrosAtaque = contarFiltros(attackSearch, attackFilter);
+    const limpiarAtaque = () => { setAttackSearch(''); setAttackFilter([]); };
 
     const attackFiltered = useMemo(() => {
         return attackLogs.filter((l) => {
-            if (attackFilter === 'LOGIN_FAIL' && !l.event.startsWith('LOGIN_FAIL')) return false;
-            if (attackFilter === 'ALERT_RATE_LIMIT' && !l.event.startsWith('ALERT_RATE_LIMIT')) return false;
-            if (
-                attackFilter !== 'ALL' &&
-                attackFilter !== 'LOGIN_FAIL' &&
-                attackFilter !== 'ALERT_RATE_LIMIT' &&
-                l.event !== attackFilter
-            ) return false;
+            if (!esDeTipo(l.event, attackFilter)) return false;
             if (attackSearch.trim()) {
                 const q = attackSearch.trim().toLowerCase();
                 const haystack = `${l.nombre || ''} ${l.cedula || ''} ${l.customerId || ''} ${l.ip || ''}`.toLowerCase();
@@ -208,7 +199,6 @@ const AccessLogsPage = () => {
         return { total, bruteForce, rateLimit, ipsUnicas };
     }, [attackFiltered]);
     const attackTotal = attackLogs.length;
-    const attackAlta = useMemo(() => attackLogs.filter(l => l.severity === 'alta').length, [attackLogs]);
 
     const botonActualizar = (
         <Button variant="secondary" size="sm" onClick={refreshActive} disabled={loading || attackLoading} className="h-9">
@@ -228,35 +218,9 @@ const AccessLogsPage = () => {
                 </div>
             </div>
 
-            {/* Tabs */}
-            <div className="flex gap-2 border-b border-gray-200">
-                {TABS.map((t) => {
-                    const Icon = t.icon;
-                    const isActive = activeTab === t.key;
-                    return (
-                        <button
-                            key={t.key}
-                            onClick={() => setActiveTab(t.key)}
-                            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-                                isActive
-                                    ? 'border-brand-primary text-brand-primary'
-                                    : 'border-transparent text-gray-500 hover:text-gray-700'
-                            }`}
-                        >
-                            <Icon className="h-4 w-4" />
-                            {t.label}
-                            {t.key === 'ataques' && attackTotal > 0 && (
-                                <Badge variant={attackAlta > 0 ? 'error' : 'secondary'} className="ml-1">
-                                    {attackTotal}
-                                </Badge>
-                            )}
-                        </button>
-                    );
-                })}
-            </div>
+            <SubmenuPagina sub={submenu} insignias={{ ataques: attackTotal }} />
 
-            {activeTab === 'acceso' && (
-                <>
+            <PanelTema sub={submenu} id="acceso">
                     {/* Filtros arriba de las tarjetas: mandan sobre las tarjetas y la tabla. */}
                     <BarraFiltros
                         activos={filtrosAcceso}
@@ -270,13 +234,7 @@ const AccessLogsPage = () => {
                             placeholder="Nombre, cédula, código o IP..."
                             label="Buscar en los accesos"
                         />
-                        <FiltroSelect
-                            label="Evento"
-                            icon={Filter}
-                            value={filter === 'ALL' ? '' : filter}
-                            onChange={(v) => setFilter(v || 'ALL')}
-                            options={FILTERS.filter((f) => f.key !== 'ALL').map((f) => ({ value: f.key, label: f.label }))}
-                        />
+                        <MultiSelect label="Evento" icon={Filter} selected={filter} onChange={setFilter} options={FILTERS} />
                     </BarraFiltros>
 
                     {/* KPIs */}
@@ -376,11 +334,9 @@ const AccessLogsPage = () => {
                             </div>
                         )}
                     </div>
-                </>
-            )}
+            </PanelTema>
 
-            {activeTab === 'ataques' && (
-                <>
+            <PanelTema sub={submenu} id="ataques">
                     <BarraFiltros
                         activos={filtrosAtaque}
                         onLimpiar={limpiarAtaque}
@@ -393,13 +349,7 @@ const AccessLogsPage = () => {
                             placeholder="Nombre, cédula, código o IP..."
                             label="Buscar en los eventos de seguridad"
                         />
-                        <FiltroSelect
-                            label="Evento"
-                            icon={Filter}
-                            value={attackFilter === 'ALL' ? '' : attackFilter}
-                            onChange={(v) => setAttackFilter(v || 'ALL')}
-                            options={ATTACK_FILTERS.filter((f) => f.key !== 'ALL').map((f) => ({ value: f.key, label: f.label }))}
-                        />
+                        <MultiSelect label="Evento" icon={Filter} selected={attackFilter} onChange={setAttackFilter} options={ATTACK_FILTERS} />
                     </BarraFiltros>
 
                     <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-2 text-sm text-amber-800">
@@ -492,8 +442,7 @@ const AccessLogsPage = () => {
                             </div>
                         )}
                     </div>
-                </>
-            )}
+            </PanelTema>
         </div>
     );
 };

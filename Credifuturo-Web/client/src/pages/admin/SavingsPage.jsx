@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../config/api';
 import { notifyUpdate } from '../../utils/sync';
@@ -21,6 +22,7 @@ import {
 import { AhorroPorPeriodo, AhorroPorEstadoChart, TopSociosChart } from '../../components/admin/GraficosGestionAhorros';
 
 const SavingsPage = () => {
+    const submenu = useSubmenu('ahorros');
     const { toast } = useUi();
     const confirmar = useConfirmar();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -347,6 +349,8 @@ const SavingsPage = () => {
                 </div>
             </div>
 
+            <SubmenuPagina sub={submenu} />
+
             {/* ——— Filtros: arriba, mandan sobre las tarjetas y la tabla ——— */}
             <BarraFiltros
                 activos={filtrosActivos}
@@ -379,6 +383,7 @@ const SavingsPage = () => {
                     options={[{ value: TIPO_MENSUAL, label: 'Cuota mensual' }, { value: TIPO_APORTE, label: 'Aporte inicial' }]} />
             </BarraFiltros>
 
+            <PanelTema sub={submenu} id="registros">
             {/* ── Tarjetas: las mismas filas que la tabla, con TODOS los filtros. El período es el de la cuota y el
                 dinero es el neto (monto − penalización). Las que representan un filtro lo aplican al tocarlas. ── */}
             {!loading && savings.length > 0 && (
@@ -417,19 +422,6 @@ const SavingsPage = () => {
                 </div>
             )}
 
-            {/* ── Gráficos: sincronizados con los filtros y que filtran al tocarlos ── */}
-            {!loading && savings.length > 0 && (
-                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-                    <div className="xl:col-span-2">
-                        <AhorroPorPeriodo serie={serie} onBarra={alTocarPeriodo} />
-                    </div>
-                    <AhorroPorEstadoChart estados={estados} marcados={filterStatus} onEstado={alternar(setFilterStatus)} />
-                    <div className="xl:col-span-3">
-                        <TopSociosChart socios={socios} marcados={filterSocio} onSocio={alternar(setFilterSocio)} />
-                    </div>
-                </div>
-            )}
-
             {/* ——— Table ——— */}
             <Card>
                 <CardContent className="p-0">
@@ -445,6 +437,22 @@ const SavingsPage = () => {
                     />
                 </CardContent>
             </Card>
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="graficos">
+            {/* ── Gráficos: sincronizados con los filtros y que filtran al tocarlos ── */}
+            {!loading && savings.length > 0 && (
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+                    <div className="xl:col-span-2">
+                        <AhorroPorPeriodo serie={serie} onBarra={alTocarPeriodo} />
+                    </div>
+                    <AhorroPorEstadoChart estados={estados} marcados={filterStatus} onEstado={alternar(setFilterStatus)} />
+                    <div className="xl:col-span-3">
+                        <TopSociosChart socios={socios} marcados={filterSocio} onSocio={alternar(setFilterSocio)} />
+                    </div>
+                </div>
+            )}
+            </PanelTema>
 
             {/* ——— Modal (Nuevo Ahorro / Editar Ahorro) ——— */}
             <SavingFormModal

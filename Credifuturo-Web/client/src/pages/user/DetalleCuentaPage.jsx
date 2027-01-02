@@ -1,3 +1,4 @@
+import SubmenuPagina, { useSubmenu, Tema as PanelTema } from '../../components/layout/SubmenuPagina';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -165,6 +166,7 @@ const variantesGrupo = { hidden: {}, visible: { transition: { staggerChildren: 0
 const variantesItem = { hidden: { opacity: 0, y: 10 }, visible: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.16, 1, 0.3, 1] } } };
 
 const DetalleCuentaPage = () => {
+    const submenu = useSubmenu('extracto');
     const { toast } = useUi();
     const { esVisible } = useVisibilidad();
     const [loading, setLoading] = useState(true);
@@ -428,7 +430,7 @@ const DetalleCuentaPage = () => {
                     </button>
                     <button
                         type="button"
-                        onClick={() => { setVerTodo(true); setTimeout(() => window.print(), 150); }}
+                        onClick={() => { setVerTodo(true); submenu.conTodo(() => window.print()); }}
                         className="inline-flex h-9 items-center gap-2 rounded-xl bg-brand-primary px-3 text-xs font-bold uppercase tracking-widest text-white shadow-lg shadow-brand-primary/20 transition-all hover:bg-brand-dark active:scale-95"
                     >
                         <Download className="h-4 w-4" /> Informe PDF
@@ -443,6 +445,9 @@ const DetalleCuentaPage = () => {
                 <MultiSelect label="Soporte" icon={Paperclip} selected={fSoporte} onChange={cambiar(setFSoporte)} options={OPCIONES_SOPORTE} />
             </BarraFiltros>
 
+            <SubmenuPagina sub={submenu} secundario />
+
+            <PanelTema sub={submenu} id="movimientos">
             {/* ── LO PRINCIPAL ── cuánto tengo, cuánto llevo este año, si estoy al día y qué tan puntual soy. */}
             {esVisible('miCuenta.kpis') && (
                 <motion.div initial="hidden" animate="visible" variants={variantesGrupo} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -515,43 +520,6 @@ const DetalleCuentaPage = () => {
                     valor={cupo ? fmt(Math.max(0, cupo.capacidadDisponible)) : '—'}
                     sub={cupo ? 'Crédito sin votación (regla 3×). Toca para simular.' : 'Análisis no disponible.'} />
             </div>
-
-            {/* ── GRÁFICAS ── */}
-            {movimientos.length > 0 && (
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                    <EvolucionSaldo puntos={evolucion}
-                        nota={fAnios.length ? `Solo ${textoAnios}, con el saldo real de cada mes. Los demás filtros no cambian el saldo.` : null} />
-                    <CascadaSaldo pasos={pasos} etiquetaTotal={hayFiltros ? 'Movimiento del período' : 'Saldo de hoy'}
-                        subtitulo={hayFiltros ? 'Lo que sumaron y restaron los movimientos que pasan los filtros. Pesos COP.' : undefined} />
-
-                    {trendInfo.years.length > 0 && (
-                        <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col min-w-0" style={{ height: aniosGrafico.length > 1 && yearFilter === 'Todos' ? 440 : 380 }} aria-label="Mi ahorro mes a mes">
-                            <div className="flex items-start gap-2 mb-2">
-                                <div>
-                                    <h2 className="text-base font-bold text-brand-primary flex items-center gap-2"><TrendingUp className="h-5 w-5" /> Mi ahorro mes a mes</h2>
-                                    <p className="text-[11px] text-gray-500">Lo acreditado por mes abonado (el período que cubre cada pago){textoAnios ? `, ${textoAnios}` : ''}.</p>
-                                </div>
-                                <button onClick={() => setExpandTrend(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-primary text-white text-xs font-bold shadow-md shadow-brand-primary/30 hover:bg-brand-dark active:scale-95 transition-all print:hidden" title="Ampliar y analizar">
-                                    <Maximize2 className="h-3.5 w-3.5" />
-                                    <span className="hidden sm:inline">Ampliar y analizar</span>
-                                </button>
-                            </div>
-                            <div className="flex-1 min-h-[220px]">
-                                <MonthlySavingsTrendChart data={trendInfo.rows} availableYears={aniosGrafico} selectedYear={yearFilter} />
-                            </div>
-                        </section>
-                    )}
-                    <MapaPuntualidad mapa={mapa} racha={racha} />
-                </div>
-            )}
-            <ChartExpandModal
-                isOpen={expandTrend}
-                onClose={() => setExpandTrend(false)}
-                title="Ahorro Mensual — Tendencia por Mes Abonado"
-                analysisResult={analyzeMonthlyTrend(trendInfo.rows, yearFilter, aniosGrafico, savings, { name: nombreCompleto, customerId: socio?.customerId })}
-            >
-                <MonthlySavingsTrendChart data={trendInfo.rows} availableYears={aniosGrafico} selectedYear={yearFilter} />
-            </ChartExpandModal>
 
             {/* ── EXTRACTO ── movimientos con saldo corrido y su comprobante. */}
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -752,6 +720,46 @@ const DetalleCuentaPage = () => {
                     El <b>soporte</b> es el comprobante que la administración adjuntó al registro; si un movimiento no lo tiene, la columna dice «Sin soporte».
                 </p>
             </div>
+            </PanelTema>
+
+            <PanelTema sub={submenu} id="graficas">
+            {/* ── GRÁFICAS ── */}
+            {movimientos.length > 0 && (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    <EvolucionSaldo puntos={evolucion}
+                        nota={fAnios.length ? `Solo ${textoAnios}, con el saldo real de cada mes. Los demás filtros no cambian el saldo.` : null} />
+                    <CascadaSaldo pasos={pasos} etiquetaTotal={hayFiltros ? 'Movimiento del período' : 'Saldo de hoy'}
+                        subtitulo={hayFiltros ? 'Lo que sumaron y restaron los movimientos que pasan los filtros. Pesos COP.' : undefined} />
+
+                    {trendInfo.years.length > 0 && (
+                        <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col min-w-0" style={{ height: aniosGrafico.length > 1 && yearFilter === 'Todos' ? 440 : 380 }} aria-label="Mi ahorro mes a mes">
+                            <div className="flex items-start gap-2 mb-2">
+                                <div>
+                                    <h2 className="text-base font-bold text-brand-primary flex items-center gap-2"><TrendingUp className="h-5 w-5" /> Mi ahorro mes a mes</h2>
+                                    <p className="text-[11px] text-gray-500">Lo acreditado por mes abonado (el período que cubre cada pago){textoAnios ? `, ${textoAnios}` : ''}.</p>
+                                </div>
+                                <button onClick={() => setExpandTrend(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-primary text-white text-xs font-bold shadow-md shadow-brand-primary/30 hover:bg-brand-dark active:scale-95 transition-all print:hidden" title="Ampliar y analizar">
+                                    <Maximize2 className="h-3.5 w-3.5" />
+                                    <span className="hidden sm:inline">Ampliar y analizar</span>
+                                </button>
+                            </div>
+                            <div className="flex-1 min-h-[220px]">
+                                <MonthlySavingsTrendChart data={trendInfo.rows} availableYears={aniosGrafico} selectedYear={yearFilter} />
+                            </div>
+                        </section>
+                    )}
+                    <MapaPuntualidad mapa={mapa} racha={racha} />
+                </div>
+            )}
+            <ChartExpandModal
+                isOpen={expandTrend}
+                onClose={() => setExpandTrend(false)}
+                title="Ahorro Mensual — Tendencia por Mes Abonado"
+                analysisResult={analyzeMonthlyTrend(trendInfo.rows, yearFilter, aniosGrafico, savings, { name: nombreCompleto, customerId: socio?.customerId })}
+            >
+                <MonthlySavingsTrendChart data={trendInfo.rows} availableYears={aniosGrafico} selectedYear={yearFilter} />
+            </ChartExpandModal>
+            </PanelTema>
         </div>
     );
 };

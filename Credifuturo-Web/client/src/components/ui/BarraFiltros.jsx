@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Filter, Search, X, ChevronDown } from 'lucide-react';
 import { cn } from '../../utils/cn';
 
@@ -13,7 +13,10 @@ import { cn } from '../../utils/cn';
  *   · Siempre tiene «Limpiar», que devuelve el módulo a su estado inicial. Está deshabilitado (no oculto)
  *     cuando no hay nada que limpiar, para que el botón no aparezca y desaparezca bajo el dedo.
  *
- * Los controles que viven dentro (MultiSelect, YearMultiSelect, StatusMultiSelect, PillSingleSelect,
+ *   · En el teléfono arranca plegada: con siete filtros apilados, el contenido del tema elegido en el submenú
+ *     quedaba fuera de la pantalla y tocar un tema parecía no hacer nada. Se abre con un toque.
+ *
+ * Los controles que viven dentro (MultiSelect, YearMultiSelect, StatusMultiSelect,
  * CampoBusqueda, FiltroSelect) leen `useEnBarraFiltros()` y ocupan el ancho completo de su celda con la
  * misma altura (h-11), en vez del ancho fijo que traen fuera de la barra.
  */
@@ -38,13 +41,14 @@ export default function BarraFiltros({
     nota,                 // una línea bajo la rejilla (p. ej. «12 de 80 registros»)
     className,
 }) {
+    const [abiertaMovil, setAbiertaMovil] = useState(false);
     return (
         <section
             aria-label={titulo}
             data-html2canvas-ignore="true"
             className={cn('rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:p-4 print:hidden', className)}
         >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className={cn('flex flex-wrap items-center justify-between gap-2 sm:mb-3', abiertaMovil && 'mb-3')}>
                 <div className="flex items-center gap-2 text-sm font-bold text-gray-700">
                     <Filter className="h-4 w-4 text-brand-primary" aria-hidden="true" />
                     {titulo}
@@ -53,6 +57,15 @@ export default function BarraFiltros({
                             {activos} {activos === 1 ? 'activo' : 'activos'}
                         </span>
                     )}
+                    <button
+                        type="button"
+                        aria-expanded={abiertaMovil}
+                        onClick={() => setAbiertaMovil((v) => !v)}
+                        className="inline-flex h-10 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-brand-primary hover:bg-brand-primary/10 sm:hidden"
+                    >
+                        {abiertaMovil ? 'Ocultar' : 'Mostrar'}
+                        <ChevronDown className={cn('h-4 w-4 transition-transform', abiertaMovil && 'rotate-180')} aria-hidden="true" />
+                    </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {acciones}
@@ -73,11 +86,11 @@ export default function BarraFiltros({
                 </div>
             </div>
             <EnBarra.Provider value={true}>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
+                <div className={cn('grid-cols-1 gap-3 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]', abiertaMovil ? 'grid' : 'hidden')}>
                     {children}
                 </div>
             </EnBarra.Provider>
-            {nota && <p className="mt-2 text-xs text-gray-500">{nota}</p>}
+            {nota && <p className={cn('mt-2 text-xs text-gray-500 sm:block', !abiertaMovil && 'hidden')}>{nota}</p>}
         </section>
     );
 }

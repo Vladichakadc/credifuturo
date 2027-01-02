@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ResponsiveContainer, ComposedChart, Line, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, PieChart, Pie, LabelList } from 'recharts';
-import { BarChart3, ChevronDown, ChevronUp } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import SectionHeader from '../ui/SectionHeader';
 import { cn } from '../../utils/cn';
@@ -137,7 +137,7 @@ const PagosPanel = ({
     situacionFoco,    // situaciones seleccionadas, p. ej. ['mora']
     onAlternarMes,    // (nombreDelMes) => void
     onSituacion,      // (arregloDeSituaciones) => void   ([] = quitar)
-    abierto, onAbrir, // el panel se puede plegar; la página recuerda la decisión
+    abierto = true,
 }) => {
     const [metrica, setMetrica] = useState('valor'); // 'valor' | 'n'
     const [estrecho, setEstrecho] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 639px)').matches);
@@ -213,14 +213,6 @@ const PagosPanel = ({
                             ))}
                         </div>
                     )}
-                    <button
-                        type="button"
-                        onClick={() => onAbrir(!abierto)}
-                        aria-expanded={abierto}
-                        className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-semibold text-gray-600 hover:bg-gray-50"
-                    >
-                        {abierto ? <>Ocultar <ChevronUp className="h-3.5 w-3.5" /></> : <>Mostrar <ChevronDown className="h-3.5 w-3.5" /></>}
-                    </button>
                 </div>
             </div>
 
