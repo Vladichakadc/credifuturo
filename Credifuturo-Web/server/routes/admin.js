@@ -17,6 +17,7 @@ const anioDeCuota = (p) => {
 };
 const datosSocio = require('../services/datosSocio');
 const datosAporte = require('../services/datosAporte');
+const { recargoDelAnio, SQL_ANIO_RECARGO, SQL_MES_RECARGO } = require('../services/recargoAhorro');
 const { moraDescontadaHasta, moraPorCobrar, ORIGEN_MORA_DESCONTADA } = require('../services/moraAhorro');
 const { calcularMoraAhorros } = require('../services/moraAhorroSocios');
 const { datosDeAhorro, datosDePrestamo } = require('../services/comprobanteRegistro');
@@ -7198,7 +7199,7 @@ router.get('/dashboard-stats', async (req, res) => {
         const totalNetoActivos = Math.round(totalNetoActivosResult);
 
         const totalPenaltyDays = await Saving.sum('diasPenalizacion', {
-            where: { year: currentYear },
+            where: recargoDelAnio(currentYear),
             include: [{
                 model: Client,
                 where: effectiveClientWhere,
@@ -7207,7 +7208,7 @@ router.get('/dashboard-stats', async (req, res) => {
         }) || 0;
 
         const recargoAhorros = await Saving.sum('valorAPenalizar', {
-            where: { year: currentYear },
+            where: recargoDelAnio(currentYear),
             include: [{
                 model: Client,
                 where: effectiveClientWhere,
@@ -7255,10 +7256,7 @@ router.get('/dashboard-stats', async (req, res) => {
 
         // --- 3.5 DETALLE PENALIDADES PAGADAS (Para el modal de Valor Penalizado) ---
         const penSavings = await Saving.findAll({
-            where: {
-                year: currentYear,
-                valorAPenalizar: { [Op.gt]: 0 }
-            },
+            where: { [Op.and]: [recargoDelAnio(currentYear), { valorAPenalizar: { [Op.gt]: 0 } }] },
             include: [{
                 model: Client,
                 attributes: ['name', 'surname1', 'cedula'],
@@ -7522,7 +7520,7 @@ router.get('/dashboard-stats', async (req, res) => {
             _sequelize.query(
                 `SELECT ROUND(SUM(CASE WHEN status = 'Descuento Total Anual Penalizacion' THEN ABS(amount) ELSE valorAPenalizar END)) total
                  FROM Savings
-                 WHERE anioAbonado = :anio
+                 WHERE ${SQL_ANIO_RECARGO} = :anio
                    AND (valorAPenalizar > 0 OR status = 'Descuento Total Anual Penalizacion')`,
                 { type: _QT.SELECT, replacements: { anio: _anioPrev } }),
             // Penalización por mora de cuotas de préstamo cobrada ese año (rige desde
@@ -8360,7 +8358,7 @@ router.get('/my/utilidades-estimadas', verifyToken, requireFreshPassword, requir
                 fechaPagoMax: require('../services/aniosFondo').condicionAnios(Op, (await leerAniosFondo()).porDefecto)
             }
         }) || 0;
-        const recargosMora = (parseFloat(await Saving.sum('valorAPenalizar', { where: { year: currentYear } })) || 0)
+        const recargosMora = (parseFloat(await Saving.sum('valorAPenalizar', { where: recargoDelAnio(currentYear) })) || 0)
             // Más el recargo cobrado en cuotas de préstamo pagadas tarde (Tercer informe 2026).
             + (parseFloat(await require('../models/RecargoMoraCuota').sum('valorCobrado', {
                 where: { fechaPago: { [Op.between]: [`${currentYear}-01-01`, `${currentYear}-12-31`] } },
@@ -9119,8 +9117,9 @@ router.get('/year-comparison', async (req, res) => {
             // El mes cae a `monthInt` cuando la fila no trae mesAbonado: el descuento de penalización que escribe «Repartir»
             // (origen PenalizacionReparto) no cubre ninguna cuota y va sin mes abonado; con CAST(NULL) quedaba fuera del
             // acumulado y la tarjeta «Cobros por Pagos Tardíos» no se movía (30 dic 2026).
-            q(`SELECT CAST(anioAbonado AS INTEGER) anio,
-                      CAST(COALESCE(NULLIF(mesAbonado, ''), monthInt) AS INTEGER) mes,
+            // Lo cobrado desde 2027 va al año y mes de la fecha de pago (services/recargoAhorro.js).
+            q(`SELECT ${SQL_ANIO_RECARGO} anio,
+                      ${SQL_MES_RECARGO} mes,
                       ROUND(SUM(CASE WHEN status = 'Descuento Total Anual Penalizacion'
                                      THEN ABS(amount) ELSE valorAPenalizar END)) total
                FROM Savings
