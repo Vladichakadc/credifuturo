@@ -501,15 +501,15 @@ export default function RepartoUtilidadesPage({ vista = 'socio' }) {
                                                 <td className="px-5 py-2.5 text-[11px] font-black text-gray-300 tabular-nums">{puesto}</td>
                                                 <td className="px-3 py-2.5">
                                                     <span className={`font-bold ${esYo ? 'text-brand-primary' : 'text-gray-800'}`}>{f.fullName}</span>
-                                                    {esYo && <span className="ml-2 text-[9px] font-black uppercase tracking-wider text-brand-gold">tú</span>}
+                                                    {esYo && <span className="ml-2 text-[10px] font-black uppercase tracking-wider text-brand-gold">tú</span>}
                                                     {f.distribucionNoContada > 0 && (
-                                                        <span className="ml-2 text-[9px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5"
+                                                        <span className="ml-2 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-1.5 py-0.5"
                                                             title={`Retiró ahorros durante el año, así que ${fmt(f.distribucionNoContada)} de utilidades abonadas no cuentan como capital suyo`}>
                                                             retiró · utilidades sin contar
                                                         </span>
                                                     )}
                                                     {f.premioPermanencia > 0 && (
-                                                        <span className="ml-2 text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">
+                                                        <span className="ml-2 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">
                                                             conservó capital
                                                         </span>
                                                     )}

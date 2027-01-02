@@ -49,6 +49,6 @@ export function useSortTable(data, defaultKey = '', defaultDir = 'asc') {
 // Inline sort indicator — use inside <th> elements
 import React from 'react';
 export function SortIcon({ colKey, sortConfig }) {
-    if (sortConfig.key !== colKey) return React.createElement('span', { className: 'ml-1 text-[9px] opacity-25' }, '⇅');
-    return React.createElement('span', { className: 'ml-1 text-[9px]' }, sortConfig.dir === 'asc' ? '▲' : '▼');
+    if (sortConfig.key !== colKey) return React.createElement('span', { className: 'ml-1 text-[10px] opacity-25' }, '⇅');
+    return React.createElement('span', { className: 'ml-1 text-[10px]' }, sortConfig.dir === 'asc' ? '▲' : '▼');
 }

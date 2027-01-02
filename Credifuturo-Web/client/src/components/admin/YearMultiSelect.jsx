@@ -60,7 +60,7 @@ const YearMultiSelect = ({ selectedYears, onChange, anios: aniosProp }) => {
                 onClick={() => setOpen(o => !o)}
                 className={enBarra
                     ? 'flex w-full items-center gap-2 rounded-xl border border-brand-primary/40 bg-brand-primary/10 px-3 h-11 text-left transition-colors'
-                    : 'inline-flex items-center gap-2 bg-gradient-to-r from-emerald-50 to-green-50 px-6 py-3 rounded-xl border-2 border-emerald-200/80 shadow-sm transition-all hover:shadow-lg hover:border-emerald-300 h-11'}
+                    : 'inline-flex items-center gap-2 bg-gradient-to-r from-emerald-50 to-green-50 px-6 py-3 rounded-xl border-2 border-emerald-200/80 shadow-sm transition-[box-shadow,border-color] hover:shadow-lg hover:border-emerald-300 h-11'}
             >
                 <Calendar className="h-4 w-4 text-emerald-600 flex-shrink-0" />
                 {enBarra
@@ -96,9 +96,9 @@ const YearMultiSelect = ({ selectedYears, onChange, anios: aniosProp }) => {
                                     className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
                                 />
                                 <span className="text-sm font-bold text-emerald-900">{year}</span>
-                                {year === anioActual && <span className="text-[9px] font-black text-emerald-600 bg-emerald-100 px-1.5 py-0.5 rounded-full ml-auto">Actual</span>}
-                                {year === anioActual + 1 && year !== ultimoAnioPendiente && <span className="text-[9px] font-black text-blue-600 bg-blue-100 px-1.5 py-0.5 rounded-full ml-auto">Próximo</span>}
-                                {year > anioActual && year === ultimoAnioPendiente && <span className="text-[9px] font-black text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full ml-auto">Últimas cuotas</span>}
+                                {year === anioActual && <span className="text-[10px] font-black text-emerald-600 bg-emerald-100 px-1.5 py-0.5 rounded-full ml-auto">Actual</span>}
+                                {year === anioActual + 1 && year !== ultimoAnioPendiente && <span className="text-[10px] font-black text-blue-600 bg-blue-100 px-1.5 py-0.5 rounded-full ml-auto">Próximo</span>}
+                                {year > anioActual && year === ultimoAnioPendiente && <span className="text-[10px] font-black text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full ml-auto">Últimas cuotas</span>}
                             </label>
                         ))}
                     </div>

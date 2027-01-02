@@ -75,7 +75,7 @@ const Tarjeta = ({
     const clicable = Boolean(onClick);
     return (
         <div
-            className={`bg-gradient-to-br ${t.fondo} to-white rounded-2xl border border-gray-100 p-5 flex flex-col gap-3 shadow-sm transition-all duration-200 ${
+            className={`bg-gradient-to-br ${t.fondo} to-white rounded-2xl border border-gray-100 p-5 flex flex-col gap-3 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ${
                 clicable ? 'cursor-pointer hover:shadow-md hover:border-brand-primary/20 active:scale-[0.99]' : ''
             }`}
             onClick={onClick}

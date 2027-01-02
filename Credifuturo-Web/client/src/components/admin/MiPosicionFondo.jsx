@@ -38,7 +38,7 @@ const Tarjeta = ({ icon: Icon, etiqueta, valor, sub, nota, tono = 'verde', onCli
     return (
         <Comp
             onClick={onClick}
-            className={`relative bg-white rounded-xl border border-gray-200 shadow-card p-4 text-left w-full transition-all duration-200 ${onClick ? `cursor-pointer hover:shadow-md ${t.borde} active:scale-[0.98]` : ''}`}
+            className={`relative bg-white rounded-xl border border-gray-200 shadow-card p-4 text-left w-full transition-[transform,box-shadow,border-color] duration-200 ${onClick ? `cursor-pointer hover:shadow-md ${t.borde} active:scale-[0.98]` : ''}`}
         >
             <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
                 <Icon className={`h-3.5 w-3.5 flex-shrink-0 ${t.icono}`} />

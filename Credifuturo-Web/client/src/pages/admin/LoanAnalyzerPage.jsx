@@ -226,7 +226,7 @@ const LoanAnalyzerPage = () => {
                                         <div className="text-right">
                                             <p className={`text-4xl font-black leading-none ${colorMap[v.score.color].text}`}>{v.score.score}</p>
                                             <p className={`text-[10px] font-black uppercase tracking-widest ${colorMap[v.score.color].text}`}>{v.score.nivel}</p>
-                                            <p className="text-[9px] text-gray-400">de 100</p>
+                                            <p className="text-[10px] text-gray-400">de 100</p>
                                         </div>
                                     </div>
                                     <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden mb-3">
@@ -287,8 +287,8 @@ const LoanAnalyzerPage = () => {
                                         <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">Ahorro Acumulado</span>
                                     </div>
                                     <p className="text-base font-black text-emerald-600">{pesos(analysis.ahorroTotal)}</p>
-                                    <p className="text-[9px] text-emerald-500 mt-0.5">Aportes iniciales + ahorros mensuales</p>
-                                    <p className="text-[9px] text-gray-500 mt-1 leading-tight">{kpiDescriptions.ahorro}</p>
+                                    <p className="text-[10px] text-emerald-500 mt-0.5">Aportes iniciales + ahorros mensuales</p>
+                                    <p className="text-[10px] text-gray-500 mt-1 leading-tight">{kpiDescriptions.ahorro}</p>
                                 </div>
                                 <div className={`rounded-xl p-3 border border-white ${analysis.enMoraActual ? 'bg-red-50 border-red-200' : analysis.totalDeudaPendiente > 0 ? 'bg-orange-50' : 'bg-gray-50'}`}>
                                     <div className="flex items-center gap-1.5 mb-1">
@@ -298,14 +298,14 @@ const LoanAnalyzerPage = () => {
                                     <p className={`text-base font-black ${analysis.enMoraActual ? 'text-red-700' : analysis.totalDeudaPendiente > 0 ? 'text-orange-600' : 'text-gray-400'}`}>
                                         {pesos(analysis.totalDeudaPendiente)}
                                     </p>
-                                    <p className={`text-[9px] mt-0.5 ${analysis.enMoraActual ? 'text-red-500' : 'text-orange-400'}`}>
+                                    <p className={`text-[10px] mt-0.5 ${analysis.enMoraActual ? 'text-red-500' : 'text-orange-400'}`}>
                                         {analysis.enMoraActual
                                             ? `⚠ ${analysis.totalCuotasMoraEP} vencida(s) · ${pesos((analysis.totalMoraEPValor || 0))}`
                                             : analysis.totalPrestamosVigentes > 0
                                                 ? `${analysis.prestamosVigentes.reduce((s, l) => s + l.cuotasPendientesCount, 0)} cuota(s) por vencer`
                                                 : 'Sin obligaciones vigentes'}
                                     </p>
-                                    <p className="text-[9px] text-gray-500 mt-1 leading-tight">{kpiDescriptions.deuda}</p>
+                                    <p className="text-[10px] text-gray-500 mt-1 leading-tight">{kpiDescriptions.deuda}</p>
                                 </div>
                                 <div className="bg-blue-50 rounded-xl p-3 border border-white">
                                     <div className="flex items-center gap-1.5 mb-1">
@@ -313,8 +313,8 @@ const LoanAnalyzerPage = () => {
                                         <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">Cupo Máximo</span>
                                     </div>
                                     <p className="text-base font-black text-blue-600">{pesos(v.montoMaxSinVotacion)}</p>
-                                    <p className="text-[9px] text-blue-400 mt-0.5">Regla 3× ahorro · aprobación directa</p>
-                                    <p className="text-[9px] text-gray-500 mt-1 leading-tight">{kpiDescriptions.maximo}</p>
+                                    <p className="text-[10px] text-blue-400 mt-0.5">Regla 3× ahorro · aprobación directa</p>
+                                    <p className="text-[10px] text-gray-500 mt-1 leading-tight">{kpiDescriptions.maximo}</p>
                                 </div>
                                 <div className={`rounded-xl p-3 border border-white ${v.capacidadDisponible > 0 ? 'bg-emerald-50' : 'bg-red-50'}`}>
                                     <div className="flex items-center gap-1.5 mb-1">
@@ -324,10 +324,10 @@ const LoanAnalyzerPage = () => {
                                     <p className={`text-base font-black ${v.capacidadDisponible > 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                                         {pesos(Math.max(0, Math.round(v.capacidadDisponible)))}
                                     </p>
-                                    <p className={`text-[9px] mt-0.5 ${v.capacidadDisponible > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                                    <p className={`text-[10px] mt-0.5 ${v.capacidadDisponible > 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                                         {v.capacidadDisponible > 0 ? 'Cupo libre para aprobación directa' : 'Cupo agotado · requiere asamblea'}
                                     </p>
-                                    <p className="text-[9px] text-gray-500 mt-1 leading-tight">{kpiDescriptions.capacidadDisponible}</p>
+                                    <p className="text-[10px] text-gray-500 mt-1 leading-tight">{kpiDescriptions.capacidadDisponible}</p>
                                 </div>
                             </div>
 
@@ -386,10 +386,10 @@ const LoanAnalyzerPage = () => {
                                     />
                                 </div>
                                 <div className="flex justify-between mt-0.5">
-                                    <span className="text-[9px] text-gray-400">0%</span>
-                                    <span className="text-[9px] text-gray-400">100% (1×)</span>
-                                    <span className="text-[9px] text-gray-400">200% (2×)</span>
-                                    <span className="text-[9px] text-gray-400">300% (3× límite)</span>
+                                    <span className="text-[10px] text-gray-400">0%</span>
+                                    <span className="text-[10px] text-gray-400">100% (1×)</span>
+                                    <span className="text-[10px] text-gray-400">200% (2×)</span>
+                                    <span className="text-[10px] text-gray-400">300% (3× límite)</span>
                                 </div>
                                 {v.tasaApalancamiento === 0 && (
                                     <p className="text-[10px] text-emerald-600 mt-1 italic">Perfil libre de deuda — capacidad máxima disponible.</p>
@@ -450,7 +450,7 @@ const LoanAnalyzerPage = () => {
                                             Mora EP Activa
                                         </p>
                                         {analysis.totalCuotasMoraEP > 0 && (
-                                            <p className="text-[9px] text-red-400">{pesos((analysis.totalMoraEPValor || 0))}</p>
+                                            <p className="text-[10px] text-red-400">{pesos((analysis.totalMoraEPValor || 0))}</p>
                                         )}
                                     </div>
                                     <div className={`rounded-xl py-2.5 border ${analysis.historialMoraTotal > 0 ? 'bg-orange-50 border-orange-100' : 'bg-gray-50 border-gray-100'}`}>
@@ -477,7 +477,7 @@ const LoanAnalyzerPage = () => {
                                 <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Detalle de Préstamos con Cuotas Pendientes</p>
                                 {analysis.prestamosVigentes?.length > 0 ? (
                                     <>
-                                        <div className="overflow-hidden rounded-xl border border-gray-100">
+                                        <div className="overflow-x-auto rounded-xl border border-gray-100">
                                             <table className="w-full text-xs">
                                                 <thead>
                                                     <tr className="bg-gray-100 text-gray-500 uppercase text-[10px] font-bold">
@@ -508,11 +508,11 @@ const LoanAnalyzerPage = () => {
                                                                 <span className={loan.enMoraEP ? 'text-red-600' : 'text-gray-800'}>
                                                                     {pesos(loan.saldoPendiente)}
                                                                 </span>
-                                                                <div className="text-[9px] font-normal text-gray-400">Balance real</div>
+                                                                <div className="text-[10px] font-normal text-gray-400">Balance real</div>
                                                             </td>
                                                             <td className="px-3 py-2.5 text-right font-semibold text-amber-700">
                                                                 {pesos(loan.valorCuotasPendientes)}
-                                                                <div className="text-[9px] font-normal text-gray-400">Suma cuotas</div>
+                                                                <div className="text-[10px] font-normal text-gray-400">Suma cuotas</div>
                                                             </td>
                                                             <td className="px-3 py-2.5 text-center">
                                                                 <span className="font-semibold text-gray-700">
@@ -520,7 +520,7 @@ const LoanAnalyzerPage = () => {
                                                                 </span>
                                                                 {loan.cuotas && <span className="text-gray-400"> / {loan.cuotas}</span>}
                                                                 {loan.cuotasMoraEPCount > 0 && (
-                                                                    <div className="text-[9px] text-red-500 font-bold">{loan.cuotasMoraEPCount} vencida(s)</div>
+                                                                    <div className="text-[10px] text-red-500 font-bold">{loan.cuotasMoraEPCount} vencida(s)</div>
                                                                 )}
                                                             </td>
                                                             <td className="px-3 py-2.5 text-center">
@@ -531,7 +531,7 @@ const LoanAnalyzerPage = () => {
                                                                             {loan.fechaUltimaCuota}
                                                                         </span>
                                                                         {loan.aplicaCompromisoNoRetiro && (
-                                                                            <span className="text-[9px] mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold inline-flex items-center gap-0.5">
+                                                                            <span className="text-[10px] mt-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold inline-flex items-center gap-0.5">
                                                                                 <Lock className="h-2.5 w-2.5" /> No retirar ahorros
                                                                             </span>
                                                                         )}
@@ -562,7 +562,7 @@ const LoanAnalyzerPage = () => {
                                                         <td className="px-3 py-2 text-center">
                                                             {analysis.prestamosVigentes.reduce((s, l) => s + l.cuotasPendientesCount + l.cuotasMoraEPCount, 0)}
                                                             {analysis.totalCuotasMoraEP > 0 && (
-                                                                <div className="text-[9px] text-red-600 font-bold">{analysis.totalCuotasMoraEP} en mora</div>
+                                                                <div className="text-[10px] text-red-600 font-bold">{analysis.totalCuotasMoraEP} en mora</div>
                                                             )}
                                                         </td>
                                                         <td colSpan={3}></td>
@@ -570,7 +570,7 @@ const LoanAnalyzerPage = () => {
                                                 </tfoot>
                                             </table>
                                         </div>
-                                        <p className="text-[9px] text-gray-400 mt-1.5 italic">
+                                        <p className="text-[10px] text-gray-400 mt-1.5 italic">
                                             * Saldo Pendiente = balance real (saldo inicial próxima cuota). Val. Cuotas Pend. = suma cuotas × intereses por pagar.
                                         </p>
                                     </>

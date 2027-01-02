@@ -5,7 +5,7 @@ import { Search, RefreshCw, CreditCard, AlertTriangle, Inbox, Download, DollarSi
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Input, FormField } from '../../components/ui/Input';
-import { useUi } from '../../context/UiContext';
+import { useUi, useConfirmar } from '../../context/UiContext';
 import ListHeader from '../../components/admin/ListHeader';
 import YearMultiSelect from '../../components/admin/YearMultiSelect';
 import { useAniosSeleccionados } from '../../utils/useAniosFondo';
@@ -308,8 +308,8 @@ const LoansBIPanel = ({
                         <div className="w-full">
                             <div className="flex items-center gap-2 mb-1">
                                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Volumen Total</p>
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700">{etiquetaAnios}</span>
-                                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-gray-100 text-gray-500">{selectedYearCount} prést.</span>
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-700">{etiquetaAnios}</span>
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-500">{selectedYearCount} prést.</span>
                             </div>
                             <p className="text-2xl font-bold text-gray-900 font-mono">{fmtCOP(selectedYearVal)}</p>
                         </div>
@@ -431,7 +431,7 @@ const LoansBIPanel = ({
                         if (relevantPartners.length === 0) return null;
                         return (
                             <div className="space-y-1.5 border-t border-gray-100 pt-2">
-                                <p className="text-[9px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+                                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
                                     {searchTerm ? 'Detalle del Socio' : 'Socios con menor cobertura'}
                                 </p>
                                 {relevantPartners.map((p, i) => {
@@ -448,7 +448,7 @@ const LoansBIPanel = ({
                                                 <div className={`h-full ${barColor} rounded-full transition-all duration-500`} style={{ width: `${cobPct}%` }} />
                                             </div>
                                             {searchTerm && (
-                                                <div className="flex justify-between text-[9px] text-gray-400 mt-0.5">
+                                                <div className="flex justify-between text-[10px] text-gray-400 mt-0.5">
                                                     <span>Ahorrado: <span className="font-semibold text-emerald-600">{fmtCOP(p.ahorrado)}</span></span>
                                                     <span>Pendiente: <span className="font-semibold text-red-600">{fmtCOP(p.pendiente)}</span></span>
                                                 </div>
@@ -503,7 +503,7 @@ const LoansBIPanel = ({
                         </ResponsiveContainer>
                         {/* Centro del donut */}
                         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" style={{ marginTop: '-24px' }}>
-                            <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">ACTIVOS</span>
+                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">ACTIVOS</span>
                             <span className="text-lg font-bold text-gray-800">{pctVigenteDona}%</span>
                         </div>
                     </div>
@@ -550,6 +550,7 @@ const LoansBIPanel = ({
 
 const LoansListPage = () => {
     const { toast } = useUi();
+    const confirmar = useConfirmar();
     const [searchParams, setSearchParams] = useSearchParams();
     const [loans, setLoans] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -836,10 +837,12 @@ const LoansListPage = () => {
     const handleSubmitDisbursed = async (e, gerenteAprueba = false) => {
         if (e && e.preventDefault) e.preventDefault();
         if (gerenteAprueba) {
-            const ok = window.confirm(
-                'Vas a aprobar este préstamo directamente como gerente, sin la votación completa de la Junta Administrativa.\n\n' +
-                'Esta decisión queda registrada de forma permanente en el préstamo y en el log de seguridad.\n\n¿Confirmas?'
-            );
+            const ok = await confirmar({
+                title: 'Aprobar como gerente',
+                message: 'Vas a aprobar este préstamo directamente como gerente, sin la votación completa de la Junta Administrativa.\n\n' +
+                'Esta decisión queda registrada de forma permanente en el préstamo y en el log de seguridad.\n\n¿Confirmas?',
+                confirmLabel: 'Aprobar y registrar',
+            });
             if (!ok) return;
         }
         try {
@@ -975,7 +978,12 @@ const LoansListPage = () => {
     };
 
     const handleDeleteDisbursed = async (loan) => {
-        if (window.confirm(`¿Está seguro de eliminar el préstamo ${loan.idVm} y todas sus cuotas asociadas?`)) {
+        if (await confirmar({
+            title: 'Eliminar préstamo',
+            message: `¿Está seguro de eliminar el préstamo ${loan.idVm} y todas sus cuotas asociadas?`,
+            confirmLabel: 'Eliminar',
+            variant: 'danger',
+        })) {
             try {
                 setProcessingMsg({
                     title: 'Eliminando préstamo...',

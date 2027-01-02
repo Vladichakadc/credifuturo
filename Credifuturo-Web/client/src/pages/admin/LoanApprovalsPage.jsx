@@ -1,7 +1,7 @@
 import React, { useState, useEffect, Fragment } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../config/api';
-import { useUi } from '../../context/UiContext';
+import { useUi, useConfirmar } from '../../context/UiContext';
 import LoanCapacityWidget from '../../components/admin/LoanCapacityWidget';
 import LoanBoardVotingPanel from '../../components/LoanBoardVotingPanel';
 import CuotasProyectadas from '../../components/CuotasProyectadas';
@@ -45,6 +45,7 @@ const TarjetaResumen = ({ titulo, valor, detalle, activa, onClick, acento }) => 
 const LoanApprovalsPage = () => {
     const navigate = useNavigate();
     const { toast } = useUi();
+    const confirmar = useConfirmar();
     const [viewMode, setViewMode] = useState('pending'); // 'pending' | 'history'
     const [requests, setRequests] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -123,7 +124,7 @@ const LoanApprovalsPage = () => {
         const enContra = votos.filter(v => v.decision === 'rejected').length;
         const aviso = `¿Aprobar ${fmt(selected.amount)} para ${nombreSocio(selected)} como gerente, sin esperar a la Junta?` +
             (enContra ? `\n\nAtención: ${enContra} miembro(s) de la Junta ya votaron en contra.` : '');
-        if (!window.confirm(aviso)) return;
+        if (!(await confirmar({ title: 'Aprobar como gerente', message: aviso, confirmLabel: 'Aprobar' }))) return;
         setAprobando(true);
         try {
             await api.put(`/admin/loan-requests/${selected.id}/aprobar-gerente`, { note: notaGerente.trim() || undefined });
@@ -251,7 +252,7 @@ const LoanApprovalsPage = () => {
                                                             {votos.map(v => (
                                                                 <span key={v.id}
                                                                     title={`${v.Voter?.name || ''} ${v.Voter?.surname1 || ''} (${v.Voter?.cargo || ''}): ${v.decision === 'approved' ? 'aprobó' : 'rechazó'}${v.note ? ' — ' + v.note : ''}`}
-                                                                    className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full cursor-help ${
+                                                                    className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full cursor-help ${
                                                                         v.decision === 'approved' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
                                                                     }`}>
                                                                     {(v.Voter?.cargo || v.Voter?.name || '?').slice(0, 2).toUpperCase()}
@@ -335,7 +336,7 @@ const LoanApprovalsPage = () => {
                                             <p className="text-xs text-gray-500 mt-0.5">{fmt(r.amount)} · {r.installments} cuota(s)</p>
                                         </div>
                                         {r.requiresVote && (
-                                            <span className="flex-shrink-0 text-[9px] font-black uppercase bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full flex items-center gap-1">
+                                            <span className="flex-shrink-0 text-[10px] font-black uppercase bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full flex items-center gap-1">
                                                 <Vote className="h-2.5 w-2.5" /> Votación
                                             </span>
                                         )}
@@ -344,7 +345,7 @@ const LoanApprovalsPage = () => {
                                         <p className="text-[10px] text-gray-400 flex items-center gap-1">
                                             <Calendar className="h-2.5 w-2.5" /> {fmtFecha(r.createdAt)}
                                         </p>
-                                        <span className="text-[9px] font-bold text-gray-400">
+                                        <span className="text-[10px] font-bold text-gray-400">
                                             {(r.BoardVotes || []).length}/3 votaron
                                         </span>
                                     </div>

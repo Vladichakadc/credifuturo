@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../../config/api';
+import { scrollSuave } from '../../utils/movimiento';
 import {
     Users, DollarSign, AlertTriangle, PiggyBank, BarChart3,
     Save, CheckCircle, XCircle, AlertCircle, X, RefreshCw, Database, TrendingUp, Landmark, Activity,
@@ -1247,7 +1248,7 @@ const DashboardHome = () => {
                         <button
                             key={t.id}
                             type="button"
-                            onClick={() => document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                            onClick={() => document.getElementById(t.id)?.scrollIntoView({ behavior: scrollSuave(), block: 'start' })}
                             className="inline-flex h-8 items-center rounded-full border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-600 shadow-sm transition-colors hover:border-brand-primary/40 hover:text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
                         >
                             {t.titulo}
@@ -1573,7 +1574,7 @@ const DashboardHome = () => {
                                         setNuInputRaw('');
                                         await fetchStats();
                                     } catch {
-                                        alert('No se pudo guardar el valor. Intenta de nuevo.');
+                                        toast.error('No se pudo guardar el valor. Intenta de nuevo.', 8000);
                                     } finally {
                                         setNuSaving(false);
                                     }
@@ -1648,7 +1649,7 @@ const DashboardHome = () => {
                                         setMetaInputRaw('');
                                         await fetchStats();
                                     } catch {
-                                        alert('No se pudo guardar la meta. Intenta de nuevo.');
+                                        toast.error('No se pudo guardar la meta. Intenta de nuevo.', 8000);
                                     } finally {
                                         setMetaSaving(false);
                                     }

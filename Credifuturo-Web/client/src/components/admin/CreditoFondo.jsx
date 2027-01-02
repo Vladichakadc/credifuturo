@@ -297,7 +297,7 @@ const CreditoFondo = ({ exec, stats = null, selectedYears = [], loading = false 
                                         </PieChart>
                                     </ResponsiveContainer>
                                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                        <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Top 3</span>
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Top 3</span>
                                         <span className="text-base font-black tabular-nums text-gray-900">{textoPct(top3Pct)}</span>
                                     </div>
                                 </div>

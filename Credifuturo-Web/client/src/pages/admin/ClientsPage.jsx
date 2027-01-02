@@ -7,7 +7,8 @@ import { Button } from '../../components/ui/Button';
 import { Input, FormField } from '../../components/ui/Input';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
-import { useUi } from '../../context/UiContext';
+import ClaveTemporalDialog from '../../components/admin/ClaveTemporalDialog';
+import { useUi, useConfirmar } from '../../context/UiContext';
 import { hoyISO } from '../../utils/fechas';
 import {
     normalizarSocio, validarSocio, limpiarCedula, limpiarCorreo, nombrePropio, tasaADecimal,
@@ -33,6 +34,10 @@ const clientNormalizeEmailPart = (str) => {
 
 const ClientsPage = () => {
     const { toast } = useUi();
+    const confirmar = useConfirmar();
+    // Contraseña temporal recién creada: { title, message, clave, nota }. Vive solo en
+    // memoria y se borra al cerrar la ventana; no se guarda ni se escribe en consola.
+    const [claveTemporal, setClaveTemporal] = useState(null);
     const [loading, setLoading] = useState(false);
     const [showDeactivate, setShowDeactivate] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
@@ -239,11 +244,12 @@ const ClientsPage = () => {
                 // A07: si el backend generó una contraseña temporal, mostrarla
                 // UNA SOLA VEZ al admin para que se la comunique al socio.
                 if (res.data?.tempPassword) {
-                    window.alert(
-                        `Socio creado.\n\nUsuario (cédula): ${res.data.cedula}\nCorreo: ${res.data.email || '—'}\n` +
-                        `Contraseña temporal: ${res.data.tempPassword}\n\n` +
-                        `Anote este valor y entréguelo al socio.\nEl socio deberá cambiarla en su primer ingreso.`
-                    );
+                    setClaveTemporal({
+                        title: 'Socio creado.',
+                        message: `Usuario (cédula): ${res.data.cedula}\nCorreo: ${res.data.email || '—'}`,
+                        clave: res.data.tempPassword,
+                        nota: 'Anote este valor y entréguelo al socio.\nEl socio deberá cambiarla en su primer ingreso.',
+                    });
                 }
             }
             notifyUpdate('clients');
@@ -337,15 +343,27 @@ const ClientsPage = () => {
 
     const pendingCount = resetRequests.filter(r => r.status === 'pending').length;
 
+    const confirmarRestablecer = (nombre) => confirmar({
+        title: 'Restablecer contraseña',
+        message: `¿Restablecer la contraseña de "${nombre}"?\n\nSe generará una contraseña temporal aleatoria y el socio deberá cambiarla en su próximo ingreso.`,
+        confirmLabel: 'Restablecer',
+    });
+
+    const mostrarClaveRestablecida = (nombre, clave) => setClaveTemporal({
+        title: `Contraseña temporal para ${nombre}:`,
+        clave,
+        nota: 'Comunícasela al socio por un medio seguro (llamada, WhatsApp). Deberá cambiarla en su próximo ingreso.',
+    });
+
     const handleResetPassword = async () => {
         if (!formData.id) return;
         const nombre = `${formData.name} ${formData.surname1 || ''}`.trim();
-        if (!window.confirm(`¿Restablecer la contraseña de "${nombre}"?\n\nSe generará una contraseña temporal aleatoria y el socio deberá cambiarla en su próximo ingreso.`)) return;
+        if (!(await confirmarRestablecer(nombre))) return;
         setLoading(true);
         try {
             const res = await api.post(`/admin/clients/${formData.id}/reset-password`, {});
             toast.success('Contraseña restablecida. El socio deberá cambiarla al ingresar.');
-            window.alert(`Contraseña temporal para ${nombre}:\n\n${res.data.tempPassword}\n\nComunícasela al socio por un medio seguro (llamada, WhatsApp). Deberá cambiarla en su próximo ingreso.`);
+            mostrarClaveRestablecida(nombre, res.data.tempPassword);
             fetchResetRequests();
         } catch (error) {
             toast.error('Error al resetear contraseña: ' + (error.response?.data?.error || error.message));
@@ -355,11 +373,11 @@ const ClientsPage = () => {
     };
 
     const handleResolveRequest = async (clientId, nombre) => {
-        if (!window.confirm(`¿Restablecer la contraseña de "${nombre}"?\n\nSe generará una contraseña temporal aleatoria y el socio deberá cambiarla en su próximo ingreso.`)) return;
+        if (!(await confirmarRestablecer(nombre))) return;
         try {
             const res = await api.post(`/admin/clients/${clientId}/reset-password`, {});
             toast.success('Contraseña restablecida. El socio deberá cambiarla al ingresar.');
-            window.alert(`Contraseña temporal para ${nombre}:\n\n${res.data.tempPassword}\n\nComunícasela al socio por un medio seguro (llamada, WhatsApp). Deberá cambiarla en su próximo ingreso.`);
+            mostrarClaveRestablecida(nombre, res.data.tempPassword);
             setShowDropdown(false);
             fetchResetRequests();
         } catch (error) {
@@ -368,7 +386,7 @@ const ClientsPage = () => {
     };
 
     const handleRejectRequest = async (requestId, nombre) => {
-        if (!window.confirm(`¿Rechazar la solicitud de "${nombre}"?`)) return;
+        if (!(await confirmar({ title: 'Rechazar solicitud', message: `¿Rechazar la solicitud de "${nombre}"?`, confirmLabel: 'Rechazar', variant: 'danger' }))) return;
         try {
             await api.put(`/admin/password-reset-requests/${requestId}/reject`);
             toast.success('Solicitud rechazada.');
@@ -869,6 +887,7 @@ const ClientsPage = () => {
                 onConfirm={runDeactivate}
                 onClose={() => !loading && setShowDeactivate(false)}
             />
+            <ClaveTemporalDialog datos={claveTemporal} onClose={() => setClaveTemporal(null)} />
         </div>
     );
 };

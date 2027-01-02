@@ -6,12 +6,13 @@ import remarkGfm from 'remark-gfm';
 import { Button } from '../../components/ui/Button';
 import { Card, CardContent } from '../../components/ui/Card';
 import { ArrowLeft, Trash2, FileText, Loader2, AlertCircle } from 'lucide-react';
-import { useUi } from '../../context/UiContext';
+import { useUi, useConfirmar } from '../../context/UiContext';
 
 const InformesViewerPage = () => {
     const { filename } = useParams();
     const navigate = useNavigate();
     const { toast } = useUi();
+    const confirmar = useConfirmar();
     
     // Página compartida entre /admin/informes/:filename y /dashboard/informes/:filename
     // (Junta Administrativa). El backend solo permite DELETE a admin (ver JUNTA_ROUTES en
@@ -66,7 +67,12 @@ const InformesViewerPage = () => {
     }, [filename]);
 
     const handleDelete = async () => {
-        if (window.confirm(`¿Estás seguro de eliminar permanentemente el informe "${filename}"?`)) {
+        if (await confirmar({
+            title: 'Eliminar informe',
+            message: `¿Estás seguro de eliminar permanentemente el informe "${filename}"?`,
+            confirmLabel: 'Eliminar',
+            variant: 'danger',
+        })) {
             try {
                 await api.delete(`/admin/informes/${encodeURIComponent(filename)}`);
                 toast.success('Informe eliminado exitosamente');

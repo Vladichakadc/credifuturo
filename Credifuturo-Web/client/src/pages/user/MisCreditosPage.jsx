@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useVisibilidad } from '../../context/VisibilidadContext';
+import { scrollSuave } from '../../utils/movimiento';
 import api from '../../config/api';
 import {
     RefreshCw, CreditCard, Download, Hash, CalendarClock, CheckCircle2, AlertTriangle,
@@ -164,7 +165,7 @@ const MisCreditosPage = () => {
 
     // Enlace viejo «Estado de Cuotas» (?tab=cuotas): ya no hay pestañas; se baja a la tabla de cuotas.
     useEffect(() => {
-        if (!loading && irACuotas) refCuotas.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (!loading && irACuotas) refCuotas.current?.scrollIntoView({ behavior: scrollSuave(), block: 'start' });
     }, [loading, irACuotas]);
 
     // Cada cuota lleva el estado REAL de su préstamo (la copia que trae la cuota se queda vieja). La gráfica
@@ -207,7 +208,7 @@ const MisCreditosPage = () => {
     const verCuotasDe = (idVm) => {
         if (vistaCuotas.elegido === idVm) { setCuotasDeId(''); return; }
         setCuotasDeId(idVm);
-        setTimeout(() => refCuotas.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+        setTimeout(() => refCuotas.current?.scrollIntoView({ behavior: scrollSuave(), block: 'start' }), 50);
     };
 
     const handleExport = () => {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../config/api';
+import { scrollSuave } from '../../utils/movimiento';
 import {
     ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid,
     Tooltip as RechartsTooltip, Cell, PieChart, Pie, LabelList,
@@ -240,7 +241,7 @@ const ExecutivePanelPage = () => {
         isAdmin ? () => setDetalleTarjeta({ clave, titulo, subtitulo, icono, path, params }) : undefined;
 
     const scrollToId = (id) => {
-        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById(id)?.scrollIntoView({ behavior: scrollSuave(), block: 'start' });
     };
 
 
@@ -340,7 +341,7 @@ const ExecutivePanelPage = () => {
         if (!location.hash || loading) return;
         const id = decodeURIComponent(location.hash.slice(1));
         const timer = setTimeout(() => {
-            document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.getElementById(id)?.scrollIntoView({ behavior: scrollSuave(), block: 'start' });
         }, 300);
         return () => clearTimeout(timer);
     }, [location.hash, loading]);
@@ -687,7 +688,7 @@ const ExecutivePanelPage = () => {
                                     <div className="bg-emerald-300" style={{ width: `${(cartera.vigente / cartera.total) * 100}%` }} />
                                     <div className="bg-red-400" style={{ width: `${(cartera.vencida / cartera.total) * 100}%` }} />
                                 </div>
-                                <p className="text-[9px] text-white/50 mt-1">
+                                <p className="text-[10px] text-white/50 mt-1">
                                     {fmtCorto(cartera.vigente)} vigente · {fmtCorto(cartera.vencida)} vencida
                                 </p>
                             </div>
@@ -989,7 +990,7 @@ const ExecutivePanelPage = () => {
                                                 </PieChart>
                                             </ResponsiveContainer>
                                             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                                <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Total</span>
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Total</span>
                                                 <span className="text-sm font-black text-gray-800 tabular-nums">{fmtCorto(totalIngresos)}</span>
                                             </div>
                                         </div>
@@ -1209,7 +1210,7 @@ const ExecutivePanelPage = () => {
                                     </PieChart>
                                 </ResponsiveContainer>
                                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                    <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Top 3</span>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Top 3</span>
                                     <span className={`text-lg font-black tabular-nums ${
                                         derived.top3Pct > 60 ? 'text-red-600' : derived.top3Pct > 40 ? 'text-amber-600' : 'text-emerald-600'
                                     }`}>
@@ -1242,7 +1243,7 @@ const ExecutivePanelPage = () => {
                                     </PieChart>
                                 </ResponsiveContainer>
                                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                    <span className="text-[9px] font-bold uppercase tracking-wider text-gray-400">Top 3</span>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Top 3</span>
                                     <span className={`text-lg font-black tabular-nums ${
                                         derived.top3Pct > 60 ? 'text-red-600' : derived.top3Pct > 40 ? 'text-amber-600' : 'text-emerald-600'
                                     }`}>

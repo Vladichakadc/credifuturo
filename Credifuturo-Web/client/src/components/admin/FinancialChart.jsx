@@ -978,12 +978,12 @@ const FinancialChart = ({ stats, execStats, yearCmp, yearCmpError = false, selec
                                     {prevSel > 0 && (
                                         <div className="mt-2.5 w-full flex items-center justify-between gap-2 text-[11px] border-t border-black/5 pt-2.5">
                                             <div className="text-left">
-                                                <p className="text-gray-400 font-bold uppercase tracking-wide text-[9px]">{baselineAnio} completo</p>
+                                                <p className="text-gray-400 font-bold uppercase tracking-wide text-[10px]">{baselineAnio} completo</p>
                                                 <p className="font-black font-mono text-gray-700">{pesos(prevSel)}</p>
                                             </div>
                                             <span className="text-gray-300">→</span>
                                             <div className="text-right">
-                                                <p className="text-gray-400 font-bold uppercase tracking-wide text-[9px]">{baselineAnio + 1} a hoy</p>
+                                                <p className="text-gray-400 font-bold uppercase tracking-wide text-[10px]">{baselineAnio + 1} a hoy</p>
                                                 <p className="font-black font-mono text-gray-900">{pesos(actSel)}</p>
                                             </div>
                                         </div>

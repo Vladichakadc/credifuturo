@@ -349,7 +349,7 @@ const YearComparisonChart = ({ data, error = false }) => {
                                 <span className="w-2 h-2 rounded-full"
                                     style={{ backgroundColor: on ? colorDe(anio) : '#d1d5db' }} />
                                 {anio}
-                                {anio === anioEnCurso && <span className="text-[9px] opacity-70">en curso</span>}
+                                {anio === anioEnCurso && <span className="text-[10px] opacity-70">en curso</span>}
                             </button>
                         );
                     })}

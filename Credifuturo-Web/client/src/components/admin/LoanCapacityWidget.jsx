@@ -57,7 +57,7 @@ const LoanCapacityWidget = ({ analysis, loading }) => {
                             </div>
                         </div>
                         <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden mb-3">
-                            <div className={`h-2 rounded-full transition-all duration-700 ${colorMap[v.score.color].badge}`} style={{ width: `${v.score.score}%` }} />
+                            <div className={`h-2 rounded-full transition-[width] duration-700 ${colorMap[v.score.color].badge}`} style={{ width: `${v.score.score}%` }} />
                         </div>
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                             {v.score.componentes.map((comp) => {
@@ -72,7 +72,7 @@ const LoanCapacityWidget = ({ analysis, loading }) => {
                                             <p className="text-sm font-bold text-gray-800 whitespace-nowrap">{comp.pts}<span className="text-xs font-normal text-gray-600"> / {comp.max}</span></p>
                                         </div>
                                         <div className="w-full bg-gray-100 rounded-full h-1 my-1.5 overflow-hidden">
-                                            <div className={`h-1 rounded-full transition-all duration-500 ${pct >= 75 ? 'bg-emerald-500' : pct >= 50 ? 'bg-yellow-500' : pct >= 25 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${pct}%` }} />
+                                            <div className={`h-1 rounded-full transition-[width] duration-500 ${pct >= 75 ? 'bg-emerald-500' : pct >= 50 ? 'bg-yellow-500' : pct >= 25 ? 'bg-amber-500' : 'bg-red-500'}`} style={{ width: `${pct}%` }} />
                                         </div>
                                         <p className="text-xs text-gray-600 leading-snug">{comp.detalle}</p>
                                     </div>
@@ -201,7 +201,7 @@ const LoanCapacityWidget = ({ analysis, loading }) => {
                     </div>
                     <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
                         <div
-                            className={`h-2.5 rounded-full transition-all duration-700 ${v.tasaApalancamiento === 0 ? 'bg-emerald-200' : v.tasaApalancamiento > 200 ? 'bg-red-500' : v.tasaApalancamiento > 100 ? 'bg-amber-400' : 'bg-emerald-500'}`}
+                            className={`h-2.5 rounded-full transition-[width] duration-700 ${v.tasaApalancamiento === 0 ? 'bg-emerald-200' : v.tasaApalancamiento > 200 ? 'bg-red-500' : v.tasaApalancamiento > 100 ? 'bg-amber-400' : 'bg-emerald-500'}`}
                             style={{ width: `${v.tasaApalancamiento === 0 ? 100 : Math.min(100, v.tasaApalancamiento / 3)}%` }}
                         />
                     </div>

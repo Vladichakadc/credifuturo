@@ -92,14 +92,14 @@ export default function MenuVistas({ vistas = [], activa, onCambio, pendientes =
                             title={v.descripcion}
                             onClick={() => onCambio(v.id)}
                             onKeyDown={(e) => mover(e, i)}
-                            className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-2 text-sm font-bold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-1 ${sel
+                            className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-2 text-sm font-bold transition-[transform,box-shadow,border-color,background-color,color] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold focus-visible:ring-offset-1 ${sel
                                 ? `${color.on} shadow-md`
                                 : `${color.off} hover:-translate-y-0.5`}`}
                         >
                             <Icono className={`h-4 w-4 ${sel ? color.icono : ''}`} aria-hidden="true" />
                             {v.etiqueta}
                             {pendiente && (
-                                <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider ${sel ? 'bg-white text-amber-800' : 'bg-amber-100 text-amber-800'}`}>
+                                <span className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${sel ? 'bg-white text-amber-800' : 'bg-amber-100 text-amber-800'}`}>
                                     sin guardar
                                 </span>
                             )}

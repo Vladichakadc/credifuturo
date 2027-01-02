@@ -32,7 +32,7 @@ const TarjetaInteligente = ({
     const conClic = typeof onClick === 'function';
     return (
         <Card
-            className={`transition-all duration-200 overflow-hidden relative hover:-translate-y-0.5 hover:shadow-md ${conClic ? 'cursor-pointer hover:border-brand-primary/20 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary' : ''}`}
+            className={`transition-[transform,box-shadow,border-color] duration-200 overflow-hidden relative hover:-translate-y-0.5 hover:shadow-md ${conClic ? 'cursor-pointer hover:border-brand-primary/20 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary' : ''}`}
             style={customBg ? { background: customBg, border: 'none' } : {}}
             onClick={onClick}
             {...(conClic ? {
