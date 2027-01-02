@@ -11,6 +11,10 @@
  *   · mora   — del 1.º al 3.er día de atraso: dice cuánto lleva acumulado. Pasado el 3.er día ya no se insiste: el socio
  *              está en mora y lo ve en su panel; repetirle cada día es ruido.
  *
+ * El APORTE ANUAL (Vladi, 2 ene 2027) usa los mismos tres momentos, con dos diferencias: el aviso previo sale desde 8 días
+ * antes (el 2 de enero, para no llegar junto al del ahorro, que sale el 5) y NO lleva recargo, así que nunca promete uno.
+ * Avisa a quien le falte todo o una parte; el ingreso de un socio nuevo no vence el 10 de enero y no se recuerda.
+ *
  * El núcleo es puro (sin base ni reloj) para poder probarlo; `recordar()` lo alimenta con la base y manda la campana
  * y, en «previo» y «mora», el correo. Idempotente: lo ya avisado queda anotado en AppSettings (`recordatorios.enviados`),
  * así que correrlo varias veces al día —o al arrancar— no repite nada. Se anota ANTES de enviar: un recordatorio que se
@@ -23,7 +27,10 @@ const { valorMoraAhorro, numeroDeDia, VIGENCIA_MORA_1500 } = require('./moraAhor
 const { esConcepto } = require('./moraAhorroSocios');
 const { RECARGO_DIARIO_PRESTAMO, recargoCuota } = require('./moraPrestamo');
 
+const { conceptoSugerido, valorDelAporte, limiteAporteAnual } = require('./datosAporte');
+
 const DIA_LIMITE_AHORRO = 10;
+const DIAS_AVISO_APORTE = 8;
 const DIAS_AVISO_PREVIO = 5;
 const DIAS_AVISO_MORA = 3;
 const CLAVE_ENVIADOS = 'recordatorios.enviados';
@@ -40,9 +47,9 @@ const fechaLarga = (iso) => {
 };
 
 /** En qué momento está una obligación que vence dentro de `diasParaVencer` días (negativo = ya venció). */
-function etapaDeAviso(diasParaVencer) {
+function etapaDeAviso(diasParaVencer, diasPrevios = DIAS_AVISO_PREVIO) {
     if (!Number.isFinite(diasParaVencer)) return null;
-    if (diasParaVencer >= 1 && diasParaVencer <= DIAS_AVISO_PREVIO) return 'previo';
+    if (diasParaVencer >= 1 && diasParaVencer <= diasPrevios) return 'previo';
     if (diasParaVencer === 0) return 'ultimo';
     if (diasParaVencer <= -1 && diasParaVencer >= -DIAS_AVISO_MORA) return 'mora';
     return null;
@@ -101,8 +108,46 @@ function avisosDeCuotas({ cuotas, hoyISO }) {
     return avisos;
 }
 
+/**
+ * Aportes anuales por avisar hoy. `clientes`: {id, fechaIngreso}; `aportes`: las filas «Aporte Inicial» de todos los años
+ * ({clientId, year, anioAbonado, status, amount}), las tomadas de la utilidad incluidas: también pagan el aporte.
+ */
+function avisosDeAporteAnual({ clientes, aportes, hoyISO }) {
+    const anio = Number(hoyISO.slice(0, 4));
+    const vence = limiteAporteAnual(anio);
+    const dias = numeroDeDia(vence) - numeroDeDia(hoyISO);
+    const etapa = etapaDeAviso(dias, DIAS_AVISO_APORTE);
+    if (!etapa) return [];
+    const avisos = [];
+    for (const c of clientes) {
+        const suyos = aportes.filter((s) => s.clientId === c.id && String(s.status || '').trim().toLowerCase() !== 'desactivado');
+        const anioDe = (s) => Number(s.year) || Number(s.anioAbonado) || 0;
+        const tieneAportePrevio = suyos.some((s) => anioDe(s) > 0 && anioDe(s) < anio);
+        if (conceptoSugerido({ tieneAportePrevio, fechaIngreso: c.fechaIngreso, anio }) !== 'anual') continue;
+        const pagado = suyos.filter((s) => anioDe(s) === anio).reduce((t, s) => t + (Number(s.amount) || 0), 0);
+        const falta = valorDelAporte('anual', anio) - pagado;
+        if (falta <= 0) continue;
+        avisos.push({ clientId: c.id, tipo: 'aporte', clave: `aporte:${anio}`, etapa, dias, vence, anio, falta, pagado });
+    }
+    return avisos;
+}
+
 /** Título, texto y enlace de un aviso. */
 function mensajeDeAviso(a, hoyISO) {
+    if (a.tipo === 'aporte') {
+        const link = '/dashboard/contributions';
+        const cuanto = a.pagado > 0
+            ? `Ya abonaste ${pesos(a.pagado)} y te faltan ${pesos(a.falta)} de tu aporte anual ${a.anio}.`
+            : `Tu aporte anual ${a.anio} es de ${pesos(a.falta)}.`;
+        const tuyo = 'Este dinero es tuyo: se suma a lo que tienes en el fondo.';
+        if (a.etapa === 'previo') {
+            return { link, title: `Tu aporte anual ${a.anio} vence el 10 de enero`, message: `${cuanto} Puedes pagarlo hasta el ${fechaLarga(a.vence)}. ${tuyo}` };
+        }
+        if (a.etapa === 'ultimo') {
+            return { link, title: `Hoy es el último día para tu aporte anual ${a.anio}`, message: `${cuanto} ${tuyo}` };
+        }
+        return { link, title: `Tu aporte anual ${a.anio} está pendiente`, message: `${cuanto} Venció el ${fechaLarga(a.vence)}. No tiene recargo, pero abónalo lo antes posible. ${tuyo}` };
+    }
     if (a.tipo === 'ahorro') {
         const mesTxt = MESES[a.mes - 1];
         const primerDiaMora = sumarDias(a.vence, 1);
@@ -140,6 +185,10 @@ function mensajeDeAviso(a, hoyISO) {
 
 const claveDeEnvio = (a) => `${a.clientId}|${a.clave}|${a.etapa}`;
 
+/** El aporte anual solo va por correo en el aviso previo: al vencer no cuesta nada, basta la campana. */
+const llevaCorreo = (a) => a.etapa === 'previo' || (a.etapa === 'mora' && a.tipo !== 'aporte');
+const claveDeCorreo = (a) => `${claveDeEnvio(a)}|correo`;
+
 /** Quita de la memoria lo anotado hace más de `DIAS_DE_MEMORIA` días: el mapa no puede crecer para siempre. */
 function podarEnviados(mapa, hoyISO) {
     const limite = numeroDeDia(hoyISO) - DIAS_DE_MEMORIA;
@@ -168,7 +217,7 @@ async function recordar({ hoyISO } = {}) {
         const { sendRecordatorioPago, tieneCorreoReal } = require('./EmailService');
         const { correoConfigurado } = require('./correo');
 
-        const clientes = await Client.findAll({ where: { estatus: 'Activo', role: { [Op.in]: ['user', 'admin'] } }, attributes: ['id', 'name', 'surname1', 'email', 'createdAt'] });
+        const clientes = await Client.findAll({ where: { estatus: 'Activo', role: { [Op.in]: ['user', 'admin'] } }, attributes: ['id', 'name', 'surname1', 'email', 'createdAt', 'fechaIngreso'] });
         const porId = new Map(clientes.map(c => [c.id, c]));
 
         let avisos = [];
@@ -177,6 +226,9 @@ async function recordar({ hoyISO } = {}) {
             attributes: ['clientId', 'mesAbonado', 'anioAbonado', 'year', 'status', 'amount'], raw: true,
         });
         avisos = avisos.concat(avisosDeAhorro({ clientes: clientes.map(c => c.toJSON()), ahorros, hoyISO: hoy }));
+
+        const aportes = await Saving.findAll({ where: { type: 'Aporte Inicial' }, attributes: ['clientId', 'year', 'anioAbonado', 'status', 'amount'], raw: true });
+        avisos = avisos.concat(avisosDeAporteAnual({ clientes: clientes.map(c => c.toJSON()), aportes, hoyISO: hoy }));
 
         const vivos = await DisbursedLoan.findAll({ where: { estado: { [Op.in]: ['Vigente', 'Activo', 'Desembolsado'] } }, attributes: ['idVm'], raw: true });
         if (vivos.length) {
@@ -201,25 +253,39 @@ async function recordar({ hoyISO } = {}) {
         let enviados = {};
         try { enviados = fila?.value ? JSON.parse(fila.value) : {}; } catch { enviados = {}; }
         const nuevos = avisos.filter(a => !enviados[claveDeEnvio(a)]);
-        if (!nuevos.length) return { avisos: avisos.length, enviados: 0 };
+        // El correo se anota aparte: si falla (proveedor caído o sin configurar), se reintenta en la pasada siguiente
+        // mientras la obligación siga en la misma etapa. La campana no se repite.
+        const porCorreo = correoConfigurado()
+            ? avisos.filter(a => llevaCorreo(a) && !enviados[claveDeCorreo(a)] && tieneCorreoReal(porId.get(a.clientId).email))
+            : [];
+        if (!nuevos.length && !porCorreo.length) return { avisos: avisos.length, enviados: 0, correos: 0 };
 
+        const guardar = async () => {
+            const value = JSON.stringify(enviados);
+            const actual = await AppSetting.findOne({ where: { key: CLAVE_ENVIADOS } });
+            if (actual) await actual.update({ value }); else await AppSetting.create({ key: CLAVE_ENVIADOS, value });
+        };
         // Se anota ANTES de enviar: si algo falla a medias, un aviso perdido es mejor que uno repetido.
         enviados = podarEnviados(enviados, hoy);
         for (const a of nuevos) enviados[claveDeEnvio(a)] = hoy;
-        const valor = JSON.stringify(enviados);
-        if (fila) await fila.update({ value: valor }); else await AppSetting.create({ key: CLAVE_ENVIADOS, value: valor });
+        for (const a of porCorreo) enviados[claveDeCorreo(a)] = hoy;
+        await guardar();
 
-        let correos = 0;
         for (const a of nuevos) {
-            const { title, message, link } = mensajeDeAviso(a, hoy);
-            await createNotification({ clientId: a.clientId, type: TIPO_NOTIFICACION, title, message, link });
-            if ((a.etapa === 'previo' || a.etapa === 'mora') && correoConfigurado()) {
-                const socio = porId.get(a.clientId);
-                if (tieneCorreoReal(socio.email)) {
-                    try { await sendRecordatorioPago(socio, { title, message }); correos++; }
-                    catch (e) { console.warn(`[RECORDATORIOS] Correo a ${socio.id} no enviado: ${e.message}`); }
-                }
-            }
+            await createNotification({ clientId: a.clientId, type: TIPO_NOTIFICACION, ...mensajeDeAviso(a, hoy) });
+        }
+        let correos = 0;
+        const sinSalir = [];
+        for (const a of porCorreo) {
+            // Dos fallos seguidos: el proveedor no responde. No se espera el tiempo máximo por cada socio.
+            if (sinSalir.length >= 2 && correos === 0) { sinSalir.push(a); continue; }
+            try { await sendRecordatorioPago(porId.get(a.clientId), mensajeDeAviso(a, hoy)); correos++; }
+            catch (e) { sinSalir.push(a); console.warn(`[RECORDATORIOS] Correo a ${a.clientId} no enviado: ${e.message}`); }
+        }
+        if (sinSalir.length) {
+            for (const a of sinSalir) delete enviados[claveDeCorreo(a)];
+            await guardar();
+            console.warn(`[RECORDATORIOS] ${sinSalir.length} correo(s) sin salir; se reintentan en la próxima pasada.`);
         }
         console.log(`[RECORDATORIOS] ${nuevos.length} aviso(s) nuevos (${correos} por correo) de ${avisos.length} que tocan hoy.`);
         return { avisos: avisos.length, enviados: nuevos.length, correos };
@@ -233,5 +299,6 @@ async function recordar({ hoyISO } = {}) {
 
 module.exports = {
     DIA_LIMITE_AHORRO, DIAS_AVISO_PREVIO, DIAS_AVISO_MORA, CLAVE_ENVIADOS, TIPO_NOTIFICACION,
+    DIAS_AVISO_APORTE, avisosDeAporteAnual,
     etapaDeAviso, avisosDeAhorro, avisosDeCuotas, mensajeDeAviso, claveDeEnvio, podarEnviados, recordar,
 };

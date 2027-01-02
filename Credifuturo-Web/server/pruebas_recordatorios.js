@@ -31,7 +31,7 @@ const socio = (n, extra = {}) => Client.create({
     name: `Socio${n}`, apellido1: 'Aviso', cedula: `7700${n}`, customerId: `${7700 + n}`, email: `r${n}@credifuturo.com`,
     password: 'x', role: 'user', estatus: 'Activo', mustChangePassword: false, ...extra,
 });
-const avisos = (clientId) => Notification.findAll({ where: { clientId, type: 'recordatorio_pago' }, order: [['id', 'ASC']] });
+const avisos = async (clientId) => (await Notification.findAll({ where: { clientId, type: 'recordatorio_pago' }, order: [['id', 'ASC']] })).filter((x) => !/aporte anual/.test(x.title));
 
 async function main() {
     await sequelize.sync();
@@ -60,6 +60,20 @@ async function main() {
     await LoanPayment.create({ ...base, idVm: 'SOL91', externalId: 'SOL91-C1', cuotasPrestamo: 1, saldoInicial: 1000000, valorCuotaVariable: 1014000, saldoFinal: 0,
         itemQuantity: 1, fechaPagoMax: '2027-01-08', mesPago: 'Enero', estadoPrestamo: 'Cancelado' });
 
+    // Los dos venían de 2026; `cumple` ya pagó su aporte anual de 2027.
+    const aporte = (c, id, year, extra = {}) => Saving.create({ clientId: c.id, externalId: id, type: 'Aporte Inicial', status: 'Activo', amount: 100000,
+        valorAhorrado: 100000, date: `${year}-01-02`, year, mesAbonado: 1, anioAbonado: year, monthInt: 1, ...extra });
+    await aporte(cumple, 'AI9001', 2026); await aporte(debe, 'AI9002', 2026); await aporte(inactivo, 'AI9003', 2026);
+    await aporte(cumple, 'AA9001', 2027, { status: 'Aporte Anual' });
+    const deAporte = async (c) => (await Notification.findAll({ where: { clientId: c.id, type: 'recordatorio_pago' }, order: [['id', 'ASC']] })).filter((x) => /aporte anual/.test(x.title));
+
+    console.log('\n0. 2 de enero: aporte anual por pagar');
+    await recordar({ hoyISO: '2027-01-02' });
+    await recordar({ hoyISO: '2027-01-03' });
+    const ap = await deAporte(debe);
+    comprobar('un solo aviso a quien le falta, con $100.000 y su enlace', ap.length === 1 && /\$100\.000/.test(ap[0].message) && ap[0].link === '/dashboard/contributions', JSON.stringify(ap.map(x => x.title)));
+    comprobar('ni quien ya pagó ni el inactivo reciben aviso', (await deAporte(cumple)).length === 0 && (await deAporte(inactivo)).length === 0);
+
     console.log('\n1. 5 de enero: el ahorro vence en 5 días');
     await recordar({ hoyISO: '2027-01-05' });
     let a = await avisos(debe.id);
@@ -80,6 +94,8 @@ async function main() {
     comprobar('hay tres avisos: previo, último día y mora', a.length === 3, JSON.stringify(a.map(x => x.title)));
     comprobar('el de mora dice 1 día y $1.500', /1 día de atraso/.test(a[2]?.message || '') && /\$1\.500 acumulados/.test(a[2]?.message || ''), a[2]?.message);
 
+    comprobar('el aporte anual avisa también el último día y al vencer', (await deAporte(debe)).length === 3);
+
     console.log('\n4. La cuota (fecha guardada día/mes invertidos) avisa a 5 días de su vencimiento real, el 10 de febrero');
     await recordar({ hoyISO: '2027-02-05' });
     a = await avisos(debe.id);
@@ -87,6 +103,26 @@ async function main() {
     comprobar('aviso de la cuota 1 de SOL90', !!cuota, JSON.stringify(a.map(x => x.title)));
     comprobar('lleva el valor de la cuota y el enlace a Mis Créditos', /\$514\.000/.test(cuota?.message || '') && /mis-creditos/.test(cuota?.link || ''));
     comprobar('el préstamo cancelado no genera aviso', !a.some(x => /SOL91/.test(x.title)));
+
+    console.log('\n4b. Si el correo falla se reintenta, sin repetir la campana');
+    const ES = require('./services/EmailService'), CO = require('./services/correo');
+    const original = { envia: ES.sendRecordatorioPago, conf: CO.correoConfigurado };
+    let caido = true; const enviadosA = [];
+    CO.correoConfigurado = () => true;
+    ES.sendRecordatorioPago = async (s) => { if (caido) throw new Error('Connection timeout'); enviadosA.push(s.id); };
+    await cumple.update({ email: 'uno@ejemplo.test' }); await debe.update({ email: 'dos@ejemplo.test' });
+    await Saving.destroy({ where: { externalId: 'AA9001' } });
+    await aporte(cumple, 'AI9010', 2027); await aporte(debe, 'AI9011', 2027); // los dos pagaron 2027; en 2028 falta el nuevo
+    const campanas = async () => (await deAporte(cumple)).length + (await deAporte(debe)).length;
+    const antes = await campanas();
+    await recordar({ hoyISO: '2028-01-02' });
+    comprobar('con el correo caído salen las 2 campanas y ningún correo', (await campanas()) === antes + 2 && enviadosA.length === 0);
+    caido = false;
+    await recordar({ hoyISO: '2028-01-03' });
+    comprobar('al volver el correo salen los 2 pendientes, sin campana nueva', enviadosA.length === 2 && (await campanas()) === antes + 2, JSON.stringify(enviadosA));
+    await recordar({ hoyISO: '2028-01-04' });
+    comprobar('y no se repiten', enviadosA.length === 2);
+    ES.sendRecordatorioPago = original.envia; CO.correoConfigurado = original.conf;
 
     console.log('\n5. Registro de lo enviado');
     const AppSetting = require('./models/AppSetting');

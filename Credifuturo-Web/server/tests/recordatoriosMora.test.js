@@ -92,3 +92,30 @@ test('claveDeEnvio distingue socio, obligación y etapa; podarEnviados olvida lo
     const podado = R.podarEnviados({ viejo: '2026-01-01', reciente: '2027-01-01' }, '2027-01-05');
     assert.deepEqual(Object.keys(podado), ['reciente']);
 });
+
+test('aporte anual: avisa desde 8 días antes a quien le falta todo o una parte, y a nadie más', () => {
+    const viejo = (clientId, o = {}) => ({ clientId, year: 2026, status: 'Activo', amount: 100000, ...o });
+    const clientes = [1, 2, 3, 4, 6].map((id) => ({ id, fechaIngreso: '2024-12-01' })).concat({ id: 5, fechaIngreso: '2027-01-02' });
+    const aportes = [viejo(1), viejo(2), viejo(3), viejo(4), viejo(6),
+        { clientId: 2, year: 2027, status: 'Aporte Anual', amount: 100000 },                                     // pagó
+        { clientId: 3, year: 2027, status: 'Aporte Anual', amount: 60000, origen: 'AjusteGanancias' },           // pagó una parte
+        { clientId: 6, year: 2027, status: 'Desactivado', amount: 100000 }];                                     // anulado: no cuenta
+    const a = R.avisosDeAporteAnual({ clientes, aportes, hoyISO: '2027-01-02' });
+    assert.deepEqual(a.map((x) => [x.clientId, x.etapa, x.falta]), [[1, 'previo', 100000], [3, 'previo', 40000], [4, 'previo', 100000], [6, 'previo', 100000]]);
+    const dia = (hoyISO) => R.avisosDeAporteAnual({ clientes: [clientes[0]], aportes, hoyISO })[0]?.etapa ?? null;
+    assert.deepEqual(['2027-01-01', '2027-01-09', '2027-01-10', '2027-01-11', '2027-01-13', '2027-01-14', '2027-06-01'].map(dia),
+        [null, 'previo', 'ultimo', 'mora', 'mora', null, null]);
+});
+
+test('aporte anual: los textos dicen cuánto falta, que es dinero del socio y nunca prometen un recargo', () => {
+    const base = { tipo: 'aporte', anio: 2027, vence: '2027-01-10', falta: 100000, pagado: 0 };
+    for (const etapa of ['previo', 'ultimo', 'mora']) {
+        const m = R.mensajeDeAviso({ ...base, etapa }, '2027-01-02');
+        assert.match(m.message, /\$100\.000/);
+        assert.match(m.message, /Este dinero es tuyo/);
+        assert.doesNotMatch(m.message, /1\.500/);
+        assert.equal(m.link, '/dashboard/contributions');
+    }
+    assert.match(R.mensajeDeAviso({ ...base, etapa: 'mora' }).message, /No tiene recargo/);
+    assert.match(R.mensajeDeAviso({ ...base, etapa: 'previo', falta: 40000, pagado: 60000 }).message, /Ya abonaste \$60\.000 y te faltan \$40\.000/);
+});
